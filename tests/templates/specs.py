@@ -916,6 +916,18 @@ def nullable_relation_spec() -> Spec:
     return make(d)
 
 
+def nullable_hop_spec() -> Spec:
+    """#101: the composed fixture with nullable hop columns, a project in no team yet
+    (`projects.team_id`) and a task in no project (`tasks.project_id`).  A row with NULL in a hop
+    column is no step of the chain: nobody reads a task of a project with no team, nor the comments
+    on a task in no project.  The mutation lets a hop's subquery take rows with a NULL key, so a
+    member reads the tasks of every project with no team."""
+    d = composed_spec().model_dump(mode="json", by_alias=True, exclude_none=True)
+    d["tables"]["projects"]["columns"]["team_id"]["nullable"] = True
+    d["tables"]["tasks"]["columns"]["project_id"]["nullable"] = True
+    return make(d)
+
+
 def storefront_spec() -> Spec:
     """D70: the composed fixture with a public side, the shape of a shop's storefront: a signed-out
     caller reads the comments on finished tasks (R6), checked with `done_task(true, task_id)` over

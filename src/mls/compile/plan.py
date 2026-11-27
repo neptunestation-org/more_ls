@@ -155,6 +155,11 @@ def compile_spec(spec: Spec, mutations: frozenset[Mutation] | set[Mutation] = fr
     for p in policies:
         if Mutation.HOP_VISIBILITY_DROPPED in mutations and p.id.startswith("implicit:hop:"):
             continue
+        if Mutation.HOP_NULL_KEY_MATCHES in mutations and p.id.startswith("implicit:hop:"):
+            from mls.spec.model import IsNull, Or
+
+            # #101: the hop's subquery takes rows with a NULL key, so its table must show them
+            p = p.model_copy(update={"using": Or(**{"or": [p.using, IsNull(is_null=p.using.member.value)]})})
         s.add("policies", policy_ddl(p, sc), p.id)
     if Mutation.INDEX_NONE not in mutations:
         s.add("indexes", index_ddl(spec))

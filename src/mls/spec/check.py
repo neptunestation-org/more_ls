@@ -998,8 +998,9 @@ class Checker:
     def check_composed(self, rname: str, rel: ComposedRelation, path: str) -> None:
         """D56: the base relation is a base relation; at most MAX_HOPS hops; each hop's pair is
         unique in its table (its value a key, a lookup; its key, up a foreign key, #43; or the pair
-        itself, a membership table, #33) and its columns NOT NULL, its key of the type of the
-        previous level's value."""
+        itself, a membership table, #33), its key of the type of the previous level's value.  #101:
+        its columns may be nullable (a composite field always is); a row with NULL in either is no
+        step of the chain, as a base relation's (#49)."""
         base = self.spec.relations.get(rel.of)
         if base is None:
             self.err(path + ".of", f"unknown relation '{rel.of}'",
@@ -1029,10 +1030,6 @@ class Checker:
                 if c not in t.columns:
                     self.err(f"{hp}.{fld}", f"unknown column '{c}' of table '{h.table}'")
                     ok = False
-                elif t.columns[c].nullable:
-                    self.err(f"{hp}.{fld}", f"hop column '{h.table}.{c}' must be NOT NULL (a NULL "
-                                            f"breaks the chain the compiled subquery follows)",
-                             "set nullable to false")
             if not ok:
                 return
             if h.key == h.value:

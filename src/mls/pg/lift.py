@@ -1414,9 +1414,6 @@ class Lifter:
             if not pair_unique(self.env.keys.get(t, []), k, v):  # #43 up a foreign key, #33 a membership table
                 raise Unreadable(f"the nested subquery selects {t}.{v} by {t}.{k}, and no primary key or unique "
                                  f"constraint of {t} lies within the pair: a pair may occur in many rows")
-            if self.env.tables[t][k][1] or self.env.tables[t][v][1]:
-                raise Unreadable(f"the nested subquery steps through {t}({k}, {v}), and a hop's columns must be "
-                                 f"NOT NULL")
         of = self.declare(rel_table, key_col, val_col, where)
         sig = (of, tuple(hops))
         for n, c in self.env.composed.items():

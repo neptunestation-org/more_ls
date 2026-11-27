@@ -132,16 +132,20 @@ A composed relation is a base relation followed through up to three hops:
 v) ∈ in_task` iff some `t` has `(k, t) ∈ member_of`, a stored `projects` row has `team_id = t`
 and `id = p`, and a stored `tasks` row has `project_id = p` and `id = v`.  Requirements, checked
 with the JSON path of the offending hop: the base is a declared base relation (not composed);
-each hop's `value`, `key` or pair is its table's primary key or unique, its `key` and
-`value` NOT NULL, and its `key`'s type that of the previous level's value; at most three hops.
+each hop's `value`, `key` or pair is its table's primary key or unique, and its `key`'s type
+that of the previous level's value; at most three hops.
 When a hop's value is a key (down to the rows a value names), the hop is a function from value to
 key and the ∃ disappears: the
 encoding is `hop.T.v(x)` (a row with `v = x` exists) and `hop.T.v.k(x)` (its key), so
 `(k, v) ∈ base . T(key, value)` is `hop.T.value(v) ∧ base(k, hop.T.value.key(v))`, unrolled
 per hop, quantifier-free with uninterpreted functions (invariant 6).  An obligation that also
 reads a stored row of a hop table (any image but `new`) adds `hop.T.v(row.v) ∧ hop.T.v.k(row.v)
-= row.k`.  NULL behaves as for any membership: a NULL key or value is UNKNOWN; the hop columns
-are NOT NULL.
+= row.k`.  NULL behaves as for any membership: a NULL key or value is UNKNOWN.  A hop column
+may be nullable (a field of a composite column always is): a row with NULL in either column is no
+step of the chain, as `key = any(..)` never matches a NULL key and a NULL value matches no key
+of the next level.  The row axiom then holds only for a row with both set, and a row whose key
+is NULL has `¬hop.T.v(row.v)` (its value, a key, names no other row); for an upward hop, the row
+axiom below is conditional on both columns being set.
 
 A hop whose value is not a key goes up a foreign key (its key is one: a project's organization) or
 through a membership table (only the pair is a key: the users who share a team,

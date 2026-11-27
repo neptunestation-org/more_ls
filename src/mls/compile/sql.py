@@ -125,7 +125,10 @@ class SqlCompiler:
                 # its unqualified columns resolve to the subquery's own table
                 inner += f" and {self.pred(cond, lv[0].table)}"
             for h in lv[1:]:  # D56: one uncorrelated InitPlan per level
-                inner = f"select {q(h.value)} from {q(h.table)} where {q(h.key)} = any (array({inner}))"
+                step = f"{q(h.key)} = any (array({inner}))"
+                if Mutation.HOP_NULL_KEY_MATCHES in self.mutations:
+                    step = f"({step} or {q(h.key)} is null)"
+                inner = f"select {q(h.value)} from {q(h.table)} where {step}"
             out = f"({self.term(m.value, table)} = any (array({inner})))"
             if Mutation.MEMBER_CONST_ANY_VALUE in self.mutations and isinstance(m.value, Const):
                 out = f"(cardinality(array({inner})) > 0)"

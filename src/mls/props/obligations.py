@@ -184,14 +184,23 @@ def _key_sets(spec: Spec, table: str) -> list[frozenset[str]]:
 def hop_row_axioms(enc: Encoder, rows: dict[str, str]) -> list[Term]:
     """A stored row of a hop table (D56) is what the hop's lookups read: its value exists and maps
     to its key.  `new` is excluded: a written image is not in the snapshot the policy's subquery
-    reads (an UPDATE's new image may change the key the subquery still sees as the old one)."""
+    reads (an UPDATE's new image may change the key the subquery still sees as the old one).
+    #101: a row with a NULL value is no step (`key = any(..)` never yields it), and one with a NULL
+    key is none either: its value, unique, then names no row of the chain."""
     out: list[Term] = []
     for table, key, value in sorted(enc.hops_used):
+        cols = enc.spec.tables[table].columns
         for row, rt in rows.items():
             if rt == table and row != "new":
                 v = col_value_var(row, value)
-                out.append(and_(hop_exists_fun(table, value)(v),
-                                eq(hop_key_fun(table, key, value)(v), col_value_var(row, key))))
+                step = and_(hop_exists_fun(table, value)(v),
+                            eq(hop_key_fun(table, key, value)(v), col_value_var(row, key)))
+                if cols[key].nullable:
+                    kn = col_null_var(row, key)
+                    step = and_(implies(kn, not_(hop_exists_fun(table, value)(v))), implies(not_(kn), step))
+                if cols[value].nullable:
+                    step = implies(not_(col_null_var(row, value)), step)
+                out.append(step)
     return out
 
 
@@ -217,7 +226,11 @@ def up_row_axioms(enc: Encoder, rows: dict[str, str]) -> list[Term]:
                 k = int_var(f"up.k#{len(done)}")
                 before = enc.chain_fact(hop_prefix(enc.spec, relation, i), k, col_value_var(row, h.key))
                 tag = enc.rel_tags.get(base_name(enc.spec, relation))
-                out.append(forall([k], implies(before, up_fun(up_name(enc.spec, relation, i), tag)(k, col_value_var(row, h.value)))))
+                # #101: a row with NULL in either column is no step
+                cols = enc.spec.tables[h.table].columns
+                held = [not_(col_null_var(row, c)) for c in (h.key, h.value) if cols[c].nullable]
+                out.append(forall([k], implies(and_(*held, before),
+                                               up_fun(up_name(enc.spec, relation, i), tag)(k, col_value_var(row, h.value)))))
     return out
 
 

@@ -178,6 +178,9 @@ class ValueGen:
             pool = [x[fk["parent_column"]] for x in self.rows.get(fk["parent"], [])]
             if r[fk["column"]] is not None and r[fk["column"]] not in pool:
                 r[fk["column"]] = self.rnd.choice(pool) if pool else (None if col.nullable else r[fk["column"]])
+        for col in self.chained.get(table, {}):  # #101: a nullable hop key is sometimes NULL (no step)
+            if t.columns[col].nullable and self.rnd.random() < 0.15:
+                r[col] = None
         for h in self.spec.hierarchies.values():  # roots are rarer than children: deeper trees
             if h.table == table and r[h.parent] is not None and self.rnd.random() < 0.15:
                 r[h.parent] = None

@@ -473,7 +473,9 @@ target of an inclusion rule (a foreign key references a pair), a hierarchy's mem
 
 `(k, v) ∈ in_task` when `(k, t) ∈ member_of`, a `projects` row has `team_id = t` and `id = p`, and a
 `tasks` row has `project_id = p` and `id = v`. `of` is a base relation (not composed); at most three
-hops; each hop's `key` and `value` are different NOT NULL columns, the `key` has the type of the
+hops; each hop's `key` and `value` are different columns, nullable or not (a row with NULL in
+either is no step, as for a base relation; a field of a composite column is a hop column like
+any other), the `key` has the type of the
 previous level's value, and the `value`, the `key` or the pair is the table's primary key or
 unique: down to the rows a value names (`projects(team_id, id)`), up a foreign key to the row it
 refers to (`projects(id, organization_id)`: the members of a project reach its organization), or
@@ -1632,7 +1634,7 @@ Classes of error, with the typical message:
   relation, the same on each hop table (`... can hide rows whose <key> the previous level
   reaches ...`).
 - **composed relations**: `'R' is itself composed; compose from a base relation`; `N hops;
-  a composed relation has at most 3`; `hop column 'T.c' must be NOT NULL`; `'T.v' is not the
+  a composed relation has at most 3`; `'T.v' is not the
   primary key or a unique column of 'T'` (fix: a membership table, or the denormalized column
   with an inclusion rule); `type of T.k (...) does not match the previous level's value`;
   `'R' is a composed relation; an invariant cannot read one ...` (likewise for an inclusion

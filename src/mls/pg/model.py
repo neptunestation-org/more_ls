@@ -57,7 +57,8 @@ class Database:
         for h in levels(self.spec, name)[1:]:
             by_key: dict[Any, list[Any]] = {}
             for r in self.tables.get(h.table, []):
-                by_key.setdefault(r[h.key], []).append(r[h.value])
+                if r[h.key] is not None and r[h.value] is not None:  # #101: no step
+                    by_key.setdefault(r[h.key], []).append(r[h.value])
             pairs = {(k, v) for k, t in pairs for v in by_key.get(t, ())}
         return pairs
 

@@ -2211,3 +2211,34 @@ neutree keeps its role assignments in a composite column (`spec.user_id`, `spec.
   not the behaviour); the fixture `specs.field_relation_spec` reads the fields only in the helper,
   so the mutation is caught there.
 - *Lean:* no change to the encoding (a field is a column).
+
+**D108. A hop column may be nullable (#101, gap 1; amends D56).**
+
+- *Context:* D56 required every hop's key and value NOT NULL ("a NULL breaks the chain the compiled
+  subquery follows").  A field of a composite column is NULL whenever its column is, so it can
+  never be declared NOT NULL (D103), and no composed relation could go through a table that keeps
+  its keys in composites: neutree's role assignments (`(spec).user_id`, `(metadata).name`,
+  `(spec).role`) could not be chained to roles at all, by hand or by import.
+- *Decision:* a hop's key and value may be nullable.  A row with NULL in either is no step of the
+  chain, which is what the compiled subquery already does: `key = any(array(..))` never matches a
+  NULL key, and a NULL in the previous level's values matches no key.  At the last level a NULL in
+  the array turns a FALSE membership into UNKNOWN, which changes nothing where a membership may
+  stand (a policy admits only TRUE and refuses a negated membership; a column guard reads
+  `IS TRUE`), as for a base relation's nullable value (D71).  So the compiler is unchanged.
+- *Encoding:* `hop_row_axioms` asserts a row's step only when both columns are set, and for a row
+  whose key is NULL asserts `¬hop.T.v(row.v)`: the value is a key of the table, so no other row
+  carries it and nothing in the chain reaches through it.  Without that, the row's arbitrary key
+  value could join any chain, and a policy reading the chain through its own row
+  (`in_project(@uid, id)` on `projects`) would admit a project with no team (the test
+  `test_a_hop_row_with_a_null_key_is_no_step_in_the_proofs` is refuted without it).  A row whose
+  value is NULL asserts nothing (an over-approximation: the encoding never needed every value to
+  have a row).  `up_row_axioms` adds the chain's pair only for a row with both columns set; the
+  upward encoding was already one-way, so this is precision, not soundness.
+- *Oracle:* `Database.facts` skips hop rows with NULL in either column (it would have matched a
+  NULL key against a NULL value).
+- *Tests:* fixture `specs.nullable_hop_spec` (the composed fixture with `projects.team_id` and
+  `tasks.project_id` nullable) in the differential and import round trip, mutation
+  `HOP_NULL_KEY_MATCHES` (a hop's subquery also takes rows with a NULL key); proof tests for lookup
+  and upward hops in `tests/spec/test_check.py`.
+- *Lean:* the NULL guards are a known gap (`lean/CLAUDE.md`).
+

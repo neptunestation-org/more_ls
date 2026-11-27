@@ -440,9 +440,9 @@ def test_a_nested_membership_through_a_pair_that_is_not_unique_stays_opaque():
     r, _ = do(NESTED_ARRAY, env=env, table="tasks")
     assert r.kind == "lifted", r.reasons
     env = composed_env()
-    env.tables["projects"]["team_id"] = ("bigint", True)
+    env.tables["projects"]["team_id"] = ("bigint", True)  # #101: a nullable hop column is read too
     r, _ = do(NESTED_ARRAY, env=env, table="tasks")
-    assert r.kind == "opaque" and any("must be NOT NULL" in x for x in r.reasons), r.reasons
+    assert r.kind == "lifted", r.reasons
 
 
 OWNED_PROJECT = ("(EXISTS ( SELECT 1\n   FROM projects\n  WHERE ((projects.id = tasks.project_id) AND "

@@ -590,6 +590,35 @@ def test_a_relation_over_a_nullable_column_is_accepted_and_its_null_rows_are_no_
     assert {r.id: r.verdict for r in run_all(specs.nullable_relation_spec())}["P6"] == "PROVED"
 
 
+def test_hops_over_nullable_columns_are_accepted_and_their_null_rows_are_no_steps():
+    """#101: with `projects.team_id` and `tasks.project_id` nullable the chains check, and the
+    proofs read a row with NULL in a hop column as no step (isolation needs exactly that)."""
+    from mls.props.runner import run_all
+    from tests.templates import specs
+
+    verdicts = {r.id: r.verdict for r in run_all(specs.nullable_hop_spec())}
+    assert verdicts and all(v == "PROVED" for v in verdicts.values()), verdicts
+
+
+def test_an_up_hop_over_nullable_columns_proves():
+    """#101: an upward hop (its key unique, its value not) over nullable columns."""
+    from mls.props.runner import run_all
+    from mls.spec.chain import is_up, levels
+    from tests.templates import specs
+
+    spec = specs.up_spec()
+    d = spec.model_dump(mode="json", by_alias=True, exclude_none=True)
+    ups = [lv for r in spec.relations for lv in levels(spec, r)[1:] if is_up(spec, lv)]
+    assert ups
+    for lv in ups:
+        t = d["tables"][lv.table]
+        for c in (lv.key, lv.value):
+            if c not in t.get("primary_key", []):
+                t["columns"][c]["nullable"] = True
+    verdicts = {r.id: r.verdict for r in run_all(specs.make(d))}
+    assert verdicts and all(v == "PROVED" for v in verdicts.values()), verdicts
+
+
 def test_an_always_on_update_predicate_names_the_old_and_new_rows_only():
     """#40: the predicate is in transition scope: no bare column, context value or membership."""
     d = base()
@@ -970,3 +999,20 @@ def test_a_supabase_spec_says_whether_anons_sessions_have_each_value():
     d["identity"]["context"]["clearance"]["optional_for"] = ["anon"]
     d["identity"]["context"]["role"] = {"source": "jwt.claims.role", "type": "text"}  # the anon key's own claim
     assert not errors(d)
+
+
+def test_a_hop_row_with_a_null_key_is_no_step_in_the_proofs():
+    """#101: a project read through the chain on its own row (`in_project(@uid, id)`) belongs to a
+    team of the reader; one with no team (`team_id` NULL) is read by nobody, so isolation by
+    `member_of` holds.  Were the row a step, its NULL key would join any team."""
+    from mls.props.runner import run_all
+    from tests.templates import specs
+
+    d = specs.nullable_hop_spec().model_dump(mode="json", by_alias=True, exclude_none=True)
+    d["rules"].append({"id": "R6", "kind": "policy", "name": "member_reads_projects", "table": "projects",
+                       "role": "authenticated", "command": "select", "mode": "permissive",
+                       "using": {"member": {"relation": "in_project", "key": {"ctx": "uid"}, "value": {"col": "id"}}}})
+    d["properties"] = [{"id": "P9", "template": "tenant_isolation", "table": "projects", "column": "team_id",
+                        "relation": "member_of", "key": {"ctx": "uid"}, "commands": ["select"],
+                        "description": "a user only reads the projects of their own teams"}]
+    assert {r.id: r.verdict for r in run_all(specs.make(d))} == {"P9": "PROVED"}

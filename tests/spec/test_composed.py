@@ -47,9 +47,6 @@ def test_a_hop_whose_pair_is_not_unique_is_refused_with_the_ways_out():
 
 def test_the_chain_is_checked():
     d = base()
-    d["tables"]["projects"]["columns"]["team_id"]["nullable"] = True
-    assert has(errors(d), "$.relations.in_project.through[0].key", "must be NOT NULL")
-    d = base()
     hop = {"table": "projects", "key": "team_id", "value": "id"}
     d["relations"]["in_project"]["through"] = [hop] * 4
     assert has(errors(d), "$.relations.in_project.through", "a composed relation has at most 3")
@@ -63,6 +60,13 @@ def test_the_chain_is_checked():
     d["tables"]["projects"]["columns"]["team_id"]["type"] = "text"
     assert has(errors(d), "$.relations.in_project.through[0].key", "does not match the previous level's value")
 
+
+
+def test_a_hop_column_may_be_nullable():
+    """#101: a row with NULL in a hop column is no step of the chain, as a base relation's."""
+    d = base()
+    d["tables"]["projects"]["columns"]["team_id"]["nullable"] = True
+    assert not any(e.path.startswith("$.relations.in_project") for e in errors(d))
 
 def test_a_composed_relation_is_refused_where_one_table_is_meant():
     d = base()
