@@ -438,7 +438,9 @@ def live_defaults(conn: psycopg.Connection, spec: Spec, schema: str) -> dict[tup
                                (f'"{schema}"."{t}"', c)).fetchone()
             live = ("fresh" if row[0] == "fresh" else read_default(row[0], t, c, env)) if row and row[0] else None
             declared = col.default if col.default == "fresh" else col.default.model_dump(by_alias=True)
-            out[(t, c)] = (_show_default(declared), _show_default(live))
+            # a default the import cannot read is the database's, not none
+            shown = _show_default(live) if live is not None or not (row and row[0]) else f"{row[0]}, which MLS does not read"
+            out[(t, c)] = (_show_default(declared), shown)
     return out
 
 

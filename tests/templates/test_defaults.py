@@ -19,12 +19,15 @@ def test_drift_reports_a_changed_default(pg_dsn):
     try:
         res = drift(h.conn, spec, h.script)
         assert res.ok, [str(i) for i in res.items]
-        for sql, what in (("alter table user_emails alter column is_verified set default true", "is_verified"),
-                          ("alter table user_emails alter column user_id drop default", "user_id")):
+        for sql, what, has in (("alter table user_emails alter column is_verified set default true", "is_verified", "True"),
+                               ("alter table user_emails alter column user_id drop default", "user_id", "none"),
+                               # a default import cannot read is quoted, never reported as none
+                               ("alter table user_emails alter column is_verified set default (length('ab') > 1)",
+                                "is_verified", "which MLS does not read")):
             with h.conn.transaction(force_rollback=True):
                 h.conn.execute(sql)
                 res = drift(h.conn, spec, h.script)
             items = [i.object for i in res.items if i.kind == "differs"]
-            assert any(f"column user_emails.{what}" in x and "default" in x for x in items), [str(i) for i in res.items]
+            assert any(f"column user_emails.{what}" in x and has in x for x in items), [str(i) for i in res.items]
     finally:
         h.close()
