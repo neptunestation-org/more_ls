@@ -1016,3 +1016,32 @@ def test_a_hop_row_with_a_null_key_is_no_step_in_the_proofs():
                         "relation": "member_of", "key": {"ctx": "uid"}, "commands": ["select"],
                         "description": "a user only reads the projects of their own teams"}]
     assert {r.id: r.verdict for r in run_all(specs.make(d))} == {"P9": "PROVED"}
+
+
+def test_a_hop_condition_keeps_only_its_rows_in_the_proofs():
+    """#101: `in_project = member_of . projects(team_id, id) where archived = false`; a project read
+    through the chain on its own row is never archived.  Were the condition left out of the row
+    axiom, an archived project's row would be a step."""
+    from mls.props.runner import run_all
+    from tests.templates import specs
+
+    d = specs.hop_condition_spec().model_dump(mode="json", by_alias=True, exclude_none=True)
+    assert {r.id: r.verdict for r in run_all(specs.make(d))} == {f"P{i}": "PROVED" for i in range(1, 6)}
+    d["rules"].append({"id": "R6", "kind": "policy", "name": "member_reads_projects", "table": "projects",
+                       "role": "authenticated", "command": "select", "mode": "permissive",
+                       "using": {"member": {"relation": "in_project", "key": {"ctx": "uid"}, "value": {"col": "id"}}}})
+    d["properties"] = [{"id": "P9", "template": "custom", "table": "projects", "role": "authenticated",
+                        "command": "select", "goal": {"cmp": [{"col": "archived"}, "=", {"const": False}]},
+                        "description": "a member reads only live projects"}]
+    assert {r.id: r.verdict for r in run_all(specs.make(d))} == {"P9": "PROVED"}
+
+
+def test_a_hop_condition_round_trips_through_the_terse_syntax():
+    from mls.spec.syntax import parse
+    from mls.terse import render
+    from tests.templates import specs
+
+    spec = specs.hop_condition_spec()
+    text = render(spec)
+    assert "projects(team_id, id) where archived = false" in text
+    assert parse(text) == spec

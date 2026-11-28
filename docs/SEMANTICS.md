@@ -143,7 +143,11 @@ reads a stored row of a hop table (any image but `new`) adds `hop.T.v(row.v) ∧
 = row.k`.  NULL behaves as for any membership: a NULL key or value is UNKNOWN.  A hop column
 may be nullable (a field of a composite column always is): a row with NULL in either column is no
 step of the chain, as `key = any(..)` never matches a NULL key and a NULL value matches no key
-of the next level.  The row axiom then holds only for a row with both set, and a row whose key
+of the next level.  A hop with a condition (`where`, over its table's columns) steps only through
+the rows for which it is TRUE: its lookup is a symbol of its own, `hop.T.v#c` named after the
+condition, whose row axiom is `hop.T.v#c(row.v) ⇔ (¬null(row.k) ∧ T(c(row)))` (the value is a key, so
+the row is the only one that could carry it), with `hop.T.v.k` shared; an upward hop's row axiom
+conjoins `T(c(row))` to its antecedent.  The row axiom then holds only for a row with both set, and a row whose key
 is NULL has `¬hop.T.v(row.v)` (its value, a key, names no other row); for an upward hop, the row
 axiom below is conditional on both columns being set.
 

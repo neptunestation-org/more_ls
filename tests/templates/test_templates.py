@@ -63,6 +63,7 @@ CASES = {
     "storefront": (specs.storefront_spec, Mutation.LOOKUP_KEY_DROPPED, None),  # D70
     "nullable_relation": (specs.nullable_relation_spec, Mutation.RELATION_NULL_KEY_MATCHES, None),  # #49
     "nullable_hop": (specs.nullable_hop_spec, Mutation.HOP_NULL_KEY_MATCHES, None),  # #101
+    "hop_condition": (specs.hop_condition_spec, Mutation.HOP_CONDITION_DROPPED, None),  # #101
     "lookup_condition": (specs.lookup_spec, Mutation.RELATION_CONDITION_DROPPED, None),
     "filtered_inclusion": (specs.filtered_inclusion_spec, Mutation.INCLUSION_CONDITION_DROPPED, None),  # #54
     "array": (specs.array_spec, Mutation.HAS_NULL_ELEMENT_FALSE, None),  # #65

@@ -482,7 +482,13 @@ refers to (`projects(id, organization_id)`: the members of a project reach its o
 through a membership table keyed by the pair (`team_members(team_id, user_id)`: the users who share
 a team, `relation teammate = member_of . team_members(team_id, user_id)`). A hop whose pair may
 occur in many rows is refused at `$.relations.R.through[i].value`; the fix is a key or unique
-constraint within the pair. A chain whose hop visibility policies would read their own table (a
+constraint within the pair.  A hop may keep only some of its table's rows, as a base relation may:
+`"where": <predicate>` on the hop (terse: `relation live_task = member_of . projects(team_id, id)
+where archived = false . tasks(project_id, id)`, the `where` after the hop it belongs to).  A row is
+a step when its key and value are set and the predicate is TRUE for it; the predicate reads the hop
+table's own columns and constants, as a base relation's.  The subquery at that level is `select
+value from T where key = any(array(..)) and (<predicate>)`, the hop's visibility policy conjoins
+it, and the grant adds its columns. A chain whose hop visibility policies would read their own table (a
 table twice in the chain, as `teammate` reads `team_members`) is read through a lookup helper, as
 in the recursion rule above. A composed relation is used with
 `member` like any relation, in policies, goals, `must_allow` and `tenant_isolation`; it is refused

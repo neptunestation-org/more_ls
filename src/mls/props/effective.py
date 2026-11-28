@@ -57,13 +57,13 @@ def _implicit_policies(spec: Spec) -> list[PolicyRule]:
     on the relation's table for R: `key = k`.  This is the least grant that makes the membership
     atom mean "(k, col) ∈ relation" (D21).  Restrictive policies on the relation table still apply;
     the compiler proves they do not filter those rows (relation visibility obligation)."""
-    from mls.spec.chain import base_name, condition, hop_prefix, levels
+    from mls.spec.chain import base_name, cond_tag, condition, hop_prefix, levels
     from mls.spec.recursion import is_routed
 
     out: list[PolicyRule] = []
     seen: set[tuple[str, str, str]] = set()
-    hops: dict[tuple[str, str, str, str], tuple] = {}  # (table, role, prev, key) -> first (key, column)
-    users: dict[tuple[str, str, str, str], set[str]] = {}  # ... -> the composed relations through it
+    hops: dict[tuple[str, str, str, str, str], tuple] = {}  # (table, role, prev, key, cond) -> first (key, column, i, cond)
+    users: dict[tuple[str, str, str, str, str], set[str]] = {}  # ... -> the composed relations through it
     for p, role, table, exprs in spec.caller_reads():  # a column guard reads as the caller too (#50)
         for e in exprs:
             for m in members_in(e, []):
@@ -87,22 +87,24 @@ def _implicit_policies(spec: Spec) -> list[PolicyRule]:
                         mode="permissive",
                         using=using if cond is None else And(**{"and": [using, cond]})))
                 for i in range(1, len(lv)):
-                    hk = (lv[i].table, role, hop_prefix(spec, m.relation, i), key_json)
-                    hops.setdefault(hk, (m.key, lv[i].key, i))
+                    hk = (lv[i].table, role, hop_prefix(spec, m.relation, i), key_json, cond_tag(lv[i].where))
+                    hops.setdefault(hk, (m.key, lv[i].key, i, lv[i].where))
                     users.setdefault(hk, set()).add(m.relation.split("/")[0])
     # D56: each hop table is read as the role too: its rows whose key is a value of the previous
     # level for this key.  One policy per such hop, named after the shortest chain through it (so
     # that the name does not depend on the order of the rules)
     counts: dict[tuple[str, str], int] = {}
-    for hk, (key, col, i) in hops.items():
-        table, role, prev, _ = hk
+    for hk, (key, col, i, cond) in hops.items():
+        table, role, prev, _, _ = hk
         rname = min(users[hk], key=lambda r: (len(levels(spec, r)), r))
         counts[(table, role)] = n = counts.get((table, role), 0) + 1
+        using = Member(member=MemberBody(relation=prev, key=key, value=ColRef(col=col)))
         out.append(PolicyRule(
             id=f"implicit:hop:{rname}:{i}:{role}:{n}",
             name=f"mls_rel_{rname}_h{i}_{role}_{n}",
             table=table, kind="policy", role=role, command="select", mode="permissive",
-            using=Member(member=MemberBody(relation=prev, key=key, value=ColRef(col=col)))))
+            # #101: its own policy for a hop with a condition, as a base relation's (D61)
+            using=using if cond is None else And(**{"and": [using, cond]})))
     return out
 
 

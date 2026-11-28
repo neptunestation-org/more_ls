@@ -2242,3 +2242,32 @@ neutree keeps its role assignments in a composite column (`spec.user_id`, `spec.
   and upward hops in `tests/spec/test_check.py`.
 - *Lean:* the NULL guards are a known gap (`lean/CLAUDE.md`).
 
+**D109. A hop may keep only some of its rows (#101, gap 2; amends D56).**
+
+- *Context:* only a base relation could have a condition (D61).  Neutree's team arm needs conditions on
+  intermediate tables (the team is active; the assignment is to a `Team` subject, global, not
+  deleted), and its direct arm a condition on the roles table (the role holds the permission), so
+  neither could be written as a chain.
+- *Decision:* a hop takes an optional `where`, a predicate on its own table's columns and constants
+  (the scope of a base relation's condition).  A row is a step when its key and value are set and
+  the condition is TRUE.  Terse: the `where` follows the hop it belongs to.
+- *Encoding:* the hop's existence symbol is named after its condition (`hop.T.v#<hash>`,
+  `chain.cond_tag`), so two chains through one table with different conditions never share it, and
+  a hop with none keeps D56's name; the key function `hop.T.v.k` is shared (a row's key does not
+  depend on the condition).  The row axiom is exact: the value is a key, so `exists#c(row.v)` holds
+  iff the row's key is set and `T(c(row))`.  For an upward hop `T(c(row))` joins the antecedent; the
+  upward name (`up_name`) includes each hop's condition.  No subset axiom relates a hop with a
+  condition to its unconditioned twin (D62's analogue); it would only add precision.
+- *Compile:* the level's subquery conjoins the condition (unqualified columns resolve to the
+  hop's table, the innermost FROM), the lookup helper's body too, the hop's visibility policy is its
+  own (`key = any(prev) and cond`), and the grant adds the condition's columns (`chain.read_columns`).
+  The visibility obligation asks only the rows the condition keeps to be visible.
+- *Import:* in a nested level's WHERE, the conditions beside the `key = any(array(..))` step are the
+  hop's `where`, read like a base relation's (`Lifter.condition`).
+- *Tests:* fixture `specs.hop_condition_spec` (the composed fixture with `projects.archived` and the
+  chains through live projects) in the differential and import round trip, mutation
+  `HOP_CONDITION_DROPPED` (the subquery, the helper and the hop visibility policy ignore it); a proof
+  test that a project read through the chain on its own row is live, refuted when the row axiom
+  leaves the condition out.
+- *Lean:* known gap, with D108's.
+

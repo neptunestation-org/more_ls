@@ -24,7 +24,7 @@ from typing import Iterator
 from mls.logic.term import (
     FALSE, TRUE, FunDecl, Sort, Term, Var, and_, bool_var, eq, fun, int_var, le, lt, not_, or_, IntVal,
 )
-from mls.spec.chain import base_name, hop_prefix, is_lookup, levels, up_name
+from mls.spec.chain import base_name, cond_tag, hop_prefix, is_lookup, levels, up_name
 from mls.spec.model import (
     CONTEXT_NOW, And, ColRef, Const, CtxRef, Cmp, Has, InGroup, IsNull, Lit, Member, NewRef, Not,
     NowBetween, OldRef, OpaqueRef, Or, Pred, Spec,
@@ -77,9 +77,10 @@ def rel_fun(name: str, tag: str | None = None) -> FunDecl:
     return fun(f"rel.{name}" + (f"@{tag}" if tag else ""), Sort.INT, Sort.INT)
 
 
-def hop_exists_fun(table: str, value: str) -> FunDecl:
-    """hop.T.v(x): a row of T has v = x (D56)."""
-    return fun(f"hop.{table}.{value}", Sort.INT)
+def hop_exists_fun(table: str, value: str, tag: str = "") -> FunDecl:
+    """hop.T.v(x): a row of T has v = x (D56); `hop.T.v#c(x)`: and the hop's condition is TRUE for
+    it (#101, `chain.cond_tag`)."""
+    return fun(f"hop.{table}.{value}{tag}", Sort.INT)
 
 
 def hop_key_fun(table: str, key: str, value: str) -> FunDecl:
@@ -114,7 +115,7 @@ class Encoder:
     side_conditions: list[Term] = field(default_factory=list)
     opaque_deps: set[str] = field(default_factory=set)
     opaque_axioms: set[Term] = field(default_factory=set)  # `not (T and F)` per block use: no dependency
-    hops_used: set[tuple[str, str, str]] = field(default_factory=set)  # (table, key, value) read by a chain
+    hops_used: set[tuple[str, str, str, str]] = field(default_factory=set)  # (table, key, value, cond tag) read by a chain
     rels_used: set[str] = field(default_factory=set)  # base relations whose symbol was emitted
     ups_used: set[tuple[str, int]] = field(default_factory=set)  # (relation, upward hop) read (#43)
     # (table, array column) -> the labels a `has` tested on it (D88): what a scenario lists
@@ -271,8 +272,8 @@ class Encoder:
                 self.ups_used.add((relation, i))
                 base = base_name(self.spec, relation)
                 return and_(*guards, up_fun(up_name(self.spec, relation, i), self.rel_tags.get(base))(kv, node))
-            self.hops_used.add((h.table, h.key, h.value))
-            guards.append(hop_exists_fun(h.table, h.value)(node))
+            self.hops_used.add((h.table, h.key, h.value, cond_tag(h.where)))
+            guards.append(hop_exists_fun(h.table, h.value, cond_tag(h.where))(node))
             node = hop_key_fun(h.table, h.key, h.value)(node)
         return and_(*guards, self.rel(base_name(self.spec, relation))(kv, node))
 

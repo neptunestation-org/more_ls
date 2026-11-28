@@ -1045,6 +1045,8 @@ class Checker:
             if pt is not None and not comparable(pt, kt):
                 self.err(f"{hp}.key", f"type of {h.table}.{h.key} ({kt}) does not match the previous "
                                       f"level's value {prev[0]}.{prev[1]} ({pt})")
+            if h.where is not None:  # #101: the hop table's own columns and constants, as a base relation's
+                self.pred(h.where, relation_scope(h.table), hp + ".where")
             prev = (h.table, h.value)
 
     def check_relations(self) -> None:

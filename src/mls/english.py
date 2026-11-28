@@ -385,9 +385,13 @@ def composed_line(spec: Spec, name: str) -> str:
     r = spec.relations[name]
     steps = ", then ".join([r.of] + [f"{h.table} ({h.key} → {h.value})" for h in r.through])
     hops = list(reversed(r.through))
-    phrase = f"the {hops[0].value} of every {hops[0].table} row"
+
+    def kept(h) -> str:  # #101: the hop's condition, on its row
+        return "" if h.where is None else f" where {pred(spec, h.where, f'the {h.table} row')}"
+
+    phrase = f"the {hops[0].value} of every {hops[0].table} row{kept(hops[0])}"
     for prev, h in zip(hops, hops[1:]):
-        phrase += f" whose {prev.key} is the {h.value} of a {h.table} row"
+        phrase += f" whose {prev.key} is the {h.value} of a {h.table} row{kept(h)}"
     if user_keyed(spec, name):
         return f"{steps}: a user's {name} are {phrase} whose {hops[-1].key} is among that user's {r.of}."
     k = _base_key(spec, name)

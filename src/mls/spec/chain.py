@@ -9,6 +9,7 @@ policies and their encodings."""
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 from mls.spec.model import ComposedRelation, Relation, Spec
 
@@ -18,6 +19,7 @@ class Level:
     table: str
     key: str | None   # None: the base level of a set relation (#63), no key column
     value: str
+    where: Any = None  # the level's condition: the base relation's (D61) or the hop's (#101)
 
 
 def is_set(spec: Spec, name: str) -> bool:
@@ -44,10 +46,11 @@ def levels(spec: Spec, name: str) -> list[Level]:
     rname, cut = split(name)
     rel = spec.relations[rname]
     if isinstance(rel, Relation):
-        return [Level(rel.table, rel.key, rel.value)]
+        return [Level(rel.table, rel.key, rel.value, rel.where)]
     assert isinstance(rel, ComposedRelation)
     base = spec.relations[rel.of]
-    out = [Level(base.table, base.key, base.value)] + [Level(h.table, h.key, h.value) for h in rel.through]
+    out = [Level(base.table, base.key, base.value, base.where)] + [Level(h.table, h.key, h.value, h.where)
+                                                                     for h in rel.through]
     return out if cut is None else out[:cut + 1]
 
 
@@ -72,19 +75,26 @@ def is_up(spec: Spec, lvl: Level) -> bool:
     return lvl.value not in keys and lvl.key in keys
 
 
+def cond_tag(cond) -> str:
+    """A condition's short name in symbols named after a definition: '' for none."""
+    import hashlib
+    import json
+
+    if cond is None:
+        return ""
+    return "#" + hashlib.sha1(json.dumps(cond.model_dump(mode="json", by_alias=True, exclude_none=True),
+                                         sort_keys=True).encode()).hexdigest()[:10]
+
+
 def up_name(spec: Spec, name: str, i: int) -> str:
     """The relation symbol of the chain `name` cut after its upward hop `i` (#43): named after its
     definition, the base relation's table, key, value and condition and then the hops, never a
     relation's name, so identical chains share it (in a spec, and across the two versions a diff
     compares, where an import and the loop name the same relation differently)."""
-    import hashlib
-    import json
-
     lv = levels(spec, name)
-    cond = condition(spec, name)
-    tag = "" if cond is None else "#" + hashlib.sha1(
-        json.dumps(cond.model_dump(mode="json", by_alias=True, exclude_none=True), sort_keys=True).encode()).hexdigest()[:10]
-    return ".".join(f"{h.table}.{h.key}.{h.value}" for h in lv[:i + 1]) + tag
+    # #101: a hop's condition is part of the definition too, after its step
+    return ".".join(f"{h.table}.{h.key}.{h.value}" + (cond_tag(h.where) if n else "")
+                    for n, h in enumerate(lv[:i + 1])) + cond_tag(condition(spec, name))
 
 
 def base_name(spec: Spec, name: str) -> str:
@@ -122,7 +132,7 @@ def condition(spec: Spec, name: str):
 
 def read_columns(spec: Spec, name: str) -> list[tuple[str, set[str]]]:
     """(table, columns) a membership in `name` reads at each level: the level's key and value,
-    and at the base the columns of its condition (D61)."""
+    and the columns of its condition (D61; a hop's, #101)."""
     from pydantic import BaseModel
 
     from mls.spec.model import ColRef
@@ -139,7 +149,7 @@ def read_columns(spec: Spec, name: str) -> list[tuple[str, set[str]]]:
         return out
 
     out = [(lv.table, {c for c in (lv.key, lv.value) if c is not None}) for lv in levels(spec, name)]
-    cond = condition(spec, name)
-    if cond is not None:
-        out[0][1].update(cols(cond, set()))
+    for (_, cs), lv in zip(out, levels(spec, name)):
+        if lv.where is not None:
+            cols(lv.where, cs)
     return out

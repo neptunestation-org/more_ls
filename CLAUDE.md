@@ -263,6 +263,10 @@ union member the renderer does not cover.
 - D108 (#101 gap 1): a hop column may be nullable (so a hop may read a field): a row with NULL in either is no step
   (`obligations.hop_row_axioms` / `up_row_axioms` guards, `Database.facts` skips it; compile unchanged); fixture
   `specs.nullable_hop_spec`, mutation `HOP_NULL_KEY_MATCHES`.
+- D109 (#101 gap 2): a hop may carry `where` (`Hop.where`, `chain.Level.where`; terse `T(k, v) where p` after the hop):
+  its own lookup symbol `hop.T.v#<cond_tag>`, row axiom an iff, the subquery and helper conjoin it, the hop visibility
+  policy is its own (`effective`), import reads the nested level's other conditions (`lift.hop_json`); fixture
+  `specs.hop_condition_spec`, mutation `HOP_CONDITION_DROPPED`.
 - D104 (#95): import inlines plpgsql helpers of guards and one `return` (`lift.plpgsql_body`); the lifter reads
   `(c) is [not] true` only over a test never UNKNOWN (IS NULL, IS TRUE, or a folded constant); a call whose inlined
   body holds an unreadable part quotes it in its note (`Env.unread_bodies`).

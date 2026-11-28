@@ -318,11 +318,13 @@ MAX_HOPS = 3  # D56: a composed relation's chain is at most this long (invariant
 
 class Hop(Strict):
     """One step of a composed relation (D56): from a value of the previous level, the rows of
-    `table` whose `key` is that value, to their `value`.  `value` is the primary key or a NOT NULL
-    unique column and `key` is NOT NULL, so each value has one key: the step is a function."""
+    `table` whose `key` is that value, to their `value`; the pair is unique in the table.  A row
+    with NULL in either column is no step (#101); with `where`, nor is a row for which the
+    condition is not TRUE (#101, as a base relation's, D61)."""
     table: str
     key: str
     value: str
+    where: Pred | None = None
 
 
 class ComposedRelation(Strict):

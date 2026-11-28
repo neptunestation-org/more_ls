@@ -128,6 +128,8 @@ class SqlCompiler:
                 step = f"{q(h.key)} = any (array({inner}))"
                 if Mutation.HOP_NULL_KEY_MATCHES in self.mutations:
                     step = f"({step} or {q(h.key)} is null)"
+                if h.where is not None and Mutation.HOP_CONDITION_DROPPED not in self.mutations:
+                    step += f" and {self.pred(h.where, h.table)}"  # #101: the rows the hop keeps
                 inner = f"select {q(h.value)} from {q(h.table)} where {step}"
             out = f"({self.term(m.value, table)} = any (array({inner})))"
             if Mutation.MEMBER_CONST_ANY_VALUE in self.mutations and isinstance(m.value, Const):

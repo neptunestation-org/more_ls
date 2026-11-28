@@ -636,6 +636,12 @@ def member_body(relation: str, key: dict | None, value: dict) -> dict:
     return {"relation": relation, "value": value} if key is None else {"relation": relation, "key": key, "value": value}
 
 
+def hop_json(h: tuple[str, str, str, str | None]) -> dict:
+    """A hop the lifter read, as the spec's JSON (#101: with its condition)."""
+    t, k, v, w = h
+    return {"table": t, "key": k, "value": v, **({"where": json.loads(w)} if w is not None else {})}
+
+
 @dataclass
 class Env:
     """What the lifter reads an expression against: the spec so far.  `tables` maps a table to
@@ -653,7 +659,8 @@ class Env:
     relations: dict[str, tuple[str, str, str]] = field(default_factory=dict)
     # D56: composed relations, name -> (base relation, ((table, key, value), ...)), and the name a
     # chain of n hops ending on a table should get (the compiler's hop policies carry it)
-    composed: dict[str, tuple[str, tuple[tuple[str, str, str], ...]]] = field(default_factory=dict)
+    # a hop is (table, key, value, its condition as JSON text or None, #101)
+    composed: dict[str, tuple[str, tuple[tuple[str, str, str, str | None], ...]]] = field(default_factory=dict)
     # (last hop table, hops) -> name, and (last hop table, hops, base) -> name with the base relation's
     # (table, key, value, condition) read from the policy (D61: two chains may end alike)
     composed_names: dict[tuple, str] = field(default_factory=dict)
@@ -698,7 +705,7 @@ class Env:
                    keys={t: [frozenset(k) for k in ([tb.primary_key] if tb.primary_key else []) + list(tb.unique)]
                          for t, tb in spec.tables.items()},
                    relations={n: (r.table, r.key, r.value) for n, r in spec.base_relations().items()},
-                   composed={n: (r.of, tuple((h.table, h.key, h.value) for h in r.through))
+                   composed={n: (r.of, tuple((h.table, h.key, h.value, None if h.where is None else json.dumps(h.where.model_dump(mode="json", by_alias=True, exclude_none=True), sort_keys=True)) for h in r.through))
                              for n, r in spec.relations.items() if n not in spec.base_relations()},
                    hierarchies={n: h.model_dump() for n, h in spec.hierarchies.items()},
                    opaques={n: o.model_dump() for n, o in spec.opaques.items()},
@@ -740,7 +747,7 @@ class Env:
                  "relations": {**{n: {"table": t, **({"key": k} if k is not None else {}), "value": v,
                                       **({"where": self.conditions[n]} if n in self.conditions else {})}
                                   for n, (t, k, v) in self.relations.items()},
-                               **{n: {"of": of, "through": [{"table": t, "key": k, "value": v} for t, k, v in hops]}
+                               **{n: {"of": of, "through": [hop_json(h) for h in hops]}
                                   for n, (of, hops) in self.composed.items()}},
                  "hierarchies": self.hierarchies,
                  "opaques": self.opaques, "rules": [], "properties": []}
@@ -1330,7 +1337,7 @@ class Lifter:
         if len(path) != len(tables) or any(len(edges[i]) != (1 if i in (ki, ci) else 2) for i in path):
             raise Unreadable("the joined tables are not one chain from the key's table to the row's")
         base = (names[ki], ins[0], outs[0])
-        hops = [(names[i], ins[n], outs[n]) for n, i in enumerate(path) if n > 0]
+        hops = [(names[i], ins[n], outs[n], None) for n, i in enumerate(path) if n > 0]
         name = self.composed_relation(base, hops, where)
         return {"member": {"relation": name, "key": key_term, "value": {"col": outer_col}}}
 
@@ -1355,17 +1362,24 @@ class Lifter:
         w = sel.where
         if w is None:
             raise Unreadable("a membership subquery without a WHERE clause is not a relation lookup")
-        nested = None
-        if isinstance(w, AnyOf) and w.op == "=" and w.quant == "any" and isinstance(w.arr, ArrayQuery):
-            nested = (w.l, w.arr.select)
-        elif isinstance(w, InSelect) and not w.negated:
-            nested = (w.l, w.select)
+        nested, hop_rest = None, []
+        for c in (w.items if isinstance(w, And) else [w]):
+            if nested is None and isinstance(c, AnyOf) and c.op == "=" and c.quant == "any" \
+                    and isinstance(c.arr, ArrayQuery):
+                nested = (c.l, c.arr.select, c)
+            elif nested is None and isinstance(c, InSelect) and not c.negated:
+                nested = (c.l, c.select, c)
+            else:
+                hop_rest.append(c)
         if nested is not None:
             kind, key_col = inner.classify(nested[0])
             if kind != "inner":
-                raise Unreadable(f"`{self.src(w)}`: a nested membership must filter a column of {sel.table}")
+                raise Unreadable(f"`{self.src(nested[2])}`: a nested membership must filter a column of {sel.table}")
             base, key_term, hops, where = self.chain(nested[1])
-            return base, key_term, hops + [(sel.table, key_col, val_col)], where
+            # #101: the hop's other conditions are its own, on its table's columns
+            hw = self.condition(hop_rest, sel.table, sel.table_alias) if hop_rest else None
+            hop = (sel.table, key_col, val_col, None if hw is None else json.dumps(hw, sort_keys=True))
+            return base, key_term, hops + [hop], where
         keys: list[tuple[str, dict, Node]] = []
         rest: list[Node] = []
         for c in (w.items if isinstance(w, And) else [w]):
@@ -1394,7 +1408,7 @@ class Lifter:
         where = self.condition(more + rest, sel.table, sel.table_alias)
         return (sel.table, key_col, val_col), key_term, [], where
 
-    def composed_relation(self, base: tuple[str, str, str], hops: list[tuple[str, str, str]],
+    def composed_relation(self, base: tuple[str, str, str], hops: list[tuple[str, str, str, str | None]],
                           where: dict | None = None) -> str:
         """Declare (or reuse) the composed relation base . hops (D56); every hop's pair must be unique
         in its table (a key of it lies within the pair), else the nesting stays opaque."""
@@ -1408,7 +1422,7 @@ class Lifter:
                              f"to lift this)")
         if len(hops) > MAX_HOPS:
             raise Unreadable(f"{len(hops)} nested levels; a composed relation has at most {MAX_HOPS} hops")
-        for t, k, v in hops:
+        for t, k, v, _ in hops:
             if t not in self.env.governed:
                 raise Unreadable(f"the nested subquery reads {t}, which is observed (not governed)")
             if not pair_unique(self.env.keys.get(t, []), k, v):  # #43 up a foreign key, #33 a membership table

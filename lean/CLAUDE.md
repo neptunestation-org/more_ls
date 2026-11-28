@@ -95,9 +95,10 @@ writers) is in `docs/design/archive/ROADMAP.md`, "Parallel track — Lean 4".
   stored row; the encoder's NULL filter (`¬null(key) ∧ ¬null(value)` in the row axiom) and the
   visibility obligation's `¬null(key)` are not transcribed.  Lookups keyed by a constant (D70)
   need nothing: a helper is a compilation of the same atom.
-- **Hops over nullable columns (#101, D108).**  The NULL guards of `obligations.hop_row_axioms` and
-  `up_row_axioms` (a row with NULL in a hop column is no step) are not transcribed; `Pred.memberVia`
-  reads the hop tables' rows without NULLs, as `Relational.lean` reads a base relation's.
+- **Hops over nullable columns and hop conditions (#101, D108, D109).**  The NULL guards and the hop
+  condition of `obligations.hop_row_axioms` and `up_row_axioms` (a row with NULL in a hop column,
+  or whose condition is not TRUE, is no step) are not transcribed; `Pred.memberVia` reads every
+  row of a hop table, as `Relational.lean` reads a base relation's (the relation-condition gap above).
 - **Nested filters and a unique value's one row (#51, D72).**  The subset axiom between two
   filtered relations whose conditions imply each other, and `∀k: rel(k, x.value) → k = x.key` for a
   unique value, are not transcribed.  Both follow from `Relational.lean`'s derivation of a relation

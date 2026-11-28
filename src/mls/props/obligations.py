@@ -16,7 +16,7 @@ from mls.logic.term import (
     FALSE, TRUE, Sort, Term, Var, and_, eq, forall, fun, iff, implies, int_var, le, not_, or_,
 )
 from mls.logic.tvl import SET_KEY, Encoder, col_null_var, col_value_var, ctx_var, hop_exists_fun, hop_key_fun, rel_fun, up_fun
-from mls.spec.chain import base_name, condition, hop_prefix, levels, up_name
+from mls.spec.chain import base_name, cond_tag, condition, hop_prefix, levels, up_name
 from mls.spec.recursion import is_routed
 from mls.props.effective import (
     effective, inclusion_pred, members_in, relations_of, row_constraints, transition_constraints,
@@ -188,16 +188,22 @@ def hop_row_axioms(enc: Encoder, rows: dict[str, str]) -> list[Term]:
     #101: a row with a NULL value is no step (`key = any(..)` never yields it), and one with a NULL
     key is none either: its value, unique, then names no row of the chain."""
     out: list[Term] = []
-    for table, key, value in sorted(enc.hops_used):
+    conds = {(lv.table, lv.key, lv.value, cond_tag(lv.where)): lv.where
+             for r in enc.spec.relations for lv in levels(enc.spec, r)[1:]}
+    for table, key, value, tag in sorted(enc.hops_used):
         cols = enc.spec.tables[table].columns
+        cond = conds.get((table, key, value, tag))
+        ex = hop_exists_fun(table, value, tag)
         for row, rt in rows.items():
             if rt == table and row != "new":
                 v = col_value_var(row, value)
-                step = and_(hop_exists_fun(table, value)(v),
-                            eq(hop_key_fun(table, key, value)(v), col_value_var(row, key)))
-                if cols[key].nullable:
-                    kn = col_null_var(row, key)
-                    step = and_(implies(kn, not_(hop_exists_fun(table, value)(v))), implies(not_(kn), step))
+                step = and_(ex(v), eq(hop_key_fun(table, key, value)(v), col_value_var(row, key)))
+                # #101: a row whose key is NULL, or whose condition is not TRUE, is no step
+                held = ([not_(col_null_var(row, key))] if cols[key].nullable else []) \
+                    + ([enc.T(cond, row, table)] if cond is not None else [])
+                if held:
+                    h = and_(*held)
+                    step = and_(implies(h, step), implies(not_(h), not_(ex(v))))
                 if cols[value].nullable:
                     step = implies(not_(col_null_var(row, value)), step)
                 out.append(step)
@@ -226,9 +232,11 @@ def up_row_axioms(enc: Encoder, rows: dict[str, str]) -> list[Term]:
                 k = int_var(f"up.k#{len(done)}")
                 before = enc.chain_fact(hop_prefix(enc.spec, relation, i), k, col_value_var(row, h.key))
                 tag = enc.rel_tags.get(base_name(enc.spec, relation))
-                # #101: a row with NULL in either column is no step
+                # #101: a row with NULL in either column is no step, nor one whose condition is not TRUE
                 cols = enc.spec.tables[h.table].columns
                 held = [not_(col_null_var(row, c)) for c in (h.key, h.value) if cols[c].nullable]
+                if h.where is not None:
+                    held.append(enc.T(h.where, row, h.table))
                 out.append(forall([k], implies(and_(*held, before),
                                                up_fun(up_name(enc.spec, relation, i), tag)(k, col_value_var(row, h.value)))))
     return out
@@ -966,6 +974,9 @@ def relation_visibility_obligations(spec: Spec, only: set[tuple[str, str]] | Non
                         reach = enc.T(Member(member=MemberBody(relation=prev, key=m.key, value=ColRef(col=rel.key))),
                                       "x", rel.table)
                         which = f"rows whose {rel.key} the previous level reaches from the key"
+                        if rel.where is not None:  # #101: only the rows the hop's condition keeps are read
+                            reach = and_(reach, enc.T(rel.where, "x", rel.table))
+                            which += " that meet the hop's condition"
                     assumptions = [*relation_axioms(spec, enc), reach,
                                    enc.T(row_constraints(spec, rel.table), "x", rel.table)]
                     goal = enc.T(effective(spec, rel.table, role, "select", "using", implicit=only is None),

@@ -155,6 +155,10 @@ def compile_spec(spec: Spec, mutations: frozenset[Mutation] | set[Mutation] = fr
     for p in policies:
         if Mutation.HOP_VISIBILITY_DROPPED in mutations and p.id.startswith("implicit:hop:"):
             continue
+        if Mutation.HOP_CONDITION_DROPPED in mutations and p.id.startswith("implicit:hop:") \
+                and not hasattr(p.using, "member"):
+            # #101: the hop's subquery ignores its condition, so its table must show every row
+            p = p.model_copy(update={"using": p.using.and_[0]})
         if Mutation.HOP_NULL_KEY_MATCHES in mutations and p.id.startswith("implicit:hop:"):
             from mls.spec.model import IsNull, Or
 

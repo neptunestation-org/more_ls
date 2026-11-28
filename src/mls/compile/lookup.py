@@ -49,6 +49,8 @@ def lookup_fn_ddl(spec: Spec, relation: str, sc: SqlCompiler, replace: bool = Fa
     for h in lv[1:]:
         inner = (f"select {sc.column(h.value, h.table)} from {q(h.table)} "
                  f"where {sc.column(h.key, h.table)} = any (array({inner}))")
+        if h.where is not None and Mutation.HOP_CONDITION_DROPPED not in sc.mutations:
+            inner += f" and {sc.pred(h.where, h.table)}"  # #101: the rows the hop keeps
     verb = "create or replace function" if replace else "create function"
     arg = "" if kt is None else f"k {kt}"
     # #63: a set's helper is what keeps its rows from needing the caller's visibility

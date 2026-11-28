@@ -66,7 +66,8 @@ triggers, grants).  You never write SQL.
   row it refers to, e.g. from a floor to its building, {"table": "floors", "key": "id", "value":
   "building_id"}, or through a membership table keyed by the pair, e.g. the users who share a
   building with a user: {"of": "staff_of", "through": [{"table": "building_staff", "key":
-  "building_id", "value": "user_id"}]}.
+  "building_id", "value": "user_id"}]}.  A hop may add "where": a predicate on its own table's
+  columns and constants, as a base relation's, and then steps only through the rows it keeps.
   E.g. the rooms of the floors of the buildings a user works in: {"of": "staff_of", "through":
   [{"table": "floors", "key": "building_id", "value": "id"}, {"table": "rooms", "key": "floor_id", "value": "id"}]}
 - A composed relation is used in member (policies, goals, must_allow) and tenant_isolation only: not in

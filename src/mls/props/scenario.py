@@ -116,13 +116,13 @@ def render_scenario(spec: Spec, ob: Obligation, model: Model) -> Scenario:
     # D56: the hop rows the solver's chains went through (value -> key), followed level by level
     # so that the base relation's values join the universe before its facts are listed
     hops = sorted({h for e in ob.encoders for h in e.hops_used})
-    found: dict[tuple[str, str, str], list[tuple[int, int]]] = {h: [] for h in hops}
+    found: dict[tuple[str, str, str], list[tuple[int, int]]] = {h[:3]: [] for h in hops}
     for _ in range(MAX_HOPS):
-        for (table, key, value) in hops:
+        for (table, key, value, tag) in hops:
             vt = spec.tables[table].columns[value].type
             kt = spec.tables[table].columns[key].type
             for a in sorted(universe.get(vt, ())):
-                if model.app(hop_exists_fun(table, value), a):
+                if model.app(hop_exists_fun(table, value, tag), a):
                     b = model.app(hop_key_fun(table, key, value), a)
                     if b is not None and (b, a) not in found[(table, key, value)]:
                         found[(table, key, value)].append((b, a))

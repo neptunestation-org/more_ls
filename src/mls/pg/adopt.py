@@ -45,7 +45,7 @@ from mls.compile.internal import INTERNAL_ROLE
 from mls.errors import MlsError, SpecError
 from mls.pg.catalog import _strip_schema, bypass_paths, composite_fields_sql
 from mls.pg.lift import (
-    CAST_TO_MLS, Env, Unreadable, read_default, function_body, count_body, plpgsql_body, inline_functions, split_args, inline_lookups, restore_calls, lift, lookup_calls, nullable_columns, parse, strip_check, transition_expr, guard_parts, inclusion_parts,
+    CAST_TO_MLS, Env, Unreadable, hop_json, read_default, function_body, count_body, plpgsql_body, inline_functions, split_args, inline_lookups, restore_calls, lift, lookup_calls, nullable_columns, parse, strip_check, transition_expr, guard_parts, inclusion_parts,
     mls_type,
 )
 from mls.pg.lift import IsTrue as _IsTrue
@@ -1110,8 +1110,9 @@ def import_schema(conn: psycopg.Connection, schema: str = "public", roles: list[
     from mls.props.effective import implicit_policies
 
     for cname, (of, hops) in env.composed.items():  # D56: the chains the lifter read
-        relations[cname] = {"of": of, "through": [{"table": t, "key": k, "value": v} for t, k, v in hops]}
-        notes.append(f"relation {cname} proposed: {of} . " + " . ".join(f"{t}({k}, {v})" for t, k, v in hops)
+        relations[cname] = {"of": of, "through": [hop_json(h) for h in hops]}
+        notes.append(f"relation {cname} proposed: {of} . " + " . ".join(f"{t}({k}, {v})" + (" where ..." if w else "")
+                                                                         for t, k, v, w in hops)
                      + " (a nested membership subquery reads it)")
     # #60: a cascade deletes rows nothing else may read (the checker refuses one on a table that
     # backs a relation); such a key stays foreign

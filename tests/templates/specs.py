@@ -928,6 +928,19 @@ def nullable_hop_spec() -> Spec:
     return make(d)
 
 
+def hop_condition_spec() -> Spec:
+    """#101: the composed fixture with a condition on a hop: a project may be archived
+    (`projects.archived`), and the chains step only through projects that are not, so a member
+    reads the tasks of their teams' live projects and the comments on those tasks.  The mutation
+    drops the hop's condition from the subquery: a member reads the tasks of archived projects."""
+    d = composed_spec().model_dump(mode="json", by_alias=True, exclude_none=True)
+    d["tables"]["projects"]["columns"]["archived"] = {"type": "bool", "nullable": False}
+    live = {"cmp": [{"col": "archived"}, "=", {"const": False}]}
+    for r in ("in_project", "in_task"):
+        d["relations"][r]["through"][0]["where"] = live
+    return make(d)
+
+
 def storefront_spec() -> Spec:
     """D70: the composed fixture with a public side, the shape of a shop's storefront: a signed-out
     caller reads the comments on finished tasks (R6), checked with `done_task(true, task_id)` over

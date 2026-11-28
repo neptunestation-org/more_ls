@@ -422,11 +422,28 @@ def test_nested_memberships_lift_to_a_composed_relation(text, table, hops):
     r, _ = do(text, env=env, table=table)
     assert r.kind == "lifted", r.reasons
     name = r.pred["member"]["relation"]
-    assert env.composed[name] == ("member_of", tuple(hops))
+    assert env.composed[name] == ("member_of", tuple(h + (None,) for h in hops))
     assert r.pred["member"]["key"] == {"ctx": "uid"}
     # the same chain read again is the same relation
     r2, _ = do(text, env=env, table=table)
     assert r2.pred["member"]["relation"] == name and len(env.composed) == 1
+
+
+NESTED_LIVE = ("(project_id = ANY (ARRAY( SELECT projects.id\n   FROM projects\n  WHERE ((projects.team_id = ANY "
+               "(ARRAY( SELECT team_members.team_id\n           FROM team_members\n          WHERE "
+               "(team_members.user_id = ( SELECT auth.uid() AS uid))))) AND (projects.archived = false)))))")
+
+
+def test_a_nested_membership_with_a_condition_on_its_hop_lifts_with_the_condition():
+    """#101: the hop's other WHERE conditions are the hop's own `where`."""
+    env = Env.of_spec(specs.hop_condition_spec())
+    env.composed = {}
+    env.invalidate()
+    r, _ = do(NESTED_LIVE, env=env, table="tasks")
+    assert r.kind == "lifted", r.reasons
+    (t, k, v, w), = env.composed[r.pred["member"]["relation"]][1]
+    assert (t, k, v) == ("projects", "team_id", "id")
+    assert json.loads(w) == {"cmp": [{"col": "archived"}, "=", {"const": False}]}
 
 
 def test_a_nested_membership_through_a_pair_that_is_not_unique_stays_opaque():
@@ -484,7 +501,7 @@ def test_an_exists_over_a_join_lifts_to_a_composed_relation(text, base, hops):
     assert r.kind == "lifted", r.reasons
     name = r.pred["member"]["relation"]
     of, chain = env.composed[name]
-    assert env.relations[of] == base and list(chain) == hops
+    assert env.relations[of] == base and [h[:3] for h in chain] == hops
     assert r.pred["member"]["key"] == {"ctx": "uid"} and r.pred["member"]["value"] == {"col": "task_id"}
 
 
@@ -507,7 +524,7 @@ def test_users_who_share_a_team_are_a_composed_relation(text):
     assert r.kind == "lifted", r.reasons
     of, chain = env.composed[r.pred["member"]["relation"]]
     assert env.relations[of] == ("team_members", "user_id", "team_id")
-    assert list(chain) == [("team_members", "team_id", "user_id")]
+    assert list(chain) == [("team_members", "team_id", "user_id", None)]
     assert r.pred["member"]["key"] == {"ctx": "uid"} and r.pred["member"]["value"] == {"col": "user_id"}
 
 
@@ -571,7 +588,7 @@ def test_a_joined_exists_with_a_condition_is_composed_over_the_condition():
     assert r.kind == "lifted", r.reasons
     of, chain = env.composed[r.pred["member"]["relation"]]
     assert env.relations[of] == ("team_members", "user_id", "team_id") and env.conditions[of] == LEAD_OR_OWNER
-    assert list(chain) == [("projects", "team_id", "id")]
+    assert list(chain) == [("projects", "team_id", "id", None)]
 
 
 @pytest.mark.parametrize("cond, reason", [
@@ -675,7 +692,7 @@ def test_rows_of_a_parent_that_meet_a_condition_are_a_set(text, table, hops):
     name = r.pred["member"]["relation"]
     of = env.composed[name][0] if hops else name
     assert env.relations[of] == ("projects", None, "id") and env.conditions[of] == NOT_PRIVATE
-    assert list(env.composed[name][1]) == hops if hops else name not in env.composed
+    assert [h[:3] for h in env.composed[name][1]] == hops if hops else name not in env.composed
 
 
 def test_a_parent_condition_on_a_column_that_is_no_key_stays_opaque():

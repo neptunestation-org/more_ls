@@ -429,6 +429,9 @@ class Parser:
                 self.eat(",")
                 hop["value"] = self.name("the hop's value column")
                 self.eat(")")
+                if self.at_word("where"):  # #101: the rows of the hop table the step keeps
+                    self.advance()
+                    hop["where"] = self.pred(f"{self.path}.through[{len(hops)}].where")
                 hops.append(hop)
             return name, {"of": first, "through": hops}
         self.eat("(")
