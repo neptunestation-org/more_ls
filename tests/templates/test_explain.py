@@ -97,3 +97,14 @@ def test_composed_relations_are_index_driven_at_scale(pg_dsn):
     results = _run(pg_dsn, spec, {Mutation.INDEX_NONE}, "tasks")
     assert any("sequential scan of hop table projects" in p for r in results for p in r.problems), \
         [r.problems for r in results]
+
+
+def test_a_chain_of_five_hops_is_index_driven_at_scale(pg_dsn):
+    """#101: flags five hops from the membership, every table at 1M rows: each of the five nested
+    levels is still an index lookup."""
+    from tests.templates import specs
+
+    results = _run(pg_dsn, specs.long_chain_spec(), set(), "flags")
+    assert "flags" in {r.table for r in results}, [r.table for r in results]
+    bad = [f"{r.table}/{r.role}: {r.problems}" for r in results if not r.ok]
+    assert not bad, bad

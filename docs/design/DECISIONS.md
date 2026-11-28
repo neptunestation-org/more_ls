@@ -2297,3 +2297,23 @@ neutree keeps its role assignments in a composite column (`spec.user_id`, `spec.
   `SOME_ALWAYS_TRUE` (`>= 0`); proof tests that each instance of `some_axioms` is load-bearing and
   that the example's comment isolation is refuted.
 - *Lean:* known gap.
+
+**D111. A chain may have up to six hops (#101, gap 4; amends D56).**
+
+- *Context:* D56 bounded a composed relation at three hops to keep the compiled nesting and the
+  solver's unrolling finite.  Neutree's team arm needs four (the team, the assignment by subject, a
+  self-hop through the assignment's unique name to its role, the role), and the checker refused it.
+- *Decision:* the bound is six (`model.MAX_HOPS`).  Any declared constant keeps invariant 6: each
+  hop is a function symbol with one row axiom per stored row the obligation reads, so the encoding
+  grows linearly with the chain and adds no quantifier.  Six leaves room past neutree's four without
+  making the nesting unbounded.
+- *Measured:* a five-hop chain (`specs.long_chain_spec`: flags under reactions under replies under
+  comments under tasks of a team's projects) proves in well under a second, and at 1M rows in every
+  table each of the five nested levels is an index condition on PG 17 (`test_explain`), as at two.
+- *Import:* a hop visibility policy `mls_rel_<R>_h<i>` names a prefix of R that a shorter relation
+  may be itself (in_task is the first two hops of in_reaction).  Import used to name the prefix after
+  whichever policy came first, so the longer chain was renamed `in_reaction_2` and drift found its
+  policies missing.  The relation whose deepest hop policy is at level i now claims the prefix first
+  (`adopt.import_schema`).  The bug was there at three hops too, whenever two chains shared a prefix.
+- *Tests:* the fixture in the differential (mutation `HOP_VISIBILITY_DROPPED`), the import round trip,
+  and the EXPLAIN check at scale; the checker's refusal now at seven hops.

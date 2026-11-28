@@ -161,7 +161,7 @@ of one table (the user column, the group column), possibly only of its rows that
 on that table's own columns (the managers among the staff), or a set without a key, the rows of one
 table that meet a condition (the floors open to the public), for a row readable when its parent
 row meets one; a composed relation follows a base relation
-through up to three tables, each by a key, to the rows a requirement reaches only indirectly (the
+through up to six tables, each by a key, to the rows a requirement reaches only indirectly (the
 rooms of the floors of the buildings a user works in).  A fact about the data that ties a row to a row of
 another table ("a room is always in the same building as its floor") needs a relation too: the other
 table's (key, value), here floor_building on floors with key id and value building_id, which the rules use to

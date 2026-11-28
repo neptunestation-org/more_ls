@@ -609,17 +609,34 @@ def import_schema(conn: psycopg.Connection, schema: str = "public", roles: list[
                         env.composed_names.setdefault((last.group(1), hops), rel)
                         if base is not None:
                             env.composed_names.setdefault((last.group(1), hops, base), rel)
+    # D56: a hop's visibility policy `mls_rel_<R>_h<i>` names its composed relation R at level i.  A
+    # longer chain's policy at level i names a prefix that a shorter relation may be itself (#101:
+    # in_task is the first two hops of in_reaction), so the relation whose last level is i (its
+    # deepest hop policy) claims the prefix first
+    hop_policies = []
     for name, t in tables.items():
         if name not in governed:
             continue
         for p in t["policies"]:
             for role in roles:
                 h = re.fullmatch(r"mls_rel_(.+)_h(\d+)_" + re.escape(role) + r"_\d+", p["name"])
-                if h and p["cmd"] == "select":  # D56: a hop's visibility policy names its composed relation
-                    env.composed_names.setdefault((name, int(h.group(2))), h.group(1))
-                    base = _hop_base(env, name, p["using"]) if p["using"] else None
-                    if base is not None:  # D61: and, with its base relation, tells two such chains apart
-                        env.composed_names.setdefault((name, int(h.group(2)), base), h.group(1))
+                if h and p["cmd"] == "select":
+                    hop_policies.append((name, h.group(1), int(h.group(2)), p))
+                    break
+    deepest: dict[str, int] = {}
+    for _, rel, level, _ in hop_policies:
+        deepest[rel] = max(deepest.get(rel, 0), level)
+    for name, rel, level, p in sorted(hop_policies, key=lambda x: deepest[x[1]] != x[2]):
+        env.composed_names.setdefault((name, level), rel)
+        base = _hop_base(env, name, p["using"]) if p["using"] else None
+        if base is not None:  # D61: and, with its base relation, tells two such chains apart
+            env.composed_names.setdefault((name, level, base), rel)
+    for name, t in tables.items():
+        if name not in governed:
+            continue
+        for p in t["policies"]:
+            for role in roles:
+                if re.fullmatch(r"mls_rel_(.+)_h(\d+)_" + re.escape(role) + r"_\d+", p["name"]):
                     break
                 m = re.fullmatch(r"mls_rel_(.+)_" + re.escape(role) + r"_\d+", p["name"])
                 if m and p["using"] and p["cmd"] == "select":

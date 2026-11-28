@@ -941,6 +941,37 @@ def hop_condition_spec() -> Spec:
     return make(d)
 
 
+def long_chain_spec() -> Spec:
+    """#101: a chain of five hops, past the old bound of three: comments have replies, replies have
+    reactions, reactions have flags, and a team member reads the flags on the reactions under the
+    comments of their teams' tasks (member_of . projects . tasks . comments . replies . reactions,
+    used on flags, so that it compiles to five nested subqueries, not a helper).  The mutation
+    drops the hops' visibility policies: the nested subqueries read no row of a hop table and every
+    flag disappears."""
+    d = composed_spec().model_dump(mode="json", by_alias=True, exclude_none=True)
+    for t, parent in (("replies", "comment_id"), ("reactions", "reply_id"), ("flags", "reaction_id")):
+        d["tables"][t] = {"mode": "owned", "primary_key": ["id"],
+                          "columns": {"id": {"type": "bigint", "nullable": False},
+                                      parent: {"type": "bigint", "nullable": False},
+                                      "body": {"type": "text", "nullable": False}}}
+    d["relations"]["in_reaction"] = {"of": "member_of", "through": [
+        {"table": "projects", "key": "team_id", "value": "id"},
+        {"table": "tasks", "key": "project_id", "value": "id"},
+        {"table": "comments", "key": "task_id", "value": "id"},
+        {"table": "replies", "key": "comment_id", "value": "id"},
+        {"table": "reactions", "key": "reply_id", "value": "id"}]}
+    by_reaction = {"member": {"relation": "in_reaction", "key": {"ctx": "uid"}, "value": {"col": "reaction_id"}}}
+    d["rules"].append({"id": "R6", "kind": "policy", "name": "member_reads_flags", "table": "flags",
+                       "role": "authenticated", "command": "select", "mode": "permissive", "using": by_reaction})
+    d["properties"] += [
+        {"id": "P6", "template": "must_allow", "table": "flags", "role": "authenticated", "command": "select",
+         "when": by_reaction, "description": "a member reads every flag under a comment on a task of their teams"},
+        {"id": "P7", "template": "tenant_isolation", "table": "flags", "column": "reaction_id",
+         "relation": "in_reaction", "key": {"ctx": "uid"}, "commands": ["select"],
+         "description": "a user only reads the flags under comments on tasks of their own teams"}]
+    return make(d)
+
+
 def some_spec() -> Spec:
     """#101: memberships that ask only whether the caller has some value: a user who leads some team
     reads every comment (`lead_of(@uid, _)`, a subquery over `team_leads`), and a user with any project

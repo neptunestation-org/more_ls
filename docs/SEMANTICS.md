@@ -127,14 +127,14 @@ owns the lookup helpers of §3.5.
 
 ### 3.4 Composed relations
 
-A composed relation is a base relation followed through up to three hops:
+A composed relation is a base relation followed through up to six hops:
 `relation in_task = member_of . projects(team_id, id) . tasks(project_id, id)` (JSON `{"of":
 "member_of", "through": [{"table": "projects", "key": "team_id", "value": "id"}, ...]}`).  `(k,
 v) ∈ in_task` iff some `t` has `(k, t) ∈ member_of`, a stored `projects` row has `team_id = t`
 and `id = p`, and a stored `tasks` row has `project_id = p` and `id = v`.  Requirements, checked
 with the JSON path of the offending hop: the base is a declared base relation (not composed);
 each hop's `value`, `key` or pair is its table's primary key or unique, and its `key`'s type
-that of the previous level's value; at most three hops.
+that of the previous level's value; at most six hops.
 When a hop's value is a key (down to the rows a value names), the hop is a function from value to
 key and the ∃ disappears: the
 encoding is `hop.T.v(x)` (a row with `v = x` exists) and `hop.T.v.k(x)` (its key), so

@@ -21,7 +21,7 @@ approval artifact (D10, D33).  The grammar:
                                                                    | 'delegate view v as r to r1, r2')
     relation   := 'relation' NAME '=' TABLE '(' KEY ',' VALUE ')' ['where' pred]
                 | 'relation' NAME '=' TABLE '(' VALUE ')' ['where' pred]        (a set of values, no key)
-                | 'relation' NAME '=' RELATION ('.' TABLE '(' KEY ',' VALUE ')' ['where' pred])+   (D56, ≤ 3 hops)
+                | 'relation' NAME '=' RELATION ('.' TABLE '(' KEY ',' VALUE ')' ['where' pred])+   (D56, ≤ 6 hops)
     hierarchy  := 'hierarchy' NAME '=' TABLE 'id' COL 'parent' COL 'depth' COL 'max_depth' INT 'members' REL
     opaque     := 'opaque' NAME 'on' TABLE '(' [input (',' input)*] ')' 'relations' '(' [names] ')' 'sql' DOLLAR
     input      := COL | '@' CTX                                   DOLLAR := '$$' sql '$$' | '$tag$' sql '$tag$'

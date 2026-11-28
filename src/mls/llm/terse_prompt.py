@@ -51,8 +51,8 @@ triggers, grants).  You never write SQL.
   public_rooms = public_floors . rooms(floor_id, id).  Not in inclusion rules, invariants,
   hierarchies or tenant_isolation.
 - relation C = R . t1(k1, v1) . t2(k2, v2)   composed: (u, x) when (u, y) is a pair of the base
-  relation R, a t1 row has k1 = y and v1 = x (and so on through each hop); 1 to 3 hops; each hop's
-  key and value are different NOT NULL columns, the key has the type of the previous value, and the
+  relation R, a t1 row has k1 = y and v1 = x (and so on through each hop); 1 to 6 hops; each hop's
+  key and value are different columns (a row with NULL in either is no step), the key has the type of the previous value, and the
   value, the key or the pair (key, value) is the primary key or unique in the hop table: down to the
   rows a value names, up a foreign key to the row it refers to, e.g. from a floor to its building,
   floors(id, building_id), or through a membership table keyed by the pair, e.g. the users who share
@@ -131,7 +131,7 @@ GRAMMAR = """
 rules      := 'rules' '{' rule* '}'          properties := 'properties' '{' property* '}'
 relations  := 'relations' '{' relation* '}'
 relation   := 'relation' NAME '=' TABLE '(' KEY ',' VALUE ')' ['where' pred]
-            | 'relation' NAME '=' RELATION ('.' TABLE '(' KEY ',' VALUE ')')+      (composed, 1 to 3 hops)
+            | 'relation' NAME '=' RELATION ('.' TABLE '(' KEY ',' VALUE ')')+      (composed, 1 to 6 hops)
 rule       := ID KIND [NAME] 'on' TABLE ':' body ['requirement' STRING]
 body       := ROLE COMMAND MODE ['using' pred] ['check' pred]      (policy)
             | pred                                                 (check, transition)

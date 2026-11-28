@@ -267,6 +267,9 @@ union member the renderer does not cover.
   its own lookup symbol `hop.T.v#<cond_tag>`, row axiom an iff, the subquery and helper conjoin it, the hop visibility
   policy is its own (`effective`), import reads the nested level's other conditions (`lift.hop_json`); fixture
   `specs.hop_condition_spec`, mutation `HOP_CONDITION_DROPPED`.
+- D111 (#101 gap 4): a chain has at most six hops (`model.MAX_HOPS`); import names a hop policy's prefix after the
+  relation whose deepest hop is that level (`adopt.import_schema`); fixture `specs.long_chain_spec` (five hops, also in
+  `test_explain` at 1M rows).
 - D110 (#101 gap 6): `member` without a value (`MemberBody.value` None, terse `R(k, _)`): the key has some
   value; key a context value or constant, not in invariants, last value column NOT NULL (`check.check_some`);
   a free witness `some.R(k)` (`tvl.some_fun`, `Encoder.somes`) tied to the obligation's chain facts and last-table

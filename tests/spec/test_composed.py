@@ -48,8 +48,8 @@ def test_a_hop_whose_pair_is_not_unique_is_refused_with_the_ways_out():
 def test_the_chain_is_checked():
     d = base()
     hop = {"table": "projects", "key": "team_id", "value": "id"}
-    d["relations"]["in_project"]["through"] = [hop] * 4
-    assert has(errors(d), "$.relations.in_project.through", "a composed relation has at most 3")
+    d["relations"]["in_project"]["through"] = [hop] * 7
+    assert has(errors(d), "$.relations.in_project.through", "a composed relation has at most 6")
     d = base()
     d["relations"]["in_task"]["of"] = "in_project"
     assert has(errors(d), "$.relations.in_task.of", "'in_project' is itself composed")

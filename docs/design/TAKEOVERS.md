@@ -102,7 +102,7 @@ project's rules; it was not established policy by policy, as step 5 now does.
 | nextbase (11-25) | Supabase JWT, S, `to public` policies, `auth.role()` | 3, 12 | — / — | yes | 1 (#85) | 1 (#86) | 2 (#87 #88) | first try | 43 | deployed, drift none, 3 proved |
 | slack-clone (11-25) | Supabase JWT, S, RBAC through a role claim and `authorize()` | 5, 13 | — / 0 | yes | 0 | 2 (#89 #90) | 1 (b3e95f4) | 1 repair round | 34 | deployed, drift none, 5 proved |
 | postgrest-starter-kit (11-25) | session settings (PostgREST claims, read through helper functions), S, views as the API | 2, 1 | 0 / 0 | yes | 1 (#91) | 1 (#92) | 1 (#93) | first try | 12 | deployed, drift none, 2 proved |
-| neutree (11-26) | plain PG with GoTrue's `auth.uid()` (read as the Supabase identity), L, Kubernetes-style composite columns, RBAC through plpgsql definer helpers | 31, 93 | 119 / 147 | partly (direct grants after two schema changes; teams, org units, service accounts not) | 0 | 3 (#94 #95 #97; #100 #101 open) | 1 (#96) | not run | — | import only |
+| neutree (11-26) | plain PG with GoTrue's `auth.uid()` (read as the Supabase identity), L, Kubernetes-style composite columns, RBAC through plpgsql definer helpers | 31, 93 | 119 / 147 | partly (direct and team grants on the unchanged schema; org units, service accounts not) | 0 | 3 (#94 #95 #97; #100 #101 open) | 1 (#96) | not run | — | import only |
 
 postgrest-starter-kit, the first row chosen by the program (empty identity cell, unexercised
 pattern), loaded unchanged as the superuser its Docker setup uses.  Its claims come through helper
@@ -149,6 +149,23 @@ assignment and no teams, org units or service accounts, too little to compare on
 
 The language gaps, in order of reach: a hop over a field; a condition on a hop; a membership that
 ends in a set or a hierarchy (continuing a chain); more than three hops; upward hierarchy reach (#101).
+
+After four of them (11-28: nullable hop columns, hop conditions, a membership with some value, up to
+six hops), written again by hand against the unchanged skeleton, both arms check and compile:
+
+- **Direct**: `global_assignment = role_assignments("spec.user_id", "metadata.name") where "spec.global"
+  = true and "metadata.deletion_timestamp" is null`, then `reads_endpoints = global_assignment .
+  role_assignments("metadata.name", "spec.role") . roles("metadata.name", id) where 'endpoint:read' =
+  any("spec.permissions")`, read as `reads_endpoints(@uid, _)`: no composite flattened, the `enum[]`
+  kept.
+- **Teams**: `team_members(user_id, team_id) . teams(id, "metadata.name") where "status.phase" =
+  'Active' . role_assignments("spec.subject_name", "metadata.name") where "spec.subject_kind" = 'Team'
+  and "spec.global" = true and "metadata.deletion_timestamp" is null . role_assignments("metadata.name",
+  "spec.role") . roles("metadata.name", id) where 'endpoint:read' = any("spec.permissions")`, four hops,
+  read with `(@uid, _)`.  Left out: "the caller is not a service account", a negated membership.
+
+Org units (upward reach, ancestors from a path) and service accounts (rows from an array's elements)
+remain.  Import still reads none of it: the helper is one SECURITY DEFINER call (#100).
 
 An open question for a later takeover on plain PostgREST: the
 anonymous role there is `anonymous`, which the Supabase identity does not know is signed out

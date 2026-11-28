@@ -313,7 +313,7 @@ class Relation(Strict):
     where: Pred | None = None
 
 
-MAX_HOPS = 3  # D56: a composed relation's chain is at most this long (invariant 6)
+MAX_HOPS = 6  # D56, #101: a composed relation's chain is at most this long (invariant 6)
 
 
 class Hop(Strict):

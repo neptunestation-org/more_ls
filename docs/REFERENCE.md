@@ -462,7 +462,7 @@ condition keeps to every role that reads it, while the helper grants none.  A se
 target of an inclusion rule (a foreign key references a pair), a hierarchy's members or a
 `tenant_isolation` property's relation (both are per key), and an invariant cannot read one.
 
-**Composed relations** (SEMANTICS §3.4) follow a base relation through up to three tables:
+**Composed relations** (SEMANTICS §3.4) follow a base relation through up to six tables:
 
     "relations": {
       "member_of": {"table": "team_members", "key": "user_id", "value": "team_id"},
@@ -472,7 +472,7 @@ target of an inclusion rule (a foreign key references a pair), a hierarchy's mem
     }
 
 `(k, v) ∈ in_task` when `(k, t) ∈ member_of`, a `projects` row has `team_id = t` and `id = p`, and a
-`tasks` row has `project_id = p` and `id = v`. `of` is a base relation (not composed); at most three
+`tasks` row has `project_id = p` and `id = v`. `of` is a base relation (not composed); at most six
 hops; each hop's `key` and `value` are different columns, nullable or not (a row with NULL in
 either is no step, as for a base relation; a field of a composite column is a hop column like
 any other), the `key` has the type of the
@@ -1461,7 +1461,7 @@ assumed, with a note: `table <t>: view <v> runs as its owner <owner>, whom the p
 | `col = any ((select mls_reach_<h>(<ctx>))::t[])` | `in_group`, when the spec declares hierarchy `h` |
 | `col = any ((select mls_lookup_<r>(<ctx>))::t[])`, a lookup helper the compiler created | `member`, read from the helper's body as the subquery it holds; the relation keeps the helper's name (a helper without an argument is a relation without a key) |
 | `col in (select id from t where <condition>)`, its `= any (array(...))` and correlated `exists` twins, with `id` a key of `t` on its own and no key filter | a relation without a key, `t(id) where <condition>`, and a membership naming the value only |
-| `col = any (array(select v from T where k = any (array(select ... from rel where key = <ctx>))))`, or the same nesting of `in (select ...)`, up to three levels | `member` over a composed relation: an identical chain in the spec is reused, else one is proposed (named `<base>_<last table>`) with a note; when a hop's pair is not unique the policy stays opaque; a nested level's other conditions are the hop's `where` |
+| `col = any (array(select v from T where k = any (array(select ... from rel where key = <ctx>))))`, or the same nesting of `in (select ...)`, up to six levels | `member` over a composed relation: an identical chain in the spec is reused, else one is proposed (named `<base>_<last table>`) with a note; when a hop's pair is not unique the policy stays opaque; a nested level's other conditions are the hop's `where` |
 | `cardinality(array(<any membership subquery above>)) > 0`, and its lookup-helper twin `cardinality((select mls_lookup_<r>(<ctx>))) > 0` | `member` without a value: the key has some value |
 | `'x' = any (col)` and `'x' <> all (col)` over an array column (`'x'::text`, `'x'::"T"` for an enum array) | `has` (negated: `not` of `has`); `col @> array['x']`, `<@` and `&&` stay opaque: they read a NULL element as no match, FALSE where `= any` is UNKNOWN |
 | `col is [not] null`, `and`, `or`, `not`, `true`, `false` | the same |
