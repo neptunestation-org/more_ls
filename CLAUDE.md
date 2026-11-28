@@ -267,6 +267,11 @@ union member the renderer does not cover.
   its own lookup symbol `hop.T.v#<cond_tag>`, row axiom an iff, the subquery and helper conjoin it, the hop visibility
   policy is its own (`effective`), import reads the nested level's other conditions (`lift.hop_json`); fixture
   `specs.hop_condition_spec`, mutation `HOP_CONDITION_DROPPED`.
+- D110 (#101 gap 6): `member` without a value (`MemberBody.value` None, terse `R(k, _)`): the key has some
+  value; key a context value or constant, not in invariants, last value column NOT NULL (`check.check_some`);
+  a free witness `some.R(k)` (`tvl.some_fun`, `Encoder.somes`) tied to the obligation's chain facts and last-table
+  rows by `obligations.some_axioms`; compiled `cardinality(array(..)) > 0` (helper twin in `lookup_call_sql`),
+  read back by the lifter; the harness adds an outsider caller; fixture `specs.some_spec`, mutation `SOME_ALWAYS_TRUE`.
 - D104 (#95): import inlines plpgsql helpers of guards and one `return` (`lift.plpgsql_body`); the lifter reads
   `(c) is [not] true` only over a test never UNKNOWN (IS NULL, IS TRUE, or a folded constant); a call whose inlined
   body holds an unreadable part quotes it in its note (`Env.unread_bodies`).

@@ -114,7 +114,7 @@ class SqlCompiler:
                 # #63: a set has no key, so its helper takes none (a set is always routed)
                 return lookup_call_sql(self.spec, m.relation,
                                        None if m.key is None else self.term(m.key, table, kt),
-                                       self.term(m.value, table))
+                                       None if m.value is None else self.term(m.value, table))
             key_match = f"{q(lv[0].key)} = {self.term(m.key, table, kt)}"
             if Mutation.RELATION_NULL_KEY_MATCHES in self.mutations:
                 key_match = f"({key_match} or {q(lv[0].key)} is null)"
@@ -131,6 +131,9 @@ class SqlCompiler:
                 if h.where is not None and Mutation.HOP_CONDITION_DROPPED not in self.mutations:
                     step += f" and {self.pred(h.where, h.table)}"  # #101: the rows the hop keeps
                 inner = f"select {q(h.value)} from {q(h.table)} where {step}"
+            if m.value is None:  # #101: the key has some value (the last value column is NOT NULL)
+                op = ">=" if Mutation.SOME_ALWAYS_TRUE in self.mutations else ">"
+                return f"(cardinality(array({inner})) {op} 0)"
             out = f"({self.term(m.value, table)} = any (array({inner})))"
             if Mutation.MEMBER_CONST_ANY_VALUE in self.mutations and isinstance(m.value, Const):
                 out = f"(cardinality(array({inner})) > 0)"

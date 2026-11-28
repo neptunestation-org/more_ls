@@ -101,6 +101,9 @@ class ValueGen:
         self.foreign = list(foreign)  # the schema's own FKs (pg/catalog.py:foreign_keys)
         self.rnd = rnd
         self.users = adapter.harness_user_values(n_users)
+        # #101: a caller in no row, when a policy asks whether the caller has some value (every
+        # user of the pool soon has one, so "has some" would hold for every caller drawn)
+        self.outsider = adapter.harness_user_values(n_users + 1)[n_users] if _asks_for_some(spec) else None
         self.ints = list(range(-1, n_ints))
         # bigint (D53): the int values, so that int and bigint columns meet, and values beyond 2³¹
         self.bigints = self.ints + [2**31, 2**40 + 1]
@@ -198,10 +201,17 @@ class ValueGen:
             elif a == "optional" and self.rnd.random() < 0.25:
                 ctx[name] = None  # #75: a caller who lacks it (a signed-out visitor)
             elif name == self.user_ctx:
-                ctx[name] = self.rnd.choice(self.users)
+                ctx[name] = self.outsider if self.outsider is not None and self.rnd.random() < 0.3 \
+                    else self.rnd.choice(self.users)
             else:
                 ctx[name] = self.value(cv.type, False, enum=cv.enum)  # #89: an enum value draws a label
         return ctx
+
+
+def _asks_for_some(spec: Spec) -> bool:
+    from mls.props.effective import members_in
+
+    return any(m.value is None for p in spec.policies() for e in (p.using, p.check) for m in members_in(e, []))
 
 
 def default_sql(spec: Spec, col) -> str:

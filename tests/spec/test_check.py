@@ -1045,3 +1045,70 @@ def test_a_hop_condition_round_trips_through_the_terse_syntax():
     text = render(spec)
     assert "projects(team_id, id) where archived = false" in text
     assert parse(text) == spec
+
+
+def test_a_membership_with_some_value_proves_and_refutes():
+    """#101: `member_of(@uid, _)` holds when the user has some team.  The fixture's properties prove,
+    and the example's comment isolation, which a user in any team now crosses, is refuted."""
+    from mls.props.runner import run_all
+    from tests.templates import specs
+
+    spec = specs.some_spec()
+    assert {r.id: r.verdict for r in run_all(spec)} == {p: "PROVED" for p in ("P1", "P2", "P4", "P5", "P6", "P7")}
+    d = spec.model_dump(mode="json", by_alias=True, exclude_none=True)
+    d["properties"] = [{"id": "P3", "template": "tenant_isolation", "table": "comments", "column": "task_id",
+                        "relation": "in_task", "key": {"ctx": "uid"}, "commands": ["select"],
+                        "description": "a user only reads the comments on tasks of their own teams"}]
+    assert {r.id: r.verdict for r in run_all(specs.make(d))} == {"P3": "REFUTED"}
+
+
+def test_a_membership_with_some_value_is_checked():
+    from tests.templates import specs
+
+    d = specs.some_spec().model_dump(mode="json", by_alias=True, exclude_none=True)
+    d["rules"][-1]["using"]["member"]["key"] = {"col": "team_id"}
+    assert has(errors(d), f"$.rules[{len(d['rules']) - 1}].using.member.key", "must be a context value or a constant")
+    d = specs.some_spec().model_dump(mode="json", by_alias=True, exclude_none=True)
+    d["tables"]["team_leads"]["columns"]["team_id"]["nullable"] = True
+    d["tables"]["team_leads"]["primary_key"] = ["user_id"]  # lead_of's value column may be NULL
+    assert has(errors(d), f"$.rules[{len(d['rules']) - 2}].using.member", "NOT NULL")
+
+
+def test_a_membership_with_some_value_round_trips_through_the_terse_syntax():
+    from mls.spec.syntax import parse
+    from mls.terse import render
+    from tests.templates import specs
+
+    spec = specs.some_spec()
+    text = render(spec)
+    assert "using lead_of(@uid, _)" in text and "using in_project(@uid, _)" in text
+    assert parse(text) == spec
+
+
+def test_the_witness_of_some_value_is_tied_to_the_pairs_an_obligation_reads():
+    """#101: a member of team 5 has some team (a fact the obligation encodes), and the owner of a
+    stored membership row has some team (a row of the relation's table).  Each needs its instance
+    of `obligations.some_axioms`: the free witness alone may miss the pair."""
+    from mls.props.runner import run_all
+    from tests.templates import specs
+
+    d = specs.some_spec().model_dump(mode="json", by_alias=True, exclude_none=True)
+    some_team = {"member": {"relation": "member_of", "key": {"ctx": "uid"}}}
+    d["rules"] = [r for r in d["rules"] if r["id"] == "R2"] + [
+        {"id": "R6", "kind": "policy", "name": "any_team_reads_comments", "table": "comments",
+         "role": "authenticated", "command": "select", "mode": "permissive", "using": some_team},
+        {"id": "R8", "kind": "policy", "name": "any_team_reads_memberships", "table": "team_members",
+         "role": "authenticated", "command": "select", "mode": "permissive", "using": some_team}]
+    d["properties"] = [
+        {"id": "P8", "template": "must_allow", "table": "comments", "role": "authenticated", "command": "select",
+         "when": {"member": {"relation": "member_of", "key": {"ctx": "uid"}, "value": {"const": 5}}},
+         "description": "a member of team 5 reads every comment"},
+        ]
+    assert {r.id: r.verdict for r in run_all(specs.make(d))} == {"P8": "PROVED"}
+    # the stored row: R8 alone, read through a helper, so no visibility policy shows the row
+    d["rules"] = [r for r in d["rules"] if r["id"] == "R8"]
+    d["properties"] = [
+        {"id": "P9", "template": "must_allow", "table": "team_members", "role": "authenticated", "command": "select",
+         "when": {"cmp": [{"col": "user_id"}, "=", {"ctx": "uid"}]},
+         "description": "a user reads their own memberships"}]
+    assert {r.id: r.verdict for r in run_all(specs.make(d))} == {"P9": "PROVED"}

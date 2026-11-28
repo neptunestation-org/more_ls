@@ -80,6 +80,10 @@ def pred(spec: Spec, p: Pred, row: str = "the row", top: bool = True) -> str:
         m = p.member
         if m.key is None:  # #63: a set relation
             return f"{term(spec, m.value, row)} is among the {m.relation}"
+        if m.value is None:  # #101: the key has some value
+            if isinstance(m.key, Const):
+                return f"there is some {m.relation} for {term(spec, m.key, row)}"
+            return f"{term(spec, m.key, row)} has some {m.relation}"
         if isinstance(m.key, Const):  # D60: a constant key, e.g. the sessions in one state
             return f"{term(spec, m.value, row)} is among the {m.relation} for {term(spec, m.key, row)}"
         return f"{term(spec, m.value, row)} is among {term(spec, m.key, row)}'s {m.relation}"

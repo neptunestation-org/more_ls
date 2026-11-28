@@ -59,7 +59,8 @@ class Obligation:
     def finish(self) -> "Obligation":
         for e in self.encoders:
             self.assumptions = (self.assumptions + e.side_conditions + up_row_axioms(e, self.rows)
-                                + hop_row_axioms(e, self.rows) + relation_row_axioms(e, self.rows))
+                                + hop_row_axioms(e, self.rows) + relation_row_axioms(e, self.rows)
+                                + some_axioms(e, self.rows))
         self.assumptions = (self.assumptions + enum_row_axioms(self.encoders, self.rows)
                             + bool_row_axioms(self.encoders, self.rows))
         return self
@@ -173,6 +174,28 @@ def relation_row_axioms(enc: Encoder, rows: dict[str, str]) -> list[Term]:
                     set_ = [not_(col_null_var(row, mine))] if cols[mine].nullable else []
                     out.append(forall([o], implies(and_(*set_, rel_fun(name)(*pair)),
                                                    and_(eq(o, col_value_var(row, other)), *held))))
+    return out
+
+
+def some_axioms(enc: Encoder, rows: dict[str, str]) -> list[Term]:
+    """#101: `R(k, _)` is `R(k, w)` with `w = some.R(k)` a free witness (`tvl.some_fun`): a proof
+    then holds for every witness, the real one too, so the encoding is sound as it stands.  What
+    it lacks is that any pair of R with the key makes the membership TRUE; that is added for the
+    pairs the obligation reads: each chain fact it encodes, `R(k', v) ∧ k' = k → R(k, w)`, and each
+    stored row of the chain's last table, `R(k, row.value) → R(k, w)`.  Quantifier-free: one
+    implication per pair."""
+    out: list[Term] = []
+    seen = list(enc.facts_seen)
+    for relation, kv in list(enc.somes):
+        w = enc.some_witness(relation, kv)
+        target = enc.chain_fact(relation, kv, w)
+        for r2, k2, v2 in seen:
+            if r2 == relation and str(v2) != str(w):
+                out.append(implies(and_(eq(kv, k2), enc.chain_fact(relation, k2, v2)), target))
+        last = levels(enc.spec, relation)[-1]
+        for row, rt in rows.items():  # a stored row of the last table: its value, if the key reaches it
+            if rt == last.table and row != "new":
+                out.append(implies(enc.chain_fact(relation, kv, col_value_var(row, last.value)), target))
     return out
 
 

@@ -88,6 +88,13 @@ def hop_key_fun(table: str, key: str, value: str) -> FunDecl:
     return fun(f"hop.{table}.{value}.{key}", Sort.INT, ret=Sort.INT)
 
 
+def some_fun(relation: str, tag: str | None = None) -> FunDecl:
+    """some.R(k): a value of R for the key k, a witness (#101): `R(k, _)` is `R(k, some.R(k))`.
+    Free, so a proof holds for every choice of it, the real one among them (a value of R for k
+    when there is one); `obligations.some_axioms` ties it to the facts an obligation reads."""
+    return fun(f"some.{relation}" + (f"@{tag}" if tag else ""), Sort.INT, ret=Sort.INT)
+
+
 def up_fun(name: str, tag: str | None = None) -> FunDecl:
     """up.<chain>(k, v): (k, v) is in the chain cut after an upward hop (#43), an uninterpreted
     relation tied to the stored rows of that hop's table by `obligations.up_row_axioms`."""
@@ -118,6 +125,9 @@ class Encoder:
     hops_used: set[tuple[str, str, str, str]] = field(default_factory=set)  # (table, key, value, cond tag) read by a chain
     rels_used: set[str] = field(default_factory=set)  # base relations whose symbol was emitted
     ups_used: set[tuple[str, int]] = field(default_factory=set)  # (relation, upward hop) read (#43)
+    # #101: the existential memberships read, (relation, key term), and every chain fact encoded
+    somes: list[tuple[str, Term]] = field(default_factory=list)
+    facts_seen: list[tuple[str, Term, Term]] = field(default_factory=list)
     # (table, array column) -> the labels a `has` tested on it (D88): what a scenario lists
     array_labels: dict[tuple[str, str], set[str]] = field(default_factory=dict)
     # #83: the role the formula speaks for (#98: a context value says per role whether it is set)
@@ -238,7 +248,12 @@ class Encoder:
                 if isinstance(t_, Const) and isinstance(t_.const, str):
                     self.const_types.setdefault(t_.const, set()).add(self.spec.tables[tb].columns[col].type)
             kv, kn = (SET_KEY, FALSE) if m.key is None else self.term(m.key, row, table)
-            vv, vn = self.term(m.value, row, table)
+            if m.value is None:  # #101: the key has some value: the witness's
+                vv, vn = self.some_witness(m.relation, kv), FALSE
+                if (m.relation, kv) not in self.somes:
+                    self.somes.append((m.relation, kv))
+            else:
+                vv, vn = self.term(m.value, row, table)
             ok = not_(or_(kn, vn))
             fact = self.chain_fact(m.relation, kv, vv)
             return and_(ok, fact), and_(ok, not_(fact))
@@ -259,10 +274,14 @@ class Encoder:
             return self._opaque(p.opaque, row, table)
         raise TypeError(p)
 
+    def some_witness(self, relation: str, kv: Term) -> Term:
+        return some_fun(relation, self.rel_tags.get(base_name(self.spec, relation)))(kv)
+
     def chain_fact(self, relation: str, kv: Term, vv: Term) -> Term:
         """(kv, vv) ∈ relation, for non-NULL terms.  D56: from the value back to the base relation's
         value, one lookup per hop; #43, #33: a hop up a foreign key or through a membership table
         has no lookup back, so the chain up to the last such hop is its own relation symbol (`up_fun`)."""
+        self.facts_seen.append((relation, kv, vv))
         lv = levels(self.spec, relation)
         node: Term = vv
         guards: list[Term] = []

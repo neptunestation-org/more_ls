@@ -941,6 +941,34 @@ def hop_condition_spec() -> Spec:
     return make(d)
 
 
+def some_spec() -> Spec:
+    """#101: memberships that ask only whether the caller has some value: a user who leads some team
+    reads every comment (`lead_of(@uid, _)`, a subquery over `team_leads`), and a user with any project
+    reads every project (`in_project(@uid, _)` on projects, through its own table, so through a
+    helper).  The comment isolation of the example (P3) goes.  The mutation makes the subquery's
+    test always hold: a user who leads no team reads the comments."""
+    d = composed_spec().model_dump(mode="json", by_alias=True, exclude_none=True)
+    d["properties"] = [p for p in d["properties"] if p["id"] != "P3"]
+    d["tables"]["team_leads"] = {"mode": "owned", "primary_key": ["user_id", "team_id"],
+                                 "columns": {"user_id": {"type": "uuid", "nullable": False},
+                                             "team_id": {"type": "bigint", "nullable": False}}}
+    d["relations"]["lead_of"] = {"table": "team_leads", "key": "user_id", "value": "team_id"}
+    some_team = {"member": {"relation": "lead_of", "key": {"ctx": "uid"}}}
+    some_project = {"member": {"relation": "in_project", "key": {"ctx": "uid"}}}
+    d["rules"] += [
+        {"id": "R6", "kind": "policy", "name": "any_team_reads_comments", "table": "comments", "role": "authenticated",
+         "command": "select", "mode": "permissive", "using": some_team},
+        {"id": "R7", "kind": "policy", "name": "any_project_reads_projects", "table": "projects", "role": "authenticated",
+         "command": "select", "mode": "permissive", "using": some_project}]
+    d["properties"] += [
+        {"id": "P6", "template": "must_allow", "table": "comments", "role": "authenticated", "command": "select",
+         "when": some_team, "description": "a user who leads some team reads every comment"},
+        {"id": "P7", "template": "must_allow", "table": "projects", "role": "authenticated", "command": "select",
+         "when": {"member": {"relation": "member_of", "key": {"ctx": "uid"}, "value": {"col": "team_id"}}},
+         "description": "a member reads the projects of their teams"}]
+    return make(d)
+
+
 def storefront_spec() -> Spec:
     """D70: the composed fixture with a public side, the shape of a shop's storefront: a signed-out
     caller reads the comments on finished tasks (R6), checked with `done_task(true, task_id)` over

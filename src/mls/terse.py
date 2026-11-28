@@ -32,7 +32,7 @@ approval artifact (D10, D33).  The grammar:
                 | 'and' '(' selector (',' selector)* ')' | 'or' '(' selector (',' selector)* ')'
     property   := ID TEMPLATE [table role command which]: ... ['description' STRING]
     term       := column | old.column | new.column | @context | 'text' | 123 | true | false
-    atom       := term op term | term in (const, ...) | term is null | relation(key, value) | relation(value)
+    atom       := term op term | term in (const, ...) | term is null | relation(key, value) | relation(key, _) | relation(value)
                 | 'label' = any(column)                          (a constant label among an array column's elements)
                 | in_group(h, key, value) | now_between(from | -, until | -) | opaque(name) | true | false
     pred       := atom | not pred | pred and pred | pred or pred   (not > and > or; a nested same-
@@ -169,6 +169,8 @@ def _pred(p: Pred) -> tuple[str, int]:
         m = p.member
         if m.key is None:  # #63: a set relation
             return f"{ident(m.relation)}({term(m.value)})", ATOM
+        if m.value is None:  # #101: the key has some value
+            return f"{ident(m.relation)}({term(m.key)}, _)", ATOM
         return f"{ident(m.relation)}({term(m.key)}, {term(m.value)})", ATOM
     if isinstance(p, InGroup):
         g = p.in_group

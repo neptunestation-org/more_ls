@@ -34,6 +34,7 @@ class Mutation(str, Enum):
     RELATION_NULL_KEY_MATCHES = "relation_null_key_matches"  # a relation's subquery also takes rows with a NULL key
     HOP_NULL_KEY_MATCHES = "hop_null_key_matches"  # #101: a hop's subquery also takes rows with a NULL key
     HOP_CONDITION_DROPPED = "hop_condition_dropped"  # #101: a hop's subquery ignores its condition
+    SOME_ALWAYS_TRUE = "some_always_true"  # #101: `R(k, _)` counts the values with >= 0, so it always holds
     MEMBER_NULL_PASSES = "member_null_passes"  # a membership that holds when its value is NULL
     INCLUSION_NOT_DEFERRED = "inclusion_not_deferred"  # a deferred inclusion's foreign key checked per statement
     # #54: an inclusion into a relation with a condition, compiled to constraint triggers

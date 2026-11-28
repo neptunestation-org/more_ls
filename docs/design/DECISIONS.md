@@ -2271,3 +2271,29 @@ neutree keeps its role assignments in a composite column (`spec.user_id`, `spec.
   leaves the condition out.
 - *Lean:* known gap, with D108's.
 
+
+**D110. A membership may ask only whether the key has some value (#101, gap 6).**
+
+- *Context:* neutree's direct arm grants a read when the user holds any global role assignment whose
+  role has the permission: the role is not a column of the row, so no `R(@uid, col)` says it, and a
+  constant value (D101) names one role, not any.
+- *Decision:* `member` without a value, terse `R(k, _)`: the key has at least one value in `R`.  A
+  fact of the caller (the key a context value or a constant, refused on a column or an old/new
+  image), never in an invariant (an insert into the relation's tables changes it).  It is TRUE or
+  FALSE, never UNKNOWN.  The relation's last value column must be NOT NULL: the compiled test
+  counts values, and a NULL would count where the model has no pair.
+- *Encoding:* a free witness `some.R(k)` (`tvl.some_fun`) and the fact `R(k, some.R(k))`.  Sound in
+  both directions (any value the solver picks is a witness), quantifier-free.  To stay precise
+  `obligations.some_axioms` adds, per obligation, `R(k', v) ∧ k' = k → R(k, w)` for every chain fact
+  the obligation encodes, and `R(k, row.value) → R(k, w)` for every stored row of the chain's last
+  table: without them a `must_allow` whose antecedent names one value, or a row of the relation's
+  own table, was refuted by a witness the solver chose elsewhere.
+- *Compile:* `cardinality(array(<the membership's subquery>)) > 0`; routed (D66/D67),
+  `cardinality((select mls_lookup_R(k))::t[]) > 0`.  Import reads both (Postgres deparses the
+  helper call without the cast there).  The harness draws, for a spec with such an atom, a caller
+  who is in no row 30% of the time, since every pooled user soon holds some value.
+- *Tests:* fixture `specs.some_spec` (a team lead reads every comment, a user with any project every
+  project, the second through a helper) in the differential and the import round trip; mutation
+  `SOME_ALWAYS_TRUE` (`>= 0`); proof tests that each instance of `some_axioms` is load-bearing and
+  that the example's comment isolation is refuted.
+- *Lean:* known gap.

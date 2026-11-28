@@ -468,6 +468,9 @@ class Checker:
                                                f"and a value", f"{m.relation}(key, col)")
                 return
             kt = self.term_type(m.key, scope, f"{path}.member.key")
+            if m.value is None:  # #101: the key has some value in the relation
+                self.check_some(m, scope, path, kt)
+                return
             vt = self.term_type(m.value, scope, f"{path}.member.value")
             if isinstance(m.key, ColRef) and not scope.member_col_key:
                 self.err(f"{path}.member.key", "the membership key must be a context value or "
@@ -994,6 +997,29 @@ class Checker:
                 last = rel.through[-1]
                 return (base.table, base.key), (last.table, last.value)
         return None
+
+    def check_some(self, m, scope, path: str, kt) -> None:
+        """#101: `R(k, _)`, the key has some value in R: a fact of the caller alone, so the key is a
+        context value or a constant; never in an invariant; and the relation's last value column is
+        NOT NULL (the compiled test counts the values, and a NULL would count)."""
+        if scope.name == "invariant":
+            self.err(f"{path}.member", f"'{m.relation}(key, _)' asks whether the key has some value; an "
+                                       f"invariant cannot (an insert into the relation's tables changes it)",
+                     "name the value: a column of the row")
+        if isinstance(m.key, (ColRef, OldRef, NewRef)):
+            self.err(f"{path}.member.key", "a membership without a value is a fact of the caller: its key must be "
+                                           "a context value or a constant", "use {\"ctx\": name}")
+        ends = self.relation_ends(m.relation)
+        if ends is None:
+            return
+        (kt_, kc), (vt_, vc) = ends
+        rkt = self.col_type(kt_, kc)
+        if kt is not None and rkt is not None and not comparable(kt, rkt):
+            self.err(f"{path}.member.key", f"key type {kt} does not match relation key {kt_}.{kc}: {rkt}")
+        if self.spec.tables[vt_].columns[vc].nullable:
+            self.err(f"{path}.member", f"'{m.relation}(key, _)' needs the relation's value column {vt_}.{vc} NOT NULL "
+                                       f"(a NULL value would count as a value)",
+                     f"end '{m.relation}' at a NOT NULL column of {vt_}, such as its primary key")
 
     def check_composed(self, rname: str, rel: ComposedRelation, path: str) -> None:
         """D56: the base relation is a base relation; at most MAX_HOPS hops; each hop's pair is

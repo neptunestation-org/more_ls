@@ -115,6 +115,8 @@ def eval_pred(p: Pred, row: Row, ctx: dict[str, Any], db: Database,
                 ">": lv > rv, ">=": lv >= rv}[op]
     if isinstance(p, Member):
         k = SET_KEY if p.member.key is None else term(p.member.key)
+        if p.member.value is None:  # #101: the key has some value
+            return None if k is None else any(k0 == k for k0, _ in db.facts(p.member.relation))
         v = term(p.member.value)
         if k is None or v is None:
             return None

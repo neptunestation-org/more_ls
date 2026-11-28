@@ -631,9 +631,11 @@ def strip_check(constraint_def: str) -> str:
 
 # ----------------------------------------------------------------------------- environment
 
-def member_body(relation: str, key: dict | None, value: dict) -> dict:
-    """A membership atom's body; a set relation's (#63) has no key."""
-    return {"relation": relation, "value": value} if key is None else {"relation": relation, "key": key, "value": value}
+def member_body(relation: str, key: dict | None, value: dict | None) -> dict:
+    """A membership atom's body; a set relation's (#63) has no key, and one that asks only whether
+    the key has some value (#101) no value."""
+    return {"relation": relation, **({"key": key} if key is not None else {}),
+            **({"value": value} if value is not None else {})}
 
 
 def hop_json(h: tuple[str, str, str, str | None]) -> dict:
@@ -961,6 +963,18 @@ class Lifter:
         if isinstance(node, IsTrue):
             raise Unreadable("IS TRUE / IS FALSE inside an expression (the fragment is three-valued; only a CHECK's "
                              "outer `(p) IS TRUE` is read)")
+        if isinstance(node, Cmp) and node.op == ">" and isinstance(node.l, Func) and node.l.name == "cardinality" \
+                and len(node.l.args) == 1 and isinstance(node.l.args[0], ArrayQuery) \
+                and isinstance(node.r, Num) and node.r.text == "0":
+            # #101: `cardinality(array(<membership subquery>)) > 0`, the key has some value
+            if negated:
+                raise Unreadable("a negated membership is an anti-join (restate positively, or it stays opaque)")
+            p = self.member(None, node.l.args[0].select, correlated=False)
+            if "key" not in p["member"]:
+                raise Unreadable("`cardinality(array(..)) > 0` over a set (no key) is no membership MLS reads")
+            p = {"member": {k: v for k, v in p["member"].items() if k != "value"}}
+            self.check(p, negated)
+            return p
         if isinstance(node, Cmp):
             return self.cmp(node, negated)
         if isinstance(node, AnyOf):
@@ -1153,7 +1167,7 @@ class Lifter:
                 value_json = {"col": outer_col}
         else:
             (rel_table, key_col, val_col), key_term, hops, where = self.chain(sel)
-            value_json, _ = self.term(value_node)
+            value_json = None if value_node is None else self.term(value_node)[0]  # #101: some value
             if hops:
                 name = self.composed_relation((rel_table, key_col, val_col), hops, where)
                 return {"member": member_body(name, key_term, value_json)}
@@ -1734,7 +1748,8 @@ def lookup_calls(text: str, bodies: dict[str, str]) -> list[tuple[str, int, int,
         while j < len(text) and depth:  # the key argument: up to the call's closing parenthesis
             depth += {"(": 1, ")": -1}.get(text[j], 0)
             j += 1
-        tail = re.compile(r"\s+AS " + re.escape(name) + r"\)::[a-z ]+\[\]").match(text, j)
+        # the cast is left out where Postgres needs none (`cardinality(..)`, #101)
+        tail = re.compile(r"\s+AS " + re.escape(name) + r"\)(?:::[a-z ]+\[\])?").match(text, j)
         if body is None or tail is None:
             continue
         key = text[m.end():j - 1]

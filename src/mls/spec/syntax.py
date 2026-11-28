@@ -815,6 +815,10 @@ class Parser:
                 self.eat(")")
                 return {"member": {"relation": rel, "value": key}}
             self.eat(",")
+            if self.tok.kind == "ident" and self.tok.text == "_" and self.peek().text == ")":  # #101: some value
+                self.advance()
+                self.eat(")")
+                return {"member": {"relation": rel, "key": key}}
             value = self.term(path)
             self.eat(")")
             return {"member": {"relation": rel, "key": key, "value": value}}

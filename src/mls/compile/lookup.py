@@ -68,6 +68,9 @@ def lookup_ddl(spec: Spec, relation: str, sc: SqlCompiler) -> list[str]:
             *function_grant_ddl(sig, list(spec.roles))]
 
 
-def lookup_call_sql(spec: Spec, relation: str, key_sql: str | None, value_sql: str) -> str:
+def lookup_call_sql(spec: Spec, relation: str, key_sql: str | None, value_sql: str | None) -> str:
     _, vt = _types(spec, relation)
-    return f"({value_sql} = any ((select {q(lookup_fn_name(relation))}({key_sql or ''}))::{vt}[]))"
+    call = f"(select {q(lookup_fn_name(relation))}({key_sql or ''}))::{vt}[]"
+    if value_sql is None:  # #101: the key has some value
+        return f"(cardinality({call}) > 0)"
+    return f"({value_sql} = any ({call}))"

@@ -123,10 +123,10 @@ class In(Strict):
 
 class MemberBody(Strict):
     """`(key, value) ∈ relation`; for a set relation (no key column, #63) only `value ∈ relation`,
-    and `key` is absent."""
+    and `key` is absent; without `value` (#101), the key has some value in the relation."""
     relation: str
     key: Term | None = None
-    value: Term
+    value: Term | None = None
 
 
 class Member(Strict):

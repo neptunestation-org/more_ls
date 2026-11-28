@@ -596,6 +596,14 @@ When `k` is a context value or a constant, `v` may be a constant: a fact about t
 the same for every row (`role_grants(@user_role, 'channels.delete')`: the caller's role holds that
 permission).  An enum key or value column takes a label, or a context value of its enum type.
 
+**`{"member": {"relation": R, "key": k}}`**, terse `R(k, _)`: the key has some value in `R`, at
+least one stored pair `(k, v)`.  A fact about the caller alone, the same for every row: `k` is a
+context value or a constant, and the atom is refused in invariants.  TRUE or FALSE, never UNKNOWN
+(a NULL key has no pair).  The relation's last value column must be NOT NULL.  Compiled as
+`cardinality(array(select value from <table> where key = <k>)) > 0`, over a composed relation the
+same nesting as above; through a lookup helper, `cardinality((select mls_lookup_<R>(<k>))::t[]) > 0`.
+`reads_endpoints(@uid, _)` reads "the current user has some reads_endpoints".
+
 **`{"in_group": {"hierarchy": H, "key": k, "value": v}}`**: the group `v` is one of the key's
 groups in `H` or lies below one, within `max_depth`.  `k` is a context value, `v` a column of
 the hierarchy's id type.  UNKNOWN if `v` is NULL.  Compiled as
@@ -1066,7 +1074,7 @@ grammar:
     selector   := has_column(COL [TYPE]) | named(T, ...) | tagged(TAG) | all | and(sel, ...) | or(sel, ...)
     property   := ID TEMPLATE [table role command which]: ... ['description' STRING]
     term       := column | old.column | new.column | @context | 'text' | 123 | true | false
-    atom       := term op term | term in (const, ...) | term is null | relation(key, value) | relation(value)
+    atom       := term op term | term in (const, ...) | term is null | relation(key, value) | relation(key, _) | relation(value)
                 | 'label' = any(column)
                 | in_group(h, key, value) | now_between(from | -, until | -) | opaque(name) | true | false
     pred       := atom | not pred | pred and pred | pred or pred   (not > and > or; a nested same-
@@ -1453,7 +1461,8 @@ assumed, with a note: `table <t>: view <v> runs as its owner <owner>, whom the p
 | `col = any ((select mls_reach_<h>(<ctx>))::t[])` | `in_group`, when the spec declares hierarchy `h` |
 | `col = any ((select mls_lookup_<r>(<ctx>))::t[])`, a lookup helper the compiler created | `member`, read from the helper's body as the subquery it holds; the relation keeps the helper's name (a helper without an argument is a relation without a key) |
 | `col in (select id from t where <condition>)`, its `= any (array(...))` and correlated `exists` twins, with `id` a key of `t` on its own and no key filter | a relation without a key, `t(id) where <condition>`, and a membership naming the value only |
-| `col = any (array(select v from T where k = any (array(select ... from rel where key = <ctx>))))`, or the same nesting of `in (select ...)`, up to three levels | `member` over a composed relation: an identical chain in the spec is reused, else one is proposed (named `<base>_<last table>`) with a note; when a hop's pair is not unique or a hop column is nullable the policy stays opaque |
+| `col = any (array(select v from T where k = any (array(select ... from rel where key = <ctx>))))`, or the same nesting of `in (select ...)`, up to three levels | `member` over a composed relation: an identical chain in the spec is reused, else one is proposed (named `<base>_<last table>`) with a note; when a hop's pair is not unique the policy stays opaque; a nested level's other conditions are the hop's `where` |
+| `cardinality(array(<any membership subquery above>)) > 0`, and its lookup-helper twin `cardinality((select mls_lookup_<r>(<ctx>))) > 0` | `member` without a value: the key has some value |
 | `'x' = any (col)` and `'x' <> all (col)` over an array column (`'x'::text`, `'x'::"T"` for an enum array) | `has` (negated: `not` of `has`); `col @> array['x']`, `<@` and `&&` stay opaque: they read a NULL element as no match, FALSE where `= any` is UNKNOWN |
 | `col is [not] null`, `and`, `or`, `not`, `true`, `false` | the same |
 | `(f is null or f <= (select now())) and (u is null or (select now()) < u)` | `now_between` |
