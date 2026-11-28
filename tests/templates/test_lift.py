@@ -261,3 +261,17 @@ def test_a_hand_written_nested_in_lifts_to_a_composed_relation(pg_dsn):
         assert bad == [], [str(c) for c in bad]
     finally:
         h.close()
+
+
+def test_a_way_up_a_hierarchy_stays_opaque_until_the_hierarchy_is_declared(pg_dsn):
+    """#101: import declares no hierarchy (it cannot know the depth bound), so a policy reading
+    one through a chain going up it stays opaque, with a note that says why."""
+    h = deploy(specs.up_hierarchy_spec(), pg_dsn, "mls_lift_up")
+    try:
+        res = import_schema(h.conn)
+        for name in ("notice_read", "report_read"):
+            rule = next(r for r in res.spec["rules"] if r["kind"] == "policy" and r["name"] == name)
+            assert "opaque" in json.dumps(rule["using"]), rule
+            assert any(name in n and "WITH RECURSIVE" in n and "hierarchy" in n for n in res.notes), res.notes
+    finally:
+        h.close()

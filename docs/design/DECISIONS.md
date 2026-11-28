@@ -2317,3 +2317,31 @@ neutree keeps its role assignments in a composite column (`spec.user_id`, `spec.
   (`adopt.import_schema`).  The bug was there at three hops too, whenever two chains shared a prefix.
 - *Tests:* the fixture in the differential (mutation `HOP_VISIBILITY_DROPPED`), the import round trip,
   and the EXPLAIN check at scale; the checker's refusal now at seven hops.
+
+**D112. A chain may go up a hierarchy (#101, gaps 3 and 5; amends D56, D5).**
+
+- *Context:* neutree assigns roles to org units, and an assignment applies to the members of the
+  unit and of every unit below it.  `in_group` reaches the other way (from the caller's groups down
+  to a column of the row) and ends there; neither direction could continue into assignments.
+- *Decision:* a composed relation may take `up: H` (terse `base . up H`, before the hops): its base
+  level is the base relation's groups and every group above them in `H`.  The base relation has a
+  key and its value `H`'s id type; the chain may have no hops (`group_member . up org`, the plain
+  upward membership).  Always routed through the lookup helper, whose base level is a recursive
+  query up the parent column (no policy of the caller's could follow it).  Import declares no
+  hierarchy, so such a policy stays opaque, with a note.
+- *Encoding:* the level is a symbol `up.<base^H>` (named by definition, as D69's), with `∀k,g:
+  base(k, g) → up(k, g)` and, per stored row x of `H`'s table an obligation reads, `∀k: up(k, x.id) ∧
+  x.parent set → up(k, x.parent)`; both EPR.  The converse is a witness at each ground application:
+  `up(k, a) → base(k, w) ∧ a is w or an ancestor of w` (the parent functions, unrolled to the depth),
+  never under a quantifier (`chain_fact(.., bound=True)` from `up_row_axioms`), so no function of a
+  bound variable appears.  `monotone_in` orders the two copies as for D69.  A witness instance set
+  (any candidate group below `a` puts `(k, a)` in) was tried and removed: no property needed it.
+- *Also (D110):* the some-value instances draw candidates from every encoder of an obligation, so
+  a two-copy obligation (monotonicity) tries the other copy's witness; without it the fixture's
+  monotonicity was refuted spuriously through `reads_reports(@uid, _)`.
+- *Tests:* fixture `specs.up_hierarchy_spec` (notices read below their group, a report grant
+  inherited downwards) proves whole; mutation `UP_STEP_DROPPED` (the helper reads only the user's
+  own groups); each axiom family has a property that fails without it (`test_check.py`: own-groups
+  isolation refuted, a user in no group reads no notice, a stored group's parent, the fixture's P2
+  and P8); `test_lift.py` pins the opaque note.
+- *Lean:* known gap.

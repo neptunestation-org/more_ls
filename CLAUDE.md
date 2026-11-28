@@ -267,6 +267,11 @@ union member the renderer does not cover.
   its own lookup symbol `hop.T.v#<cond_tag>`, row axiom an iff, the subquery and helper conjoin it, the hop visibility
   policy is its own (`effective`), import reads the nested level's other conditions (`lift.hop_json`); fixture
   `specs.hop_condition_spec`, mutation `HOP_CONDITION_DROPPED`.
+- D112 (#101 gaps 3, 5): a chain may go up a hierarchy after its base (`ComposedRelation.up`, `chain.Level.up`,
+  terse `base . up H`; `chain.up_relations`, always routed); symbol `up.<base^H>` with `obligations.above_axioms`
+  (base ⊆ up, stored rows lift to the parent, a ground witness `tvl.up_witness_fun` below), `monotone_in` orders
+  copies; helper base level `lookup.up_sql` (recursive); oracle `Database.facts`; import leaves it opaque (note);
+  fixture `specs.up_hierarchy_spec`, mutation `UP_STEP_DROPPED`.  D110's some-value instances read every encoder.
 - D111 (#101 gap 4): a chain has at most six hops (`model.MAX_HOPS`); import names a hop policy's prefix after the
   relation whose deepest hop is that level (`adopt.import_schema`); fixture `specs.long_chain_spec` (five hops, also in
   `test_explain` at 1M rows).

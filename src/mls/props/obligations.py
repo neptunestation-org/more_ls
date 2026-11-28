@@ -15,7 +15,10 @@ from mls.identity.base import bounded_roles
 from mls.logic.term import (
     FALSE, TRUE, Sort, Term, Var, and_, eq, forall, fun, iff, implies, int_var, le, not_, or_,
 )
-from mls.logic.tvl import SET_KEY, Encoder, col_null_var, col_value_var, ctx_var, hop_exists_fun, hop_key_fun, rel_fun, up_fun
+from mls.logic.tvl import (
+    SET_KEY, Encoder, col_null_var, col_value_var, ctx_var, has_parent_fun, hop_exists_fun, hop_key_fun, parent_fun,
+    rel_fun, up_fun, up_witness_fun,
+)
 from mls.spec.chain import base_name, cond_tag, condition, hop_prefix, levels, up_name
 from mls.spec.recursion import is_routed
 from mls.props.effective import (
@@ -60,7 +63,7 @@ class Obligation:
         for e in self.encoders:
             self.assumptions = (self.assumptions + e.side_conditions + up_row_axioms(e, self.rows)
                                 + hop_row_axioms(e, self.rows) + relation_row_axioms(e, self.rows)
-                                + some_axioms(e, self.rows))
+                                + above_axioms(e, self.rows) + some_axioms(e, self.rows, self.encoders))
         self.assumptions = (self.assumptions + enum_row_axioms(self.encoders, self.rows)
                             + bool_row_axioms(self.encoders, self.rows))
         return self
@@ -177,15 +180,16 @@ def relation_row_axioms(enc: Encoder, rows: dict[str, str]) -> list[Term]:
     return out
 
 
-def some_axioms(enc: Encoder, rows: dict[str, str]) -> list[Term]:
+def some_axioms(enc: Encoder, rows: dict[str, str], others: list[Encoder] = ()) -> list[Term]:
     """#101: `R(k, _)` is `R(k, w)` with `w = some.R(k)` a free witness (`tvl.some_fun`): a proof
     then holds for every witness, the real one too, so the encoding is sound as it stands.  What
     it lacks is that any pair of R with the key makes the membership TRUE; that is added for the
     pairs the obligation reads: each chain fact it encodes, `R(k', v) ∧ k' = k → R(k, w)`, and each
     stored row of the chain's last table, `R(k, row.value) → R(k, w)`.  Quantifier-free: one
-    implication per pair."""
+    implication per pair.  The values come from every encoder of the obligation (`others`): in a
+    two-state obligation the other copy's witness is a candidate too."""
     out: list[Term] = []
-    seen = list(enc.facts_seen)
+    seen = list(enc.facts_seen) + [f for e in others if e is not enc for f in e.facts_seen]
     for relation, kv in list(enc.somes):
         w = enc.some_witness(relation, kv)
         target = enc.chain_fact(relation, kv, w)
@@ -253,7 +257,7 @@ def up_row_axioms(enc: Encoder, rows: dict[str, str]) -> list[Term]:
                 done.add((relation, i, row))
                 todo = True
                 k = int_var(f"up.k#{len(done)}")
-                before = enc.chain_fact(hop_prefix(enc.spec, relation, i), k, col_value_var(row, h.key))
+                before = enc.chain_fact(hop_prefix(enc.spec, relation, i), k, col_value_var(row, h.key), bound=True)
                 tag = enc.rel_tags.get(base_name(enc.spec, relation))
                 # #101: a row with NULL in either column is no step, nor one whose condition is not TRUE
                 cols = enc.spec.tables[h.table].columns
@@ -263,6 +267,48 @@ def up_row_axioms(enc: Encoder, rows: dict[str, str]) -> list[Term]:
                 out.append(forall([k], implies(and_(*held, before),
                                                up_fun(up_name(enc.spec, relation, i), tag)(k, col_value_var(row, h.value)))))
     return out
+
+
+def above_axioms(enc: Encoder, rows: dict[str, str]) -> list[Term]:
+    """#101: a chain's way up hierarchy H from base relation B is the symbol up.<B^H>(k, g): every
+    pair of B is in it, and a stored row x of H's table the obligation reads lifts it from x to x's
+    parent: ∀k,g: B(k, g) → up(k, g), and ∀k: up(k, x.id) ∧ x.parent set → up(k, x.parent), both
+    EPR (the parent is the row's column, no function of a bound variable).  Conversely, at each
+    application to ground terms, a witness group of B lies at or below the group (the parent
+    functions, as `in_group` unrolls them).  Every axiom holds of the stored data, so the encoding
+    is sound; it is not complete (a group above is reached only through rows or witnesses)."""
+    out: list[Term] = []
+    k, g = int_var("above.k"), int_var("above.g")
+    # its converse at each application to ground terms: some group w of the base relation lies at or
+    # below a (a witness, `tvl.up_witness_fun`), so that what the way up grants is bounded too
+    for sym, base, hname, kv, a in enc.above_apps:
+        tag = enc.rel_tags.get(base)
+        w = up_witness_fun(sym, tag)(kv, a)
+        out.append(implies(up_fun(sym, tag)(kv, a), and_(enc.rel(base)(kv, w), _at_or_above(enc, hname, a, w))))
+        enc.facts_seen.append((base, kv, w))  # a pair of the base relation, for `some_axioms`
+    for sym, base, hname in sorted(enc.aboves_used):
+        tag = enc.rel_tags.get(base)
+        up = up_fun(sym, tag)
+        out.append(forall([k, g], implies(enc.rel(base)(k, g), up(k, g))))
+        h = enc.spec.hierarchies[hname]
+        for row, rt in sorted(rows.items()):
+            if rt == h.table and row != "new":
+                out.append(forall([k], implies(and_(up(k, col_value_var(row, h.id)), not_(col_null_var(row, h.parent))),
+                                               up(k, col_value_var(row, h.parent)))))
+    return out
+
+
+def _at_or_above(enc: Encoder, hname: str, a: Term, g: Term) -> Term:
+    """a is g or one of g's ancestors, within the hierarchy's depth (as `Encoder._in_group`)."""
+    h = enc.spec.hierarchies[hname]
+    tag = enc.hier_tags.get(hname)
+    par, has = parent_fun(hname, tag), has_parent_fun(hname, tag)
+    node, chain, alts = g, TRUE, [eq(a, g)]
+    for _ in range(h.max_depth):
+        chain = and_(chain, has(node))
+        node = par(node)
+        alts.append(and_(chain, eq(a, node)))
+    return or_(*alts)
 
 
 def _rels_in(spec: Spec, p: Pred | None) -> set[str]:
@@ -580,6 +626,10 @@ def monotone_in(spec: Spec, p: MonotoneIn) -> list[Obligation]:
                     if base_name(spec, rel_name) == p.relation:
                         name = up_name(spec, rel_name, i)
                         ups.append(forall([u, t], implies(up_fun(name, "small")(u, t), up_fun(name, "big")(u, t))))
+                # #101: and so does a way up a hierarchy from it (the hierarchy is the same in both)
+                for sym, base, _ in sorted(e_small.aboves_used | e_big.aboves_used):
+                    if base == p.relation:
+                        ups.append(forall([u, t], implies(up_fun(sym, "small")(u, t), up_fun(sym, "big")(u, t))))
                 out.append(Obligation(
                     p.id, f"{cmd} {which} on {table} as {role}: admitted with fewer "
                           f"{p.relation} facts ⇒ admitted with more",

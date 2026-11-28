@@ -418,10 +418,16 @@ class Parser:
         self.mark(self.path)
         self.eat("=")
         first = self.name("a table, or the base relation of a composed one")
-        if self.at("."):  # D56: base . table(key, value) [. table(key, value)]...
+        if self.at("."):  # D56: base [. up hierarchy] . table(key, value) [. table(key, value)]...
             hops = []
+            up = None
             while self.at("."):
                 self.advance()
+                if not hops and up is None and self.at_word("up") and self.peek().text != "(":
+                    self.advance()  # #101: from the base relation's groups up a hierarchy
+                    self.mark(f"{self.path}.up")
+                    up = self.name("a hierarchy name")
+                    continue
                 self.mark(f"{self.path}.through[{len(hops)}]")
                 hop = {"table": self.name("a hop table")}
                 self.eat("(")
@@ -433,7 +439,7 @@ class Parser:
                     self.advance()
                     hop["where"] = self.pred(f"{self.path}.through[{len(hops)}].where")
                 hops.append(hop)
-            return name, {"of": first, "through": hops}
+            return name, {"of": first, **({"up": up} if up is not None else {}), "through": hops}
         self.eat("(")
         key = self.name("the key column")
         if self.at(","):

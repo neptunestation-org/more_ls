@@ -54,7 +54,17 @@ class Database:
         from mls.spec.chain import base_name, levels
 
         pairs = self.relations[base_name(self.spec, name)]
-        for h in levels(self.spec, name)[1:]:
+        lv = levels(self.spec, name)
+        if lv[0].up is not None:  # #101: and every group above the base relation's
+            hier = self.spec.hierarchies[lv[0].up]
+            parent = {r[hier.id]: r[hier.parent] for r in self.tables.get(hier.table, [])}
+            todo, pairs = list(pairs), set(pairs)
+            while todo:
+                k, g = todo.pop()
+                if parent.get(g) is not None and (k, parent[g]) not in pairs:
+                    pairs.add((k, parent[g]))
+                    todo.append((k, parent[g]))
+        for h in lv[1:]:
             by_key: dict[Any, list[Any]] = {}
             for r in self.tables.get(h.table, []):
                 if r[h.key] is not None and r[h.value] is not None \

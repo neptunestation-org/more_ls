@@ -58,6 +58,9 @@ triggers, grants).  You never write SQL.
   floors(id, building_id), or through a membership table keyed by the pair, e.g. the users who share
   a building with a user, relation co_staff = staff_of . building_staff(building_id, user_id).  E.g. the
   rooms of the floors of the buildings a user works in: relation in_room = staff_of . floors(building_id, id) . rooms(floor_id, id)
+- relation C = R . up H [. t1(k1, v1) ...]   the groups of R and every group above them in hierarchy H
+  (R's value is a group id of H), then the hops: what is granted to a unit reaches the members of the
+  units below it.  E.g. relation wing_access = staff_of_wing . up wings . wing_keys(wing_id, id)
 - A composed relation is used as C(@c, v) in policies, goals, must_allow and tenant_isolation only:
   not in inclusion rules, invariants, hierarchies or monotone_in.
 
@@ -131,7 +134,8 @@ GRAMMAR = """
 rules      := 'rules' '{' rule* '}'          properties := 'properties' '{' property* '}'
 relations  := 'relations' '{' relation* '}'
 relation   := 'relation' NAME '=' TABLE '(' KEY ',' VALUE ')' ['where' pred]
-            | 'relation' NAME '=' RELATION ('.' TABLE '(' KEY ',' VALUE ')')+      (composed, 1 to 6 hops)
+            | 'relation' NAME '=' RELATION ['.' 'up' HIERARCHY] ('.' TABLE '(' KEY ',' VALUE ')')*
+              (composed: 1 to 6 hops, or the way up a hierarchy and up to 6 hops)
 rule       := ID KIND [NAME] 'on' TABLE ':' body ['requirement' STRING]
 body       := ROLE COMMAND MODE ['using' pred] ['check' pred]      (policy)
             | pred                                                 (check, transition)

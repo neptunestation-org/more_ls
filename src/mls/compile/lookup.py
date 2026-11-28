@@ -46,6 +46,8 @@ def lookup_fn_ddl(spec: Spec, relation: str, sc: SqlCompiler, replace: bool = Fa
     # #97: a key or value may be a field of a composite column, read as `("c")."f"`
     inner = (f"select {sc.column(lv[0].value, lv[0].table)} from {q(lv[0].table)}"
              + (f" where {' and '.join(where)}" if where else ""))
+    if lv[0].up is not None and Mutation.UP_STEP_DROPPED not in sc.mutations:
+        inner = up_sql(spec, lv[0].up, inner)
     for h in lv[1:]:
         inner = (f"select {sc.column(h.value, h.table)} from {q(h.table)} "
                  f"where {sc.column(h.key, h.table)} = any (array({inner}))")
@@ -60,6 +62,16 @@ def lookup_fn_ddl(spec: Spec, relation: str, sc: SqlCompiler, replace: bool = Fa
             f"{security} set search_path from current as $mls$\n"
             f"  select coalesce(array({inner}), '{{}}')\n"
             f"$mls$")
+
+
+def up_sql(spec: Spec, hierarchy: str, inner: str) -> str:
+    """#101: the groups `inner` selects and every group above them in the hierarchy.  The depth
+    bound keeps the walk finite; `union` would end it on a cycle too."""
+    h = spec.hierarchies[hierarchy]
+    t, i, p = q(h.table), q(h.id), q(h.parent)
+    # unqualified: `mls_up` has only `g`, and an import's inlining aliases every FROM table
+    return (f"with recursive mls_up(g) as ({inner} union select {p} from {t} join mls_up on {i} = mls_up.g "
+            f"where {p} is not null) select g from mls_up")
 
 
 def lookup_ddl(spec: Spec, relation: str, sc: SqlCompiler) -> list[str]:

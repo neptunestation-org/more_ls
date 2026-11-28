@@ -488,7 +488,15 @@ where archived = false . tasks(project_id, id)`, the `where` after the hop it be
 a step when its key and value are set and the predicate is TRUE for it; the predicate reads the hop
 table's own columns and constants, as a base relation's.  The subquery at that level is `select
 value from T where key = any(array(..)) and (<predicate>)`, the hop's visibility policy conjoins
-it, and the grant adds its columns. A chain whose hop visibility policies would read their own table (a
+it, and the grant adds its columns.  A chain may go up a hierarchy (§7) right after its base
+relation: `"up": H` (terse `relation unit_scope = org_member . up org_tree`, before any hop), from
+the base relation's groups to those groups and every group above them in `H`, within its depth
+bound.  `group_member . up org` holds `(u, g)` for every group `g` at or above one of `u`'s; with
+hops after it (`group_member . up org . group_grants(group_id, id) where perm = 'read'`), the
+grants made to any of those groups.  It may have no hops; the base relation's value has the type of
+`H`'s id; such a chain is always read through its lookup helper (`mls_lookup_<R>`), which walks up
+with a recursive query.  Import never declares a hierarchy, so a policy reading one stays opaque
+until the spec declares it. A chain whose hop visibility policies would read their own table (a
 table twice in the chain, as `teammate` reads `team_members`) is read through a lookup helper, as
 in the recursion rule above. A composed relation is used with
 `member` like any relation, in policies, goals, `must_allow` and `tenant_isolation`; it is refused

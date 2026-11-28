@@ -1112,3 +1112,51 @@ def test_the_witness_of_some_value_is_tied_to_the_pairs_an_obligation_reads():
          "when": {"cmp": [{"col": "user_id"}, "=", {"ctx": "uid"}]},
          "description": "a user reads their own memberships"}]
     assert {r.id: r.verdict for r in run_all(specs.make(d))} == {"P9": "PROVED"}
+
+
+def _up_props(*props, rules=None):
+    from tests.templates import specs
+
+    d = specs.up_hierarchy_spec().model_dump(mode="json", by_alias=True, exclude_none=True)
+    d["properties"] = list(props)
+    d["rules"] += rules or []
+    from mls.props.runner import run_all
+
+    return {r.id: r.verdict for r in run_all(specs.make(d))}
+
+
+def test_a_way_up_a_hierarchy_bounds_what_it_grants():
+    """#101: a user reads the notices of their groups and of the groups above them, so the notices
+    of their own groups only is refuted, and a user in no group reads none (the way up needs some
+    group of the user's below the notice's)."""
+    own = {"id": "Q1", "template": "tenant_isolation", "table": "notices", "column": "group_id",
+           "relation": "group_member", "key": {"ctx": "uid"}, "commands": ["select"],
+           "description": "a user reads only the notices of their own groups"}
+    none = {"id": "Q2", "template": "custom", "table": "notices", "role": "authenticated", "command": "select",
+            "goal": {"member": {"relation": "group_member", "key": {"ctx": "uid"}}},
+            "description": "a user in no group reads no notice"}
+    assert _up_props(own, none) == {"Q1": "REFUTED", "Q2": "PROVED"}
+
+
+def test_a_way_up_a_hierarchy_reaches_a_stored_group_s_parent():
+    """#101: a user reads the groups whose parent is at or above one of their groups; one at or
+    above theirs with a parent is such a group (its parent lies above it)."""
+    above = {"member": {"relation": "in_or_below", "key": {"ctx": "uid"}, "value": {"col": "parent_id"}}}
+    rule = {"id": "R9", "kind": "policy", "name": "child_read", "table": "groups", "role": "authenticated",
+            "command": "select", "mode": "permissive", "using": above}
+    prop = {"id": "Q3", "template": "must_allow", "table": "groups", "role": "authenticated", "command": "select",
+            "when": {"and": [{"member": {"relation": "in_or_below", "key": {"ctx": "uid"}, "value": {"col": "id"}}},
+                             {"not": {"is_null": {"col": "parent_id"}}}]},
+            "description": "a user reads a group at or above one of theirs that has a parent"}
+    assert _up_props(prop, rules=[rule]) == {"Q3": "PROVED"}
+
+
+def test_the_hierarchy_fixture_proves():
+    """#101: `specs.up_hierarchy_spec` proves whole.  Its monotonicity (P2: leaving a group never
+    grants) needs the way up to grow with the base relation in both state copies, and the report
+    read (`reads_reports(@uid, _)`) each copy's witness as a candidate in the other's; P8 needs the
+    base relation's own groups on the way up."""
+    from mls.props.runner import run_all
+    from tests.templates import specs
+
+    assert {r.verdict for r in run_all(specs.up_hierarchy_spec())} == {"PROVED"}

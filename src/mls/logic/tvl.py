@@ -95,6 +95,11 @@ def some_fun(relation: str, tag: str | None = None) -> FunDecl:
     return fun(f"some.{relation}" + (f"@{tag}" if tag else ""), Sort.INT, ret=Sort.INT)
 
 
+def up_witness_fun(name: str, tag: str | None = None) -> FunDecl:
+    """#101: for a pair (k, a) of a way up a hierarchy, a group of the base relation at or below a."""
+    return fun(f"upw.{name}" + (f"@{tag}" if tag else ""), Sort.INT, Sort.INT, ret=Sort.INT)
+
+
 def up_fun(name: str, tag: str | None = None) -> FunDecl:
     """up.<chain>(k, v): (k, v) is in the chain cut after an upward hop (#43), an uninterpreted
     relation tied to the stored rows of that hop's table by `obligations.up_row_axioms`."""
@@ -125,6 +130,10 @@ class Encoder:
     hops_used: set[tuple[str, str, str, str]] = field(default_factory=set)  # (table, key, value, cond tag) read by a chain
     rels_used: set[str] = field(default_factory=set)  # base relations whose symbol was emitted
     ups_used: set[tuple[str, int]] = field(default_factory=set)  # (relation, upward hop) read (#43)
+    # #101: (symbol, base relation, hierarchy) of each way up a hierarchy a chain read
+    aboves_used: set[tuple[str, str, str]] = field(default_factory=set)
+    # its applications to terms with no bound variable: (symbol, base relation, hierarchy, key, group)
+    above_apps: list[tuple[str, str, str, Term, Term]] = field(default_factory=list)
     # #101: the existential memberships read, (relation, key term), and every chain fact encoded
     somes: list[tuple[str, Term]] = field(default_factory=list)
     facts_seen: list[tuple[str, Term, Term]] = field(default_factory=list)
@@ -277,7 +286,7 @@ class Encoder:
     def some_witness(self, relation: str, kv: Term) -> Term:
         return some_fun(relation, self.rel_tags.get(base_name(self.spec, relation)))(kv)
 
-    def chain_fact(self, relation: str, kv: Term, vv: Term) -> Term:
+    def chain_fact(self, relation: str, kv: Term, vv: Term, bound: bool = False) -> Term:
         """(kv, vv) ∈ relation, for non-NULL terms.  D56: from the value back to the base relation's
         value, one lookup per hop; #43, #33: a hop up a foreign key or through a membership table
         has no lookup back, so the chain up to the last such hop is its own relation symbol (`up_fun`)."""
@@ -294,7 +303,16 @@ class Encoder:
             self.hops_used.add((h.table, h.key, h.value, cond_tag(h.where)))
             guards.append(hop_exists_fun(h.table, h.value, cond_tag(h.where))(node))
             node = hop_key_fun(h.table, h.key, h.value)(node)
-        return and_(*guards, self.rel(base_name(self.spec, relation))(kv, node))
+        base = base_name(self.spec, relation)
+        if lv[0].up is not None:  # #101: the base values and every group above them, `obligations.above_axioms`
+            self.rel(base)  # so that its stored rows are tied to it
+            sym = up_name(self.spec, relation, 0)
+            self.aboves_used.add((sym, base, lv[0].up))
+            if not bound:  # `bound`: kv is a quantified variable (`obligations.up_row_axioms`)
+                self.above_apps.append((sym, base, lv[0].up, kv, node))
+                self.hierarchies_used.add(lv[0].up)  # its parent functions, tied to the stored rows
+            return and_(*guards, up_fun(sym, self.rel_tags.get(base))(kv, node))
+        return and_(*guards, self.rel(base)(kv, node))
 
     def _in_group(self, p: InGroup, row: str, table: str) -> tuple[Term, Term]:
         """key ∈ members(ancestor_i(value)) for some i ≤ max_depth, where ancestor_0 = value and

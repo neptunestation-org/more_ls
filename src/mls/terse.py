@@ -21,7 +21,7 @@ approval artifact (D10, D33).  The grammar:
                                                                    | 'delegate view v as r to r1, r2')
     relation   := 'relation' NAME '=' TABLE '(' KEY ',' VALUE ')' ['where' pred]
                 | 'relation' NAME '=' TABLE '(' VALUE ')' ['where' pred]        (a set of values, no key)
-                | 'relation' NAME '=' RELATION ('.' TABLE '(' KEY ',' VALUE ')' ['where' pred])+   (D56, ≤ 6 hops)
+                | 'relation' NAME '=' RELATION ['.' 'up' HIERARCHY] ('.' TABLE '(' KEY ',' VALUE ')' ['where' pred])*   (D56, ≤ 6 hops; at least one hop or the way up)
     hierarchy  := 'hierarchy' NAME '=' TABLE 'id' COL 'parent' COL 'depth' COL 'max_depth' INT 'members' REL
     opaque     := 'opaque' NAME 'on' TABLE '(' [input (',' input)*] ')' 'relations' '(' [names] ')' 'sql' DOLLAR
     input      := COL | '@' CTX                                   DOLLAR := '$$' sql '$$' | '$tag$' sql '$tag$'
@@ -81,7 +81,7 @@ RENDERED_FIELDS: dict[type, set[str]] = {
     Identity: {"adapter", "context"}, ContextVar: {"source", "type", "enum", "md5", "optional",
                                                             "optional_for", "unset_for"},
     Table: {"columns", "primary_key", "unique", "mode", "assume", "tags"}, Column: {"type", "nullable", "enum", "default", "composite"},
-    Relation: {"table", "key", "value", "where"}, ComposedRelation: {"of", "through"},
+    Relation: {"table", "key", "value", "where"}, ComposedRelation: {"of", "up", "through"},
     Hop: {"table", "key", "value", "where"},
     Hierarchy: {"table", "id", "parent", "depth", "max_depth", "members"},
     Opaque: {"table", "columns", "context", "relations", "sql"},
@@ -368,7 +368,8 @@ def relation(name: str, r: Relation | ComposedRelation) -> str:
     if isinstance(r, ComposedRelation):
         hops = " . ".join(f"{ident(h.table)}({ident(h.key)}, {ident(h.value)})"
                           + (f" where {pred(h.where)}" if h.where is not None else "") for h in r.through)
-        return f"relation {ident(name)} = {ident(r.of)} . {hops}"
+        up = f" . up {ident(r.up)}" if r.up is not None else ""  # #101: the way up a hierarchy
+        return f"relation {ident(name)} = {ident(r.of)}{up}" + (f" . {hops}" if hops else "")
     cols = ident(r.value) if r.key is None else f"{ident(r.key)}, {ident(r.value)}"
     out = f"relation {ident(name)} = {ident(r.table)}({cols})"
     return out + (f" where {pred(r.where)}" if r.where is not None else "")

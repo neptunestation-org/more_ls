@@ -994,6 +994,9 @@ class Checker:
         if isinstance(rel, ComposedRelation):
             base = self.spec.relations.get(rel.of)
             if isinstance(base, Relation):
+                if not rel.through:  # #101: only the way up: the hierarchy's groups
+                    hier = self.spec.hierarchies.get(rel.up or "")
+                    return None if hier is None else ((base.table, base.key), (hier.table, hier.id))
                 last = rel.through[-1]
                 return (base.table, base.key), (last.table, last.value)
         return None
@@ -1042,6 +1045,26 @@ class Checker:
                                         f"are bounded)",
                      "denormalize a column onto a nearer table, with an inclusion rule")
         prev = (base.table, base.value)
+        if rel.up is not None:  # #101: from the base relation's groups up the hierarchy
+            hier = self.spec.hierarchies.get(rel.up)
+            if hier is None:
+                self.err(path + ".up", f"unknown hierarchy '{rel.up}'",
+                         f"one of: {', '.join(self.spec.hierarchies) or 'none declared'}")
+                return
+            if base.key is None:
+                self.err(path + ".of", f"'{rel.of}' has no key (a set); a way up a hierarchy starts from a "
+                                       f"user's groups", "compose from a relation with a key")
+                return
+            vt, it = self.col_type(base.table, base.value), self.col_type(hier.table, hier.id)
+            if vt is not None and it is not None and not comparable(vt, it):
+                self.err(path + ".up", f"the values of '{rel.of}' ({base.table}.{base.value}: {vt}) are not "
+                                       f"groups of '{rel.up}' ({hier.table}.{hier.id}: {it})",
+                         f"compose from a relation whose value is a {hier.table} id")
+            prev = (hier.table, hier.id)
+        elif not rel.through:
+            self.err(path + ".through", "a composed relation needs at least one hop, or a way up a hierarchy",
+                     "list the hops in through, or set up to a hierarchy")
+            return
         for i, h in enumerate(rel.through):
             hp = f"{path}.through[{i}]"
             t = self.spec.tables.get(h.table)

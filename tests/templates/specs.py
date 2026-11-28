@@ -941,6 +941,47 @@ def hop_condition_spec() -> Spec:
     return make(d)
 
 
+def up_hierarchy_spec() -> Spec:
+    """#101: chains up the org hierarchy.  A notice posted to a group is read by the members of
+    that group and of every group below it (`group_member . up org`, used by the notice's group);
+    a group's grant `read` lets the members of that group and of every group below it read every
+    report (`group_member . up org . group_grants(group_id, id) where perm = 'read'`, used as
+    `(@uid, _)`).  The mutation drops the walk up: only a group's own members read its notices."""
+    d = json.loads(ORG.read_text())
+    d["tables"]["notices"] = {"mode": "owned", "primary_key": ["id"],
+                              "columns": {"id": {"type": "int", "nullable": False},
+                                          "group_id": {"type": "int", "nullable": False},
+                                          "body": {"type": "text", "nullable": False}}}
+    d["tables"]["group_grants"] = {"mode": "owned", "primary_key": ["id"],
+                                   "columns": {"id": {"type": "int", "nullable": False},
+                                               "group_id": {"type": "int", "nullable": False},
+                                               "perm": {"type": "text", "nullable": False}}}
+    d["tables"]["reports"] = {"mode": "owned", "primary_key": ["id"],
+                              "columns": {"id": {"type": "int", "nullable": False},
+                                          "body": {"type": "text", "nullable": False}}}
+    d["relations"]["in_or_below"] = {"of": "group_member", "up": "org"}
+    d["relations"]["reads_reports"] = {"of": "group_member", "up": "org", "through": [
+        {"table": "group_grants", "key": "group_id", "value": "id",
+         "where": {"cmp": [{"col": "perm"}, "=", {"const": "read"}]}}]}
+    below = {"member": {"relation": "in_or_below", "key": {"ctx": "uid"}, "value": {"col": "group_id"}}}
+    some_grant = {"member": {"relation": "reads_reports", "key": {"ctx": "uid"}}}
+    d["rules"] += [
+        {"id": "R7", "kind": "policy", "name": "notice_read", "table": "notices", "role": "authenticated",
+         "command": "select", "mode": "permissive", "using": below},
+        {"id": "R8", "kind": "policy", "name": "report_read", "table": "reports", "role": "authenticated",
+         "command": "select", "mode": "permissive", "using": some_grant}]
+    d["properties"] = [p for p in d["properties"] if p["id"] != "P5"] + [
+        {"id": "P8", "template": "must_allow", "table": "notices", "role": "authenticated", "command": "select",
+         "when": {"member": {"relation": "group_member", "key": {"ctx": "uid"}, "value": {"col": "group_id"}}},
+         "description": "a member reads the notices of their own groups"},
+        {"id": "P9", "template": "tenant_isolation", "table": "notices", "column": "group_id",
+         "relation": "in_or_below", "key": {"ctx": "uid"}, "commands": ["select"],
+         "description": "a user reads only the notices of their groups and of the groups above them"},
+        {"id": "P10", "template": "must_allow", "table": "reports", "role": "authenticated", "command": "select",
+         "when": some_grant, "description": "a user under a group granted read reads every report"}]
+    return make(d)
+
+
 def long_chain_spec() -> Spec:
     """#101: a chain of five hops, past the old bound of three: comments have replies, replies have
     reactions, reactions have flags, and a team member reads the flags on the reactions under the

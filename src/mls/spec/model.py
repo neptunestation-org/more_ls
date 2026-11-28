@@ -329,9 +329,12 @@ class Hop(Strict):
 
 class ComposedRelation(Strict):
     """A relation composed through keyed hops (D56): `(k, v)` is in it iff `(k, t)` is in the base
-    relation `of` and a chain of hop rows leads from `t` to `v`."""
+    relation `of` and a chain of hop rows leads from `t` to `v`.  With `up` (#101), a hierarchy,
+    the chain starts from every group at or above one of the base relation's values `t`; it may
+    then have no hops."""
     of: str
-    through: list[Hop] = Field(min_length=1)
+    up: str | None = None
+    through: list[Hop] = Field(default_factory=list)
 
 
 def _relation_kind(v: Any) -> str:

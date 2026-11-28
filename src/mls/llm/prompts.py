@@ -72,6 +72,10 @@ triggers, grants).  You never write SQL.
   columns and constants, as a base relation's, and then steps only through the rows it keeps.
   E.g. the rooms of the floors of the buildings a user works in: {"of": "staff_of", "through":
   [{"table": "floors", "key": "building_id", "value": "id"}, {"table": "rooms", "key": "floor_id", "value": "id"}]}
+  With "up": H (a hierarchy), the chain starts from the base relation's groups and every group above
+  them in H (the base relation's value is a group id), then follows its hops, if any: what is granted
+  to a unit reaches the members of the units below it, {"of": "staff_of_wing", "up": "wings",
+  "through": [{"table": "wing_keys", "key": "wing_id", "value": "id"}]}.
 - A composed relation is used in member (policies, goals, must_allow) and tenant_isolation only: not in
   inclusion rules, invariants, hierarchies or monotone_in.
 

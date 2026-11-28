@@ -117,7 +117,9 @@ def routed(spec: Spec) -> frozenset[tuple[str, str]]:
     # by table and relation, not rule order: the same policies listed in another order (an import
     # lists them by table) route the same lookups
     all_uses = sorted(uses(spec), key=lambda u: (u.table, u.relation, u.role, u.reads_rows))
-    fields = field_relations(spec)
+    from mls.spec.chain import up_relations
+
+    fields = field_relations(spec) | up_relations(spec)  # #101: a way up a hierarchy, too
     out = {(u.table, u.relation) for u in all_uses
            if u.const_key or u.table in u.tables or len(set(u.tables)) < len(u.tables) or u.relation in fields}
     changed = True

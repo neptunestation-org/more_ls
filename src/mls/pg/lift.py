@@ -549,6 +549,11 @@ class Parser:
 
     def select(self) -> Select:
         start = self.peek().pos
+        if self.is_kw("with"):  # #101: the compiled way up a hierarchy is a recursive query
+            raise Unreadable("a recursive query (WITH RECURSIVE), such as a walk up a hierarchy's parents: MLS "
+                             "reads a hierarchy only when the spec declares it (with its depth bound), so the "
+                             "policy stays opaque until the hierarchy and the relation going up it are written "
+                             "into the spec")
         self.expect_kw("select")
         if self.is_op("*"):
             self.take()

@@ -167,6 +167,20 @@ may be refuted with such a pair in its scenario.  Where an obligation compares t
 base relation (`monotone_in`: fewer facts, more facts, the hop tables the same), the chain is a
 symbol per copy, ordered as the copies are: `∀k,v: up_small(k, v) → up_big(k, v)`.
 
+A chain may go up a hierarchy right after its base relation (`"up": H`, terse `base . up H`): `(k,
+a)` is in that level when `(k, g)` is in the base relation and `a` is `g` or an ancestor of `g` in
+`H` (within its depth bound); the hops, if any, then start from `a`.  Roles assigned to a unit reach
+the members of every unit below it this way.  The base relation's value has the type of `H`'s id;
+the base relation has a key.  The level is its own relation symbol `up.<base^H>`, as an upward hop's:
+`∀k,g: base(k, g) → up(k, g)`; for a stored row `x` of `H`'s table an obligation reads,
+`∀k: up(k, x.id) ∧ x.parent set → up(k, x.parent)`; and at each application `up(k, a)` to terms
+with no bound variable, a witness `w = upw(k, a)` with `up(k, a) → base(k, w) ∧ (a = w ∨ a =
+parent(w) ∨ … ∨ a = parentᵈ(w))`, unrolled as `in_group` unrolls (§3.1).  Every axiom holds of the
+stored data, so proofs are sound; none reads a function of a bound variable, so they stay in EPR.
+`monotone_in` orders the two copies as for an upward hop.  Compiled through the relation's lookup
+helper (§3.5) only, whose base level is `with recursive mls_up(g) as (<base subquery> union select
+parent from H join mls_up on id = mls_up.g where parent is not null) select g from mls_up`.
+
 A composed relation is a policy atom (and may appear in goals, `must_allow` and `tenant_isolation`).
 It is refused, with the alternative, in an invariant (a write to a hop table changes it, which the
 induction step does not model), as the relation of an inclusion rule (an FK names one table), as a

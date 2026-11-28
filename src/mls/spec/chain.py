@@ -20,6 +20,7 @@ class Level:
     key: str | None   # None: the base level of a set relation (#63), no key column
     value: str
     where: Any = None  # the level's condition: the base relation's (D61) or the hop's (#101)
+    up: str | None = None  # #101: the base level goes up this hierarchy, to every group above
 
 
 def is_set(spec: Spec, name: str) -> bool:
@@ -49,8 +50,8 @@ def levels(spec: Spec, name: str) -> list[Level]:
         return [Level(rel.table, rel.key, rel.value, rel.where)]
     assert isinstance(rel, ComposedRelation)
     base = spec.relations[rel.of]
-    out = [Level(base.table, base.key, base.value, base.where)] + [Level(h.table, h.key, h.value, h.where)
-                                                                     for h in rel.through]
+    out = [Level(base.table, base.key, base.value, base.where, rel.up)] + [Level(h.table, h.key, h.value, h.where)
+                                                                             for h in rel.through]
     return out if cut is None else out[:cut + 1]
 
 
@@ -94,6 +95,7 @@ def up_name(spec: Spec, name: str, i: int) -> str:
     lv = levels(spec, name)
     # #101: a hop's condition is part of the definition too, after its step
     return ".".join(f"{h.table}.{h.key}.{h.value}" + (cond_tag(h.where) if n else "")
+                    + (f"^{h.up}" if h.up else "")  # #101: and its way up a hierarchy
                     for n, h in enumerate(lv[:i + 1])) + cond_tag(condition(spec, name))
 
 
@@ -105,13 +107,22 @@ def base_name(spec: Spec, name: str) -> str:
 
 
 def is_composed(spec: Spec, name: str) -> bool:
-    return len(levels(spec, name)) > 1
+    lv = levels(spec, name)
+    return len(lv) > 1 or lv[0].up is not None
+
+
+def up_relations(spec: Spec) -> frozenset[str]:
+    """#101: the relations that go up a hierarchy.  Always read through a helper: the walk up is a
+    recursive query over the hierarchy's table, which no policy of the caller's could follow."""
+    return frozenset(n for n, r in spec.relations.items() if isinstance(r, ComposedRelation) and r.up)
 
 
 def hop_prefix(spec: Spec, name: str, i: int) -> str:
     """The relation whose values are the keys of level `i` (i ≥ 1): the base relation for the
     first hop, else the prefix `name/(i-1)`."""
-    return base_name(spec, name) if i == 1 else prefix(split(name)[0], i - 1)
+    if i == 1 and levels(spec, name)[0].up is None:
+        return base_name(spec, name)
+    return prefix(split(name)[0], i - 1)  # #101: after a way up, the base level with it, `R/0`
 
 
 def key_type(spec: Spec, name: str) -> str | None:

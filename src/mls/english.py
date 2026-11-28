@@ -387,8 +387,13 @@ def _base_key(spec: Spec, name: str) -> str:
 def composed_line(spec: Spec, name: str) -> str:
     """A composed relation (D56), from the value back to the base relation."""
     r = spec.relations[name]
-    steps = ", then ".join([r.of] + [f"{h.table} ({h.key} → {h.value})" for h in r.through])
+    up = [f"up {r.up}"] if r.up is not None else []  # #101: the way up a hierarchy
+    steps = ", then ".join([r.of] + up + [f"{h.table} ({h.key} → {h.value})" for h in r.through])
+    if not r.through:
+        who = "a user's" if user_keyed(spec, name) else f"each {_base_key(spec, name)}'s"
+        return (f"{steps}: {who} {name} are their {r.of} and every group above one of them in {r.up}.")
     hops = list(reversed(r.through))
+    among = f"among that user's {r.of}" + (f" or above one of them in {r.up}" if r.up else "")
 
     def kept(h) -> str:  # #101: the hop's condition, on its row
         return "" if h.where is None else f" where {pred(spec, h.where, f'the {h.table} row')}"
@@ -397,7 +402,7 @@ def composed_line(spec: Spec, name: str) -> str:
     for prev, h in zip(hops, hops[1:]):
         phrase += f" whose {prev.key} is the {h.value} of a {h.table} row{kept(h)}"
     if user_keyed(spec, name):
-        return f"{steps}: a user's {name} are {phrase} whose {hops[-1].key} is among that user's {r.of}."
+        return f"{steps}: a user's {name} are {phrase} whose {hops[-1].key} is {among}."
     k = _base_key(spec, name)
     if k is None:  # #63: composed from a set
         return f"{steps}: {name} are {phrase} whose {hops[-1].key} is among the {r.of}."
