@@ -434,6 +434,10 @@ class Parser:
                 hop["key"] = self.name("the hop's key column")
                 self.eat(",")
                 hop["value"] = self.name("the hop's value column")
+                if self.at("["):  # #101: `c[]`, each element of the array column
+                    self.advance()
+                    self.eat("]")
+                    hop["elements"] = True
                 self.eat(")")
                 if self.at_word("where"):  # #101: the rows of the hop table the step keeps
                     self.advance()

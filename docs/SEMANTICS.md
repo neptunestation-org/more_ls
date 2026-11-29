@@ -51,7 +51,11 @@ condition over the same table, key and value, and the proofs assume so.
 Restrictions checked by the fragment checker: right-hand sides of comparisons are context or
 constants; membership keys are context or constants, not columns (no per-row correlated
 subqueries in policies), and a key read through an enum column is one of its labels;
-negated membership is rejected in policies (anti-join) unless inside an `opaque` block.  A
+a negated membership whose value is a column is rejected in policies (anti-join) unless inside
+an `opaque` block.  A negated membership that reads no column of the row, its value `_` or a
+constant, is allowed: it is one test of the caller per statement, TRUE when the key has no pair
+(no value at all, or not the constant), and a constant's value column must be NOT NULL (a NULL
+would make `'c' = any(..)` UNKNOWN where the pair is absent).  A
 membership value column may be nullable: a NULL value makes the atom UNKNOWN, so the policy hides
 the row.  `in_group` follows the membership rules (key is context, value is a
 column of the hierarchy's id type, no negation in policies) and is not allowed in checks and
@@ -166,6 +170,15 @@ argument of a relation); a property that reaches the same access by another path
 may be refuted with such a pair in its scenario.  Where an obligation compares two copies of the
 base relation (`monotone_in`: fewer facts, more facts, the hop tables the same), the chain is a
 symbol per copy, ordered as the copies are: `∀k,v: up_small(k, v) → up_big(k, v)`.
+
+A hop may step to each element of a `text[]` column (`"elements": true`, terse `T(k, c[])`): `(k,
+e)` is a step when a row of `T` has `key = k`, its condition TRUE, and `e` a non-NULL element of
+`c` (a NULL array has none).  Its pair need not be unique.  It is read forwards only, as an upward
+hop: the chain up to it is its own symbol, and a stored row `x` adds `∀k,e: prefix(k, x.key) ∧
+has(x.c, e) → up(k, e)`, with `has` the array encoding's `arr.has` (§2); `e` is only an
+argument of predicates, so the axiom stays in EPR.  Compiled as `select unnest(c) from T where key
+= any(array(..))`.  A relation that ends at such a hop has text values; `R(k, _)` and a negated
+`R(k, 'x')` cannot end at one (a NULL element would count, or make `'x' = any(..)` UNKNOWN).
 
 A chain may go up a hierarchy right after its base relation (`"up": H`, terse `base . up H`): `(k,
 a)` is in that level when `(k, g)` is in the base relation and `a` is `g` or an ancestor of `g` in

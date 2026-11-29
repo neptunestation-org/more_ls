@@ -1160,3 +1160,69 @@ def test_the_hierarchy_fixture_proves():
     from tests.templates import specs
 
     assert {r.verdict for r in run_all(specs.up_hierarchy_spec())} == {"PROVED"}
+
+
+def test_a_negated_membership_that_reads_no_column_proves():
+    """#101: `not suspended(@uid, _)` and `not restricted(@uid, 'comments')` read no column of the row,
+    so a policy may negate them; the fixture's lower and upper bounds prove."""
+    from mls.props.runner import run_all
+    from tests.templates import specs
+
+    assert {r.id: r.verdict for r in run_all(specs.negated_member_spec())} == {
+        p: "PROVED" for p in ("P1", "P2", "P3", "P4", "P5", "P6", "P7", "P8")}
+
+
+def test_a_negated_membership_is_checked():
+    """#101: negating a membership whose value is a column stays refused (an anti-join), and a
+    negated constant needs the value column NOT NULL (a NULL makes the test UNKNOWN, not FALSE)."""
+    from tests.templates import specs
+
+    d = specs.negated_member_spec().model_dump(mode="json", by_alias=True, exclude_none=True)
+    i = next(i for i, r in enumerate(d["rules"]) if r["id"] == "R4")
+    d["rules"][i]["using"]["and"][2]["not"]["member"]["value"] = {"col": "body"}
+    assert has(errors(d), f"$.rules[{i}].using.and[2].not", "anti-join")
+    d = specs.negated_member_spec().model_dump(mode="json", by_alias=True, exclude_none=True)
+    d["tables"]["restrictions"]["columns"]["area"]["nullable"] = True
+    d["tables"]["restrictions"]["primary_key"] = ["user_id"]
+    assert has(errors(d), f"$.rules[{i}].using.and[2].not", "NOT NULL")
+
+
+def test_a_negated_membership_round_trips_through_the_terse_syntax():
+    from mls.spec.syntax import parse
+    from mls.terse import render
+    from tests.templates import specs
+
+    spec = specs.negated_member_spec()
+    text = render(spec)
+    assert "not suspended(@uid, _)" in text and "not restricted(@uid, 'comments')" in text
+    assert parse(text) == spec
+
+
+def test_a_hop_to_an_arrays_elements_is_checked():
+    """#101: the elements hop reads a text[] column; `_` and a negated constant cannot end at one (a
+    NULL element would count, or make the test UNKNOWN)."""
+    from tests.templates import specs
+
+    d = specs.element_hop_spec().model_dump(mode="json", by_alias=True, exclude_none=True)
+    d["relations"]["team_role"]["through"][1]["elements"] = True
+    assert has(errors(d), "$.relations.team_role.through[1].value", "needs a text[] column")
+    d = specs.element_hop_spec().model_dump(mode="json", by_alias=True, exclude_none=True)
+    d["relations"]["team_role_name"] = {"of": "member_of", "through": [d["relations"]["team_role"]["through"][0]]}
+    d["rules"].append({"id": "R7", "kind": "policy", "name": "named", "table": "reports", "role": "authenticated",
+                       "command": "select", "mode": "permissive",
+                       "using": {"not": {"member": {"relation": "team_role_name", "key": {"ctx": "uid"},
+                                                    "value": {"const": "admin"}}}}})
+    assert has(errors(d), f"$.rules[{len(d['rules']) - 1}].using.not", "array's elements")
+    d["rules"][-1]["using"] = {"member": {"relation": "team_role_name", "key": {"ctx": "uid"}}}
+    assert has(errors(d), f"$.rules[{len(d['rules']) - 1}].using.member", "array's elements")
+
+
+def test_a_hop_to_an_arrays_elements_round_trips_through_the_terse_syntax():
+    from mls.spec.syntax import parse
+    from mls.terse import render
+    from tests.templates import specs
+
+    spec = specs.element_hop_spec()
+    text = render(spec)
+    assert 'team_grants(team_id, "roles"[]) where active = true' in text
+    assert parse(text) == spec

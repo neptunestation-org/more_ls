@@ -488,7 +488,13 @@ where archived = false . tasks(project_id, id)`, the `where` after the hop it be
 a step when its key and value are set and the predicate is TRUE for it; the predicate reads the hop
 table's own columns and constants, as a base relation's.  The subquery at that level is `select
 value from T where key = any(array(..)) and (<predicate>)`, the hop's visibility policy conjoins
-it, and the grant adds its columns.  A chain may go up a hierarchy (§7) right after its base
+it, and the grant adds its columns.  A hop may step to each element of a `text[]` column:
+`"elements": true` on the hop (terse `c[]`: `relation team_role = member_of .
+team_grants(team_id, roles[]) . roles(name, id)`, the roles named in a team's grant row).  Its
+pair need not be unique; a NULL array has no elements and a NULL element is no step.  The level
+is `select unnest(c) from T where key = any(array(..))`.  A chain may end at such a hop
+(`team_role_name(@uid, 'admin')`), but `R(k, _)` and a negated constant cannot end at one: a NULL
+element would count as a value, or make the test UNKNOWN.  A chain may go up a hierarchy (§7) right after its base
 relation: `"up": H` (terse `relation unit_scope = org_member . up org_tree`, before any hop), from
 the base relation's groups to those groups and every group above them in `H`, within its depth
 bound.  `group_member . up org` holds `(u, g)` for every group `g` at or above one of `u`'s; with
@@ -656,8 +662,11 @@ predicate; "col key" means the membership key may be a column instead of a conte
 | `custom.goal` | yes | yes | no | yes | yes | yes | yes | yes | yes |
 | `must_allow.when` | yes | yes | update only | yes | yes | yes | yes | yes | yes |
 
-¹ Not under a `not` (a negated membership is an anti-join the planner cannot drive from an
-index).  Use an opaque block if you need one.
+¹ Not under a `not` when its value is a column (a negated membership of a column is an anti-join
+the planner cannot drive from an index); use an opaque block if you need one.  A negated
+membership that reads no column of the row is allowed: `not suspended(@uid, _)` (the caller has
+no value) or `not restricted(@uid, 'comments')` (the caller does not have that one; the relation's
+value column must be NOT NULL).
 
 A `check` rule cannot mention membership; that is what `inclusion` is for (and it compiles to
 a foreign key, which a CHECK cannot express soundly).
@@ -1523,7 +1532,7 @@ naming the policy and the table, because the relation would claim rows the polic
 Through a `security definer` helper the subquery reads every row and lifts.  Never read: a call to any
 other function that is not an identity source or a compiler helper,
 `like` (an opaque block over the column, which the leakproof lint reports), a negated
-membership (an anti-join), a membership subquery that joins tables other than as a chain of
+membership of a column (an anti-join), `unnest` anywhere but a nested level's selected array column, a membership subquery that joins tables other than as a chain of
 key lookups inside an `exists` (nested subqueries are composed relations too), an outer join, `IS TRUE` inside an expression (the fragment is three-valued), `CASE`,
 arithmetic.  The notes say which part of which policy stayed opaque and why.
 

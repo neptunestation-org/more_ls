@@ -320,11 +320,13 @@ class Hop(Strict):
     """One step of a composed relation (D56): from a value of the previous level, the rows of
     `table` whose `key` is that value, to their `value`; the pair is unique in the table.  A row
     with NULL in either column is no step (#101); with `where`, nor is a row for which the
-    condition is not TRUE (#101, as a base relation's, D61)."""
+    condition is not TRUE (#101, as a base relation's, D61).  With `elements` (#101), `value` is an
+    array column and the step goes to each of its non-NULL elements (no pair need be unique)."""
     table: str
     key: str
     value: str
     where: Pred | None = None
+    elements: bool = False
 
 
 class ComposedRelation(Strict):

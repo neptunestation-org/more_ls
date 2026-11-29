@@ -102,7 +102,7 @@ project's rules; it was not established policy by policy, as step 5 now does.
 | nextbase (11-25) | Supabase JWT, S, `to public` policies, `auth.role()` | 3, 12 | — / — | yes | 1 (#85) | 1 (#86) | 2 (#87 #88) | first try | 43 | deployed, drift none, 3 proved |
 | slack-clone (11-25) | Supabase JWT, S, RBAC through a role claim and `authorize()` | 5, 13 | — / 0 | yes | 0 | 2 (#89 #90) | 1 (b3e95f4) | 1 repair round | 34 | deployed, drift none, 5 proved |
 | postgrest-starter-kit (11-25) | session settings (PostgREST claims, read through helper functions), S, views as the API | 2, 1 | 0 / 0 | yes | 1 (#91) | 1 (#92) | 1 (#93) | first try | 12 | deployed, drift none, 2 proved |
-| neutree (11-26) | plain PG with GoTrue's `auth.uid()` (read as the Supabase identity), L, Kubernetes-style composite columns, RBAC through plpgsql definer helpers | 31, 93 | 119 / 147 | partly (direct and team grants on the unchanged schema, org units after one schema change; service accounts not) | 0 | 3 (#94 #95 #97; #100 #101 open) | 1 (#96) | not run | — | import only |
+| neutree (11-26) | plain PG with GoTrue's `auth.uid()` (read as the Supabase identity), L, Kubernetes-style composite columns, RBAC through plpgsql definer helpers | 31, 93 | 119 / 147 | yes, after one schema change (org units need a parent id and a depth), but for two NULL-element edge cases | 0 | 3 (#94 #95 #97; #100 #101 open) | 1 (#96) | not run | — | import only |
 
 postgrest-starter-kit, the first row chosen by the program (empty identity cell, unexercised
 pattern), loaded unchanged as the superuser its Docker setup uses.  Its claims come through helper
@@ -171,8 +171,29 @@ six hops), written again by hand against the unchanged skeleton, both arms check
   (a hierarchy needs an id-typed parent and a depth bound; neutree has the parent's name and a
   materialized path).  Left out: the member's own unit must be active, which gates every ancestor.
 
-Service accounts (rows from an array's elements) remain.  Import still reads none of it: the helper
-is one SECURITY DEFINER call (#100).
+The rest (11-28, after a policy may negate a membership that reads no column, and a hop may step to
+an array's elements), all four arms in one spec (`mls check` and `mls compile` pass):
+
+- **Teams, complete**: `... and not is_service_account(@uid, _)`, with `is_service_account =
+  service_accounts(id, kind)`.
+- **Org units, complete**: `... and own_unit_active(@uid, _)`, with `own_unit_active = org_member .
+  org_units(id, path) where "status.phase" = 'Active'`.  Exact because `org_unit_members.user_id` is
+  the primary key: a user is in one unit, so "my unit is active" is a fact of the caller alone.
+- **Service accounts**: two policies.  With a permissions row: `service_account_team_active(@uid, _)
+  and service_account_reads_endpoints(@uid, _)`, where the second is `enabled_service_account .
+  team_application_permissions(team_id, "roles"[]) where workspaces is null . roles("metadata.name",
+  id) where 'endpoint:read' = any("spec.permissions") and not (<24 management permissions>)`.  Without
+  one, the default role: `service_account_team_active(@uid, _) and not
+  service_account_team_has_permissions(@uid, _) and role_reads_endpoints('model-invoker', _)`.  The
+  team's activity is a separate conjunct (a hop's key and value must differ, so `teams(id, id) where
+  active` is no step), exact because a service account has one team.
+
+Two differences remain, both NULLs inside arrays: a `workspaces` array holding a NULL element is
+global in neutree (`unnest` yields a NULL workspace) and not in the spec, and a role whose
+permissions hold a NULL element is never a management role in neutree (`&&` ignores NULLs) but its
+`not ('x' = any(..) or ..)` is UNKNOWN in the spec, so it grants nothing.  Neither has been run against
+data: the seed holds one role assignment and no teams, org units or service accounts.  Import still
+reads none of it: the helper is one SECURITY DEFINER call (#100).
 
 An open question for a later takeover on plain PostgREST: the
 anonymous role there is `anonymous`, which the Supabase identity does not know is signed out

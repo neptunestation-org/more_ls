@@ -222,3 +222,31 @@ def test_a_chain_up_a_foreign_key_grows_with_its_base_relation():
         "  R3 policy member_reads_org on organizations: authenticated select permissive using org_of(@uid, id)\n",
         "  P2 monotone_in: member_of description 'removing project memberships never grants access'\n")))
     assert {r.id: r.verdict for r in run_all(spec)} == {"P1": "PROVED", "P2": "PROVED"}
+
+
+def test_a_hop_to_an_arrays_elements_is_tied_to_the_rows():
+    """#101: `team_grants(team_id, roles[])` steps to each element of a grant row's array.  A policy on
+    the grants table reads the chain through a helper, so only the row axiom puts the stored row's
+    element 'admin' in the chain for the team's members; reading the whole array as one value would not."""
+    from mls.props import obligations
+    from tests.templates import specs
+
+    d = specs.element_hop_spec().model_dump(mode="json", by_alias=True, exclude_none=True)
+    d["relations"]["team_role_name"] = {"of": "member_of", "through": [d["relations"]["team_role"]["through"][0]]}
+    named = {"member": {"relation": "team_role_name", "key": {"ctx": "uid"}, "value": {"const": "admin"}}}
+    d["rules"] = [{"id": "R7", "kind": "policy", "name": "admins_read_grants", "table": "team_grants",
+                   "role": "authenticated", "command": "select", "mode": "permissive", "using": named}]
+    d["properties"] = [
+        {"id": "P9", "template": "must_allow", "table": "team_grants", "role": "authenticated", "command": "select",
+         "when": {"and": [{"member": {"relation": "member_of", "key": {"ctx": "uid"}, "value": {"col": "team_id"}}},
+                          {"cmp": [{"col": "active"}, "=", {"const": True}]},
+                          {"has": [{"col": "roles"}, {"const": "admin"}]}]},
+         "description": "a member of a team whose active grant names admin reads the grant"}]
+    spec = specs.make(d)
+    assert {r.id: r.verdict for r in run_all(spec)} == {"P9": "PROVED"}
+    real = obligations.up_row_axioms
+    try:
+        obligations.up_row_axioms = lambda enc, rows: []
+        assert {r.id: r.verdict for r in run_all(spec)}["P9"] == "REFUTED"
+    finally:
+        obligations.up_row_axioms = real

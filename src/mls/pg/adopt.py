@@ -1162,53 +1162,59 @@ def import_schema(conn: psycopg.Connection, schema: str = "public", roles: list[
             notes.append(f"policy {p['name']} on {x['table']}, {'with check' if which == 'check' else 'using'}: its "
                          f"subquery over {rel} runs as the caller, and the policies on that table hide some of the "
                          f"rows it reads (the relation would claim them): read as an opaque block")
-    if hidden:
-        checked = finish(rules)
-        # a chain read only by a subquery read again as opaque is no longer used: not proposed
+    def drop_unused_chains(checked: Spec) -> Spec:
+        """A chain no rule or opaque block reads any more is not proposed: one read only by a subquery
+        read again as opaque, or only by a hop's visibility policy (a prefix of a longer chain, #101)."""
         used = {rn for p in checked.policies() for rn in relations_in(p.using, relations_in(p.check, set()))}
         used |= {r for o in checked.opaques.values() for r in o.relations}
-        unused = [c for c in env.composed if c not in used]
+        unused = [c for c in env.composed if c not in used and c in relations]
         for c in unused:
             relations.pop(c)
             notes[:] = [n for n in notes if not n.startswith(f"relation {c} proposed: ")]
-        if unused:
-            checked = finish(rules)
+        return finish(rules) if unused else checked
+
+    if hidden:
+        checked = drop_unused_chains(finish(rules))
     from mls.compile.sql import SqlCompiler
     from mls.identity import get_adapter
 
     from mls.spec.expand import expand_spec
 
-    expanded = expand_spec(checked)  # the SQL renderer never sees an `in` (a relation's condition may hold one)
-    sqlc = SqlCompiler(expanded, get_adapter(expanded))
-    # compared as the SQL they compile to: a hop's policy names a prefix of its chain (D56), which
-    # the lifter reads back as the composed relation with the same levels
-    # and by name as the import spells rule names: `ident` lower-cases a mixed-case role in it
-    implicit = {(ident(p.name), p.table, p.role, p.command, p.mode): sqlc.pred(p.using, p.table)
-                for p in implicit_policies(expanded)}
-    drop: set[str] = set()
-    for p in expanded.policies():
-        key = (p.name, p.table, p.role, p.command, p.mode)
-        if key in implicit and p.check is None and sqlc.pred(p.using, p.table) == implicit[key]:
-            drop.add(p.id)
-            notes.append(f"policy {p.name} on {p.table} is the compiler's relation-visibility policy: not imported "
-                         f"as a rule (the compiler regenerates it from the lifted membership)")
-    rel_reads: dict[tuple[str, str], set[str]] = {}  # (role, table) -> columns the relation grants read
-    for p in checked.policies():
-        if p.id in drop:
-            continue
-        for rn in relations_in(p.using, relations_in(p.check, set())):
-            for rel in levels(checked, rn):
-                rel_reads.setdefault((p.role, rel.table), set()).update(c for c in (rel.key, rel.value) if c is not None)
-    for r in checked.column_rules():
-        if r.access == "read" and rel_reads.get((r.role, r.table)) == set(r.columns) and not any(
-                p.role == r.role and p.table == r.table and p.mode == "permissive" and p.command in ("select", "all")
-                for p in checked.policies() if p.id not in drop):
-            drop.add(r.id)
-            notes.append(f"column grant select ({', '.join(r.columns)}) on {r.table} to {r.role} is the compiler's "
-                         f"relation grant: not imported as a column rule (regenerated from the lifted membership)")
-    if drop:
+    # again until nothing more is the compiler's: a dropped hop policy may leave a prefix chain unread,
+    # and the compiler names a shared hop policy after one of the chains (#101)
+    while True:
+        expanded = expand_spec(checked)  # the SQL renderer never sees an `in` (a relation's condition may hold one)
+        sqlc = SqlCompiler(expanded, get_adapter(expanded))
+        # compared as the SQL they compile to: a hop's policy names a prefix of its chain (D56), which
+        # the lifter reads back as the composed relation with the same levels
+        # and by name as the import spells rule names: `ident` lower-cases a mixed-case role in it
+        implicit = {(ident(p.name), p.table, p.role, p.command, p.mode): sqlc.pred(p.using, p.table)
+                    for p in implicit_policies(expanded)}
+        drop: set[str] = set()
+        for p in expanded.policies():
+            key = (p.name, p.table, p.role, p.command, p.mode)
+            if key in implicit and p.check is None and sqlc.pred(p.using, p.table) == implicit[key]:
+                drop.add(p.id)
+                notes.append(f"policy {p.name} on {p.table} is the compiler's relation-visibility policy: not imported "
+                             f"as a rule (the compiler regenerates it from the lifted membership)")
+        rel_reads: dict[tuple[str, str], set[str]] = {}  # (role, table) -> columns the relation grants read
+        for p in checked.policies():
+            if p.id in drop:
+                continue
+            for rn in relations_in(p.using, relations_in(p.check, set())):
+                for rel in levels(checked, rn):
+                    rel_reads.setdefault((p.role, rel.table), set()).update(c for c in (rel.key, rel.value) if c is not None)
+        for r in checked.column_rules():
+            if r.access == "read" and rel_reads.get((r.role, r.table)) == set(r.columns) and not any(
+                    p.role == r.role and p.table == r.table and p.mode == "permissive" and p.command in ("select", "all")
+                    for p in checked.policies() if p.id not in drop):
+                drop.add(r.id)
+                notes.append(f"column grant select ({', '.join(r.columns)}) on {r.table} to {r.role} is the compiler's "
+                             f"relation grant: not imported as a column rule (regenerated from the lifted membership)")
+        if not drop:
+            break
         rules = [r for r in rules if r["id"] not in drop]
-        checked = finish(rules)
+        checked = drop_unused_chains(finish(rules))
     for t, fns in sorted(inlined_by.items()):  # #52: drift checks that each helper keeps its body
         spec_tables[t].setdefault("assume", []).extend({"inlined": f} for f in sorted(fns))
         notes.append(f"table {t}: its policies call {', '.join(f.split(' md5 ')[0] for f in sorted(fns))}, read "

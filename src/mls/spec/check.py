@@ -429,8 +429,7 @@ class Checker:
                          f"one of: {', '.join(self.spec.relations)}")
                 return
             if negated and scope.reject_negated_member:
-                self.err(path, "negated membership in a policy is an anti-join and cannot be "
-                               "index-driven", "restate positively, or wrap it in an opaque block")
+                self.check_negated(m, path)
             if isinstance(rel, Relation) and rel.where is not None and scope.name == "invariant":
                 self.err(f"{path}.member.relation", f"'{m.relation}' has a condition; an invariant cannot "
                                                     f"read one (an update of the row's other columns would "
@@ -458,7 +457,7 @@ class Checker:
                 vt = self.term_type(m.value, scope, f"{path}.member.value")
                 ends = self.relation_ends(m.relation)
                 if ends is not None:
-                    rvt = self.col_type(*ends[1])
+                    rvt = self.value_col_type(m.relation, ends)
                     if vt is not None and rvt is not None and not comparable(vt, rvt):
                         self.err(f"{path}.member.value", f"value type {vt} does not match relation value "
                                                          f"{ends[1][0]}.{ends[1][1]}: {rvt}")
@@ -488,7 +487,7 @@ class Checker:
             if ends is None:
                 return
             (kt_, kc), (vt_, vc) = ends
-            rkt, rvt = self.col_type(kt_, kc), self.col_type(vt_, vc)
+            rkt, rvt = self.col_type(kt_, kc), self.value_col_type(m.relation, ends)
             if rkt == "enum":
                 # an enum key column (D59): the key is one of its labels, e.g. the open sessions,
                 # `sessions(status, id)` with key 'IN_PROGRESS' (D60); or a context value of its type (#90)
@@ -1001,6 +1000,38 @@ class Checker:
                 return (base.table, base.key), (last.table, last.value)
         return None
 
+    def ends_in_elements(self, name: str) -> bool:
+        """#101: the relation's last hop goes to an array's elements."""
+        rel = self.spec.relations.get(name)
+        return isinstance(rel, ComposedRelation) and bool(rel.through) and rel.through[-1].elements
+
+    def value_col_type(self, name: str, ends) -> ColType | None:
+        """The type of a relation's values: its last value column's, or an element's (#101)."""
+        t = self.col_type(*ends[1])
+        return "text" if t == "text[]" and self.ends_in_elements(name) else t
+
+    def check_negated(self, m, path: str) -> None:
+        """#101: a policy may negate a membership that reads no column of the row (its value `_` or a
+        constant): one test per statement, not an anti-join.  A constant's value column is NOT NULL:
+        `'c' = any(..)` over a NULL is UNKNOWN, and its negation would not be TRUE (`_` checks it
+        itself)."""
+        if not (m.value is None or isinstance(m.value, Const)):
+            self.err(path, "negated membership in a policy is an anti-join and cannot be index-driven",
+                     "restate positively, negate one that reads no column of the row (a constant value, "
+                     "or `_` for some value), or wrap it in an opaque block")
+            return
+        ends = self.relation_ends(m.relation)
+        if m.value is not None and ends is not None:
+            (_, _), (vt_, vc) = ends
+            if self.ends_in_elements(m.relation):
+                self.err(path, f"a negated '{m.relation}(key, constant)' cannot end at an array's elements (a NULL "
+                               f"element makes the test UNKNOWN, not FALSE)",
+                         "negate a relation that ends at a NOT NULL column, such as the table the elements name")
+            elif self.spec.tables[vt_].columns[vc].nullable:
+                self.err(path, f"a negated '{m.relation}(key, constant)' needs the relation's value column "
+                               f"{vt_}.{vc} NOT NULL (a NULL value makes the test UNKNOWN, not FALSE)",
+                         f"end '{m.relation}' at a NOT NULL column of {vt_}")
+
     def check_some(self, m, scope, path: str, kt) -> None:
         """#101: `R(k, _)`, the key has some value in R: a fact of the caller alone, so the key is a
         context value or a constant; never in an invariant; and the relation's last value column is
@@ -1019,7 +1050,11 @@ class Checker:
         rkt = self.col_type(kt_, kc)
         if kt is not None and rkt is not None and not comparable(kt, rkt):
             self.err(f"{path}.member.key", f"key type {kt} does not match relation key {kt_}.{kc}: {rkt}")
-        if self.spec.tables[vt_].columns[vc].nullable:
+        if self.ends_in_elements(m.relation):
+            self.err(f"{path}.member", f"'{m.relation}(key, _)' cannot end at an array's elements (a NULL element "
+                                       f"would count as a value)",
+                     "ask about a relation that ends at a NOT NULL column, such as the table the elements name")
+        elif self.spec.tables[vt_].columns[vc].nullable:
             self.err(f"{path}.member", f"'{m.relation}(key, _)' needs the relation's value column {vt_}.{vc} NOT NULL "
                                        f"(a NULL value would count as a value)",
                      f"end '{m.relation}' at a NOT NULL column of {vt_}, such as its primary key")
@@ -1083,7 +1118,11 @@ class Checker:
                 return
             if h.key == h.value:
                 self.err(hp, "key and value must be different columns")
-            if not pair_unique(self.key_sets(h.table), h.key, h.value):
+            if h.elements:  # #101: a step to each element of an array, then on from the element
+                if t.columns[h.value].type != "text[]":
+                    self.err(f"{hp}.value", f"a hop to the elements of '{h.value}' needs a text[] column, not "
+                                            f"{t.columns[h.value].type}", "name a text[] column of the hop table")
+            elif not pair_unique(self.key_sets(h.table), h.key, h.value):
                 self.err(f"{hp}.value", f"no primary key or unique constraint of '{h.table}' lies within "
                                         f"({h.key}, {h.value}), so a pair may occur in many rows (a hop goes "
                                         f"down to the rows a value names, up a foreign key to the row it "
@@ -1091,6 +1130,8 @@ class Checker:
                          f"make '{h.value}', '{h.key}' or the pair ({h.key}, {h.value}) the primary key or "
                          f"unique")
             pt, kt = self.col_type(*prev), t.columns[h.key].type
+            if pt == "text[]" and i > 0 and rel.through[i - 1].elements:
+                pt = "text"  # #101: the previous hop's elements
             if pt is not None and not comparable(pt, kt):
                 self.err(f"{hp}.key", f"type of {h.table}.{h.key} ({kt}) does not match the previous "
                                       f"level's value {prev[0]}.{prev[1]} ({pt})")

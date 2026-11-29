@@ -16,7 +16,8 @@ from mls.logic.term import (
     FALSE, TRUE, Sort, Term, Var, and_, eq, forall, fun, iff, implies, int_var, le, not_, or_,
 )
 from mls.logic.tvl import (
-    SET_KEY, Encoder, col_null_var, col_value_var, ctx_var, has_parent_fun, hop_exists_fun, hop_key_fun, parent_fun,
+    ARRAY_HAS, SET_KEY, Encoder, col_null_var, col_value_var, ctx_var, has_parent_fun, hop_exists_fun, hop_key_fun,
+    parent_fun,
     rel_fun, up_fun, up_witness_fun,
 )
 from mls.spec.chain import base_name, cond_tag, condition, hop_prefix, levels, up_name
@@ -264,8 +265,13 @@ def up_row_axioms(enc: Encoder, rows: dict[str, str]) -> list[Term]:
                 held = [not_(col_null_var(row, c)) for c in (h.key, h.value) if cols[c].nullable]
                 if h.where is not None:
                     held.append(enc.T(h.where, row, h.table))
-                out.append(forall([k], implies(and_(*held, before),
-                                               up_fun(up_name(enc.spec, relation, i), tag)(k, col_value_var(row, h.value)))))
+                up = up_fun(up_name(enc.spec, relation, i), tag)
+                if h.elements:  # #101: each element of the row's array: ∀k,e: .. ∧ has(x.value, e) → up(k, e)
+                    e = int_var(f"up.e#{len(done)}")
+                    out.append(forall([k, e], implies(and_(*held, before, ARRAY_HAS(col_value_var(row, h.value), e)),
+                                                      up(k, e))))
+                    continue
+                out.append(forall([k], implies(and_(*held, before), up(k, col_value_var(row, h.value)))))
     return out
 
 

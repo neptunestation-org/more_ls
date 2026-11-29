@@ -1041,6 +1041,86 @@ def some_spec() -> Spec:
     return make(d)
 
 
+def negated_member_spec() -> Spec:
+    """#101: negated memberships that read no column of the row: a member reads the comments on
+    their teams' tasks unless suspended (`not suspended(@uid, _)`) or restricted from comments
+    (`not restricted(@uid, 'comments')`), and a user reads their own restrictions unless restricted
+    from those too (through a helper: `restricted` reads the policy's own table).  Only comments:
+    the chains' hop policies already show tasks and projects to members.  The mutation drops the
+    `not`: a member reads the comments only while suspended."""
+    d = composed_spec().model_dump(mode="json", by_alias=True, exclude_none=True)
+    d["properties"] = [p for p in d["properties"] if p["id"] != "P4"]
+    d["tables"]["suspensions"] = {"mode": "owned", "primary_key": ["user_id"],
+                                  "columns": {"user_id": {"type": "uuid", "nullable": False},
+                                              "reason": {"type": "text", "nullable": False}}}
+    d["tables"]["restrictions"] = {"mode": "owned", "primary_key": ["user_id", "area"],
+                                   "columns": {"user_id": {"type": "uuid", "nullable": False},
+                                               "area": {"type": "text", "nullable": False}}}
+    d["relations"]["suspended"] = {"table": "suspensions", "key": "user_id", "value": "reason"}
+    d["relations"]["restricted"] = {"table": "restrictions", "key": "user_id", "value": "area"}
+    unsuspended = {"not": {"member": {"relation": "suspended", "key": {"ctx": "uid"}}}}
+
+    def unrestricted(area):
+        return {"not": {"member": {"relation": "restricted", "key": {"ctx": "uid"}, "value": {"const": area}}}}
+    in_task = {"member": {"relation": "in_task", "key": {"ctx": "uid"}, "value": {"col": "task_id"}}}
+    own = {"cmp": [{"col": "user_id"}, "=", {"ctx": "uid"}]}
+    reads = {"and": [in_task, unsuspended, unrestricted("comments")]}
+    for r in d["rules"]:
+        if r["id"] == "R4":
+            r["using"] = reads
+    d["rules"].append({"id": "R6", "kind": "policy", "name": "own_restrictions", "table": "restrictions",
+                       "role": "authenticated", "command": "select", "mode": "permissive",
+                       "using": {"and": [own, unrestricted("restrictions")]}})
+    d["properties"] += [
+        {"id": "P4", "template": "must_allow", "table": "comments", "role": "authenticated", "command": "select",
+         "when": reads, "description": "a member who is neither suspended nor restricted from comments reads "
+                                       "every comment on a task of their teams"},
+        {"id": "P6", "template": "custom", "table": "comments", "role": "authenticated", "command": "select",
+         "goal": unsuspended, "description": "a suspended user reads no comment"},
+        {"id": "P7", "template": "custom", "table": "comments", "role": "authenticated", "command": "select",
+         "goal": unrestricted("comments"), "description": "a user restricted from comments reads none"},
+        {"id": "P8", "template": "must_allow", "table": "restrictions", "role": "authenticated", "command": "select",
+         "when": {"and": [own, unrestricted("restrictions")]},
+         "description": "a user reads their own restrictions unless restricted from them"}]
+    return make(d)
+
+
+def element_hop_spec() -> Spec:
+    """#101: a hop to each element of an array, neutree's team application permissions: a team's
+    grant row lists role names (`roles text[]`, NULL or with NULL elements in the data), and a member
+    of a team whose grant is active reads the reports of every readable role it names:
+    `member_of . team_grants(team_id, roles[]) where active = true . roles(name, id) where reads =
+    true`.  The mutation reads only the array's first element."""
+    d = composed_spec().model_dump(mode="json", by_alias=True, exclude_none=True)
+    d["tables"]["team_grants"] = {"mode": "adopted", "primary_key": ["team_id"],
+                                  "columns": {"team_id": {"type": "bigint", "nullable": False},
+                                              "roles": {"type": "text[]", "nullable": True},
+                                              "active": {"type": "bool", "nullable": False}}}
+    d["tables"]["roles"] = {"mode": "owned", "primary_key": ["id"], "unique": [["name"]],
+                            "columns": {"id": {"type": "bigint", "nullable": False},
+                                        "name": {"type": "text", "nullable": False},
+                                        "reads": {"type": "bool", "nullable": False}}}
+    d["tables"]["reports"] = {"mode": "owned", "primary_key": ["id"],
+                              "columns": {"id": {"type": "bigint", "nullable": False},
+                                          "role_id": {"type": "bigint", "nullable": False}}}
+    d["relations"]["team_role"] = {"of": "member_of", "through": [
+        {"table": "team_grants", "key": "team_id", "value": "roles", "elements": True,
+         "where": {"cmp": [{"col": "active"}, "=", {"const": True}]}},
+        {"table": "roles", "key": "name", "value": "id", "where": {"cmp": [{"col": "reads"}, "=", {"const": True}]}}]}
+    granted = {"member": {"relation": "team_role", "key": {"ctx": "uid"}, "value": {"col": "role_id"}}}
+    d["rules"].append({"id": "R6", "kind": "policy", "name": "granted_reads_reports", "table": "reports",
+                       "role": "authenticated", "command": "select", "mode": "permissive", "using": granted})
+    d["properties"] += [
+        {"id": "P6", "template": "must_allow", "table": "reports", "role": "authenticated", "command": "select",
+         "when": granted, "description": "a member reads the reports of every readable role their teams are granted"},
+        {"id": "P7", "template": "tenant_isolation", "table": "reports", "column": "role_id", "relation": "team_role",
+         "key": {"ctx": "uid"}, "commands": ["select"],
+         "description": "a user reads only the reports of roles their teams are granted"},
+        {"id": "P8", "template": "monotone_in", "relation": "member_of",
+         "description": "leaving a team never grants access"}]
+    return make(d)
+
+
 def storefront_spec() -> Spec:
     """D70: the composed fixture with a public side, the shape of a shop's storefront: a signed-out
     caller reads the comments on finished tasks (R6), checked with `done_task(true, task_id)` over

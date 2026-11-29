@@ -280,6 +280,13 @@ union member the renderer does not cover.
   a free witness `some.R(k)` (`tvl.some_fun`, `Encoder.somes`) tied to the obligation's chain facts and last-table
   rows by `obligations.some_axioms`; compiled `cardinality(array(..)) > 0` (helper twin in `lookup_call_sql`),
   read back by the lifter; the harness adds an outsider caller; fixture `specs.some_spec`, mutation `SOME_ALWAYS_TRUE`.
+- D113 (#101): a policy may negate a membership that reads no column (value `_` or a constant; a constant's value
+  column NOT NULL, `check.check_negated`); the harness draws those relations' key columns from half the pool
+  (`ValueGen.sparse`) and their text constants; fixture `specs.negated_member_spec`, mutation `MEMBER_NEGATION_DROPPED`.
+- D114 (#101): a hop may step to each element of a `text[]` column (`Hop.elements`, terse `T(k, c[])`): never a
+  lookup (an upward hop's symbol, `up_row_axioms` adds `arr.has(x.c, e) → up(k, e)`), compiled `select unnest(c)`
+  (`sql.elements_sql`), read back by the lifter; import drops chains only a hop policy read (`drop_unused_chains`);
+  fixture `specs.element_hop_spec`, mutation `ELEMENTS_FIRST_ONLY`.
 - D104 (#95): import inlines plpgsql helpers of guards and one `return` (`lift.plpgsql_body`); the lifter reads
   `(c) is [not] true` only over a test never UNKNOWN (IS NULL, IS TRUE, or a folded constant); a call whose inlined
   body holds an unreadable part quotes it in its note (`Env.unread_bodies`).

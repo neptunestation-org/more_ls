@@ -59,6 +59,8 @@ ROUND_TRIP = {
     "nullable_hop": specs.nullable_hop_spec,  # #101: hops over nullable columns
     "hop_condition": specs.hop_condition_spec,  # #101: a condition on a hop
     "some": specs.some_spec,  # #101: memberships that ask for some value
+    "negated_member": specs.negated_member_spec,  # #101: negated memberships that read no column
+    "element_hop": specs.element_hop_spec,  # #101: a hop to an array's elements
     "long_chain": specs.long_chain_spec,  # #101: a chain of five hops
     "storefront": specs.storefront_spec,  # D70: a constant-keyed helper call reads back as its relation
     "filtered_inclusion": specs.filtered_inclusion_spec,  # #54: the inclusion's triggers read back as the rule

@@ -2345,3 +2345,57 @@ neutree keeps its role assignments in a composite column (`spec.user_id`, `spec.
   isolation refuted, a user in no group reads no notice, a stored group's parent, the fixture's P2
   and P8); `test_lift.py` pins the opaque note.
 - *Lean:* known gap.
+
+**D113. A policy may negate a membership that reads no column of the row (#101; amends the
+fragment's negation rule).**
+
+- *Context:* neutree's team arm grants a team's roles to its members unless the caller is a service
+  account (`NOT is_service_account(uid)`).  The fragment refused every negated membership in a
+  policy, because `not (col = any(array(..)))` over the row's column is an anti-join no index drives.
+- *Decision:* a membership whose value is `_` (D110) or a constant, keyed by a context value or a
+  constant as every policy membership is, may be negated: it reads no column of the row, so it is
+  one test of the caller per statement (an uncorrelated InitPlan), never an anti-join.  A negated
+  membership of a column stays refused.  A negated constant needs the relation's last value column
+  NOT NULL: `'c' = any(array[NULL])` is UNKNOWN, so the negation would hide a row the model shows
+  (`_` already requires it, D110).  `in_group` keeps its refusal (its value is always a column).
+- *Encoding:* unchanged.  For `_`, D110's free witness over-approximates in both polarities (every
+  database is one choice of witness), and its instances already tie it to every pair the obligation
+  reads, so `not R(k, _)` gets no spurious counterexample from a pair the obligation names.
+- *Harness:* the key columns of a policy's caller-only memberships draw from half the user pool, so
+  that some callers have no pair (every pooled user was soon suspended, and dropping the `not` went
+  unnoticed), and the text constants they test are drawn as values.
+- *Tests:* fixture `specs.negated_member_spec` (comments hidden from suspended or restricted users,
+  and a negated constant through a helper on the relation's own table), mutation
+  `MEMBER_NEGATION_DROPPED`; the checker refuses a column value and a nullable constant's value
+  column; import reads the negations back.  While writing it, the solver refuted "a user restricted
+  from tasks reads none": the chains' hop visibility policies show tasks to members anyway.
+
+**D114. A hop may step to each element of an array (#101; amends D56).**
+
+- *Context:* neutree's service accounts take their roles from `team_application_permissions.roles`
+  (`text[]`) of their team.  A hop read one column value per row, so a role name inside an array
+  could not be followed to the `roles` row it names.
+- *Decision:* a hop may carry `elements: true` (terse `T(k, c[])`) when its value is a `text[]`
+  column: the step goes to each non-NULL element of the row's array.  Its pair need not be unique.
+  `text[]` only for now (`enum[]` would need an element type through `comparable`, which refuses
+  enums).  A chain may end at one (a relation of text values); `R(k, _)` and a negated constant
+  cannot end at one, as a NULL element would count as a value or make `'x' = any(..)` UNKNOWN.
+- *Encoding:* the hop is never a lookup (`chain.is_lookup`), so the chain up to it is an upward
+  hop's symbol (D69), named with `[]`, and a stored row x adds `∀k,e: prefix(k, x.key) ∧ held ∧
+  arr.has(x.c, e) → up(k, e)` (D88's element predicate; `e` only a predicate argument, so EPR).
+  One way, as D69: sound, a scenario may hold a pair no row produces.
+- *Compile:* the level selects `unnest(c)`; `unnest` of NULL is no row and a NULL element is a NULL
+  value that `= any` never matches.  The next level, the hop visibility policies and the helper
+  body read it unchanged.  Mutation `ELEMENTS_FIRST_ONLY` (`c[1]`).
+- *Import:* the lifter reads `select unnest(c)` at a nested level as the element hop (`[]` kept on
+  the value until `lift.hop_json`).  The round trip found an existing import bug.  A hop policy
+  of a chain with no relation for its prefix (team_role's `roles` hop reads member_of . team_grants)
+  was lifted, and its prefix proposed as a relation `team_role_2`.  The compiler then named the
+  shared `team_grants` hop policy after that prefix, so the live one was not recognized and came
+  back as a rule.  It happened to any two-hop chain without a one-hop sibling.  Import now drops
+  the chains no kept rule reads, and repeats the recognition until it settles.
+- *Harness:* a chained column after an element hop draws from the elements (none of a NULL array).
+- *Tests:* fixture `specs.element_hop_spec` (reports of roles a team's active grant names) in the
+  differential, mutation and import round trip; `test_composed.py` ties the element axiom to a
+  stored row (refuted without it, and with the whole array as one value); the checker's refusals.
+- *Lean:* known gap.

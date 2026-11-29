@@ -101,6 +101,8 @@ writers) is in `docs/design/archive/ROADMAP.md`, "Parallel track — Lean 4".
   row of a hop table, as `Relational.lean` reads a base relation's (the relation-condition gap above).
 - **A chain up a hierarchy (#101, D112).**  `up.<base^H>` and `obligations.above_axioms` are not
   transcribed; `Pred.memberVia` has no way up.
+- **Hops to an array's elements (#101, D114).**  The element axiom of `obligations.up_row_axioms`
+  (`ARRAY_HAS(x.value, e) → up(k, e)`) is not transcribed; `Pred.memberVia` steps to a column's value.
 - **Memberships without a value (#101, D110).**  `R(k, _)` (some value) and its witness axioms
   (`obligations.some_axioms`) are not transcribed; `Pred` has no such atom.
 - **Nested filters and a unique value's one row (#51, D72).**  The subset axiom between two

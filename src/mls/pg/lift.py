@@ -646,7 +646,9 @@ def member_body(relation: str, key: dict | None, value: dict | None) -> dict:
 def hop_json(h: tuple[str, str, str, str | None]) -> dict:
     """A hop the lifter read, as the spec's JSON (#101: with its condition)."""
     t, k, v, w = h
-    return {"table": t, "key": k, "value": v, **({"where": json.loads(w)} if w is not None else {})}
+    el = {"elements": True} if v.endswith("[]") else {}  # #101: a hop to an array's elements
+    return {"table": t, "key": k, "value": v.removesuffix("[]"), **({"where": json.loads(w)} if w is not None else {}),
+            **el}
 
 
 @dataclass
@@ -971,9 +973,8 @@ class Lifter:
         if isinstance(node, Cmp) and node.op == ">" and isinstance(node.l, Func) and node.l.name == "cardinality" \
                 and len(node.l.args) == 1 and isinstance(node.l.args[0], ArrayQuery) \
                 and isinstance(node.r, Num) and node.r.text == "0":
-            # #101: `cardinality(array(<membership subquery>)) > 0`, the key has some value
-            if negated:
-                raise Unreadable("a negated membership is an anti-join (restate positively, or it stays opaque)")
+            # #101: `cardinality(array(<membership subquery>)) > 0`, the key has some value (negated
+            # too: it reads no column of the row)
             p = self.member(None, node.l.args[0].select, correlated=False)
             if "key" not in p["member"]:
                 raise Unreadable("`cardinality(array(..)) > 0` over a set (no key) is no membership MLS reads")
@@ -1373,9 +1374,13 @@ class Lifter:
         if sel.table not in self.env.tables:
             raise Unreadable(f"subquery reads table {sel.table}, which is not in the spec")
         inner = InnerScope(self, sel.table, sel.table_alias)
-        if not isinstance(sel.target, Col):
+        target, elements = sel.target, False
+        if isinstance(target, Func) and target.name == "unnest" and len(target.args) == 1 \
+                and isinstance(target.args[0], Col):  # #101: a hop to each element of an array
+            target, elements = target.args[0], True
+        if not isinstance(target, Col):
             raise Unreadable("the membership subquery must select one column")
-        kind, val_col = inner.classify(sel.target)
+        kind, val_col = inner.classify(target)
         if kind != "inner":
             raise Unreadable("the membership subquery must select a column of its table")
         w = sel.where
@@ -1397,8 +1402,13 @@ class Lifter:
             base, key_term, hops, where = self.chain(nested[1])
             # #101: the hop's other conditions are its own, on its table's columns
             hw = self.condition(hop_rest, sel.table, sel.table_alias) if hop_rest else None
-            hop = (sel.table, key_col, val_col, None if hw is None else json.dumps(hw, sort_keys=True))
+            # #101: a hop to an array's elements keeps `[]` on its value until `hop_json`
+            hop = (sel.table, key_col, val_col + ("[]" if elements else ""),
+                   None if hw is None else json.dumps(hw, sort_keys=True))
             return base, key_term, hops + [hop], where
+        if elements:
+            raise Unreadable("`unnest` at the base level of a membership subquery (only a hop may read an "
+                             "array's elements)")
         keys: list[tuple[str, dict, Node]] = []
         rest: list[Node] = []
         for c in (w.items if isinstance(w, And) else [w]):
@@ -1444,7 +1454,7 @@ class Lifter:
         for t, k, v, _ in hops:
             if t not in self.env.governed:
                 raise Unreadable(f"the nested subquery reads {t}, which is observed (not governed)")
-            if not pair_unique(self.env.keys.get(t, []), k, v):  # #43 up a foreign key, #33 a membership table
+            if not v.endswith("[]") and not pair_unique(self.env.keys.get(t, []), k, v):  # #43, #33; #101 elements
                 raise Unreadable(f"the nested subquery selects {t}.{v} by {t}.{k}, and no primary key or unique "
                                  f"constraint of {t} lies within the pair: a pair may occur in many rows")
         of = self.declare(rel_table, key_col, val_col, where)

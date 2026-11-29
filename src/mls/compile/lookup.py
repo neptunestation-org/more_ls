@@ -11,9 +11,9 @@ from __future__ import annotations
 
 from mls.compile.internal import function_grant_ddl, function_owner_ddl
 from mls.compile.mutations import Mutation
-from mls.compile.sql import SqlCompiler, q
+from mls.compile.sql import SqlCompiler, elements_sql, q
 from mls.identity.base import SQL_TYPE
-from mls.spec.chain import condition, levels
+from mls.spec.chain import condition, levels, value_type
 from mls.spec.model import Spec
 
 
@@ -25,7 +25,7 @@ def _types(spec: Spec, relation: str) -> tuple[str | None, str]:
     """The SQL types of the helper's key (None for a set relation, #63: no argument) and values."""
     lv = levels(spec, relation)
     kt = None if lv[0].key is None else SQL_TYPE[spec.tables[lv[0].table].columns[lv[0].key].type]
-    vt = SQL_TYPE[spec.tables[lv[-1].table].columns[lv[-1].value].type]
+    vt = SQL_TYPE[value_type(spec, relation)]  # #101: an element's, after a hop to an array's elements
     return kt, vt
 
 
@@ -49,7 +49,7 @@ def lookup_fn_ddl(spec: Spec, relation: str, sc: SqlCompiler, replace: bool = Fa
     if lv[0].up is not None and Mutation.UP_STEP_DROPPED not in sc.mutations:
         inner = up_sql(spec, lv[0].up, inner)
     for h in lv[1:]:
-        inner = (f"select {sc.column(h.value, h.table)} from {q(h.table)} "
+        inner = (f"select {elements_sql(h, sc.column(h.value, h.table), sc.mutations)} from {q(h.table)} "
                  f"where {sc.column(h.key, h.table)} = any (array({inner}))")
         if h.where is not None and Mutation.HOP_CONDITION_DROPPED not in sc.mutations:
             inner += f" and {sc.pred(h.where, h.table)}"  # #101: the rows the hop keeps

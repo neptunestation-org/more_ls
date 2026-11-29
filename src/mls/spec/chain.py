@@ -21,6 +21,7 @@ class Level:
     value: str
     where: Any = None  # the level's condition: the base relation's (D61) or the hop's (#101)
     up: str | None = None  # #101: the base level goes up this hierarchy, to every group above
+    elements: bool = False  # #101: a hop to each element of the array column `value`
 
 
 def is_set(spec: Spec, name: str) -> bool:
@@ -50,8 +51,8 @@ def levels(spec: Spec, name: str) -> list[Level]:
         return [Level(rel.table, rel.key, rel.value, rel.where)]
     assert isinstance(rel, ComposedRelation)
     base = spec.relations[rel.of]
-    out = [Level(base.table, base.key, base.value, base.where, rel.up)] + [Level(h.table, h.key, h.value, h.where)
-                                                                             for h in rel.through]
+    out = [Level(base.table, base.key, base.value, base.where, rel.up)] + [
+        Level(h.table, h.key, h.value, h.where, elements=h.elements) for h in rel.through]
     return out if cut is None else out[:cut + 1]
 
 
@@ -65,15 +66,16 @@ def single_keys(spec: Spec, table: str) -> set[str]:
 def is_lookup(spec: Spec, lvl: Level) -> bool:
     """D56: a hop whose value is unique on its own, so that each value has one key and the step back
     from a value is a function.  Every other hop (up a foreign key, #43, or through a membership
-    table whose pair alone is unique, #33) is read forwards only, as its own relation symbol."""
-    return lvl.value in single_keys(spec, lvl.table)
+    table whose pair alone is unique, #33, or to an array's elements, #101) is read forwards only, as
+    its own relation symbol."""
+    return not lvl.elements and lvl.value in single_keys(spec, lvl.table)
 
 
 def is_up(spec: Spec, lvl: Level) -> bool:
     """#43: a hop up a foreign key: its key is unique and its value is not (a project's
     organization), so a value may have many rows and the hop is no function from value to key."""
     keys = single_keys(spec, lvl.table)
-    return lvl.value not in keys and lvl.key in keys
+    return not lvl.elements and lvl.value not in keys and lvl.key in keys
 
 
 def cond_tag(cond) -> str:
@@ -94,7 +96,8 @@ def up_name(spec: Spec, name: str, i: int) -> str:
     compares, where an import and the loop name the same relation differently)."""
     lv = levels(spec, name)
     # #101: a hop's condition is part of the definition too, after its step
-    return ".".join(f"{h.table}.{h.key}.{h.value}" + (cond_tag(h.where) if n else "")
+    return ".".join(f"{h.table}.{h.key}.{h.value}" + ("[]" if h.elements else "")  # #101: its elements
+                    + (cond_tag(h.where) if n else "")
                     + (f"^{h.up}" if h.up else "")  # #101: and its way up a hierarchy
                     for n, h in enumerate(lv[:i + 1])) + cond_tag(condition(spec, name))
 
@@ -132,7 +135,7 @@ def key_type(spec: Spec, name: str) -> str | None:
 
 def value_type(spec: Spec, name: str) -> str:
     lv = levels(spec, name)[-1]
-    return spec.tables[lv.table].columns[lv.value].type
+    return "text" if lv.elements else spec.tables[lv.table].columns[lv.value].type  # #101: an element's
 
 
 def condition(spec: Spec, name: str):

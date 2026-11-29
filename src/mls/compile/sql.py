@@ -85,6 +85,9 @@ class SqlCompiler:
                 return f"({lhs} in ({', '.join(self.term(c, table, ty) for c in consts)}))"
             return "(" + " or ".join(self.pred(a, table) for a in p.or_) + ")"
         if isinstance(p, Not):
+            if Mutation.MEMBER_NEGATION_DROPPED in self.mutations and isinstance(p.not_, Member) \
+                    and (p.not_.member.value is None or isinstance(p.not_.member.value, Const)):
+                return self.pred(p.not_, table)
             return f"(not {self.pred(p.not_, table)})"
         if isinstance(p, IsNull):
             if Mutation.CTX_IS_NULL_FOLDED in self.mutations and isinstance(p.is_null, CtxRef):
@@ -130,7 +133,7 @@ class SqlCompiler:
                     step = f"({step} or {q(h.key)} is null)"
                 if h.where is not None and Mutation.HOP_CONDITION_DROPPED not in self.mutations:
                     step += f" and {self.pred(h.where, h.table)}"  # #101: the rows the hop keeps
-                inner = f"select {q(h.value)} from {q(h.table)} where {step}"
+                inner = f"select {elements_sql(h, q(h.value), self.mutations)} from {q(h.table)} where {step}"
             if m.value is None:  # #101: the key has some value (the last value column is NOT NULL)
                 op = ">=" if Mutation.SOME_ALWAYS_TRUE in self.mutations else ">"
                 return f"(cardinality(array({inner})) {op} 0)"
@@ -162,6 +165,14 @@ class SqlCompiler:
             return opaque_sql(self.spec.opaques[p.opaque], self.adapter,
                               invert=Mutation.OPAQUE_INVERT in self.mutations)
         raise TypeError(p)
+
+
+def elements_sql(h, column: str, mutations) -> str:
+    """What a level selects: its value column, or (#101) each element of it; `unnest` of a NULL
+    array is no row, and a NULL element is a NULL value (`x = any(..)` never matches it)."""
+    if not h.elements:
+        return column
+    return f"{column}[1]" if Mutation.ELEMENTS_FIRST_ONLY in mutations else f"unnest({column})"
 
 
 def sql_type(col) -> str:

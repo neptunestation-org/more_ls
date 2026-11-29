@@ -39,7 +39,9 @@ triggers, grants).  You never write SQL.
 - {"is_null": {"ctx": c}} only for a context value the identity declares optional: a caller may lack it
   (a visitor with no current user).  "Signed in" is {"not": {"is_null": {"ctx": "uid"}}}; any comparison
   with an unset value is UNKNOWN.  Other context values are always set.
-- Negated member / in_group is not allowed in policies.  Context values are not allowed in checks.
+- A negated member is allowed in a policy only when it reads no column of the row: its value is a
+  constant, or absent (some value), e.g. {"not": {"member": {"relation": "suspended", "key": {"ctx":
+  "uid"}}}}.  Negated in_group is not allowed in policies.  Context values are not allowed in checks.
 
 ## Relations (part of the schema: "relations": {name: relation})
 - {"table": t, "key": k, "value": v}   the (k, v) pairs of table t (the user, the group they belong to);
@@ -61,7 +63,7 @@ triggers, grants).  You never write SQL.
   "public_floors", "value": {"col": "floor_id"}}}, with no key.  A composed relation may start from
   a set.  Not in inclusion rules, invariants, hierarchies or tenant_isolation.
 - {"of": R, "through": [{"table": t1, "key": k1, "value": v1}, ...]}   composed: (u, x) when (u, y) is a
-  pair of the base relation R, a t1 row has k1 = y and v1 = x (and so on through each hop); 1 to 3
+  pair of the base relation R, a t1 row has k1 = y and v1 = x (and so on through each hop); 1 to 6
   hops; each hop's key and value are different columns (a row with NULL in either is no step), the
   key has the type of the previous value, and the value, the key or the pair (key, value) is the
   primary key or unique in the hop table: down to the rows a value names, up a foreign key to the
@@ -70,6 +72,10 @@ triggers, grants).  You never write SQL.
   building with a user: {"of": "staff_of", "through": [{"table": "building_staff", "key":
   "building_id", "value": "user_id"}]}.  A hop may add "where": a predicate on its own table's
   columns and constants, as a base relation's, and then steps only through the rows it keeps.
+  A hop may add "elements": true when its value is a text[] column: it steps to each element, e.g.
+  the rooms tagged with a tag a user's building lists: {"of": "staff_of", "through": [{"table":
+  "buildings", "key": "id", "value": "room_tags", "elements": true}, {"table": "rooms", "key": "tag",
+  "value": "id"}]}.  Such a hop needs no unique pair, and some value or a negated constant cannot end at it.
   E.g. the rooms of the floors of the buildings a user works in: {"of": "staff_of", "through":
   [{"table": "floors", "key": "building_id", "value": "id"}, {"table": "rooms", "key": "floor_id", "value": "id"}]}
   With "up": H (a hierarchy), the chain starts from the base relation's groups and every group above

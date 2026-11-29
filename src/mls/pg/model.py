@@ -69,7 +69,9 @@ class Database:
             for r in self.tables.get(h.table, []):
                 if r[h.key] is not None and r[h.value] is not None \
                         and (h.where is None or holds(h.where, r, {CONTEXT_NOW: None}, self)):  # #101: no step
-                    by_key.setdefault(r[h.key], []).append(r[h.value])
+                    # #101: a hop to an array's elements steps to each non-NULL one
+                    by_key.setdefault(r[h.key], []).extend(
+                        [e for e in r[h.value] if e is not None] if h.elements else [r[h.value]])
             pairs = {(k, v) for k, t in pairs for v in by_key.get(t, ())}
         return pairs
 

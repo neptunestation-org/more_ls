@@ -109,12 +109,18 @@ class ValueGen:
         self.bigints = self.ints + [2**31, 2**40 + 1]
         self.ids = list(range(0, 40))  # single-column int primary keys (trees and parents need many rows)
         self.bigids = self.ids[:-2] + [2**31 + 1, 2**40 + 2]
-        self.texts = ["a", "b", "c"]
+        # #101: and the constants a policy's memberships test, so that `R(@uid, 'c')` can hold
+        self.texts = ["a", "b", "c", *sorted({str(m.value.const) for m in _caller_members(spec)
+                                               if m.value is not None and isinstance(m.value.const, str)} - {"a", "b", "c"})]
         self.now = now or dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
         self.null_p = null_p
         self.facts: dict[str, list[tuple[Any, Any]]] = {}  # relation -> known pairs (FK-aware rows)
         self.rows: dict[str, list[Row]] = {}                  # table -> rows generated so far
         self.user_cols = user_columns(spec, adapter)
+        # #101: the key columns of the relations a policy asks about the caller alone (`R(@uid, _)`,
+        # `not R(@uid, 'c')`) draw from half the pool, so that some callers have no pair
+        self.sparse = {(lv.table, lv.key) for m in _caller_members(spec)
+                       for lv in levels(spec, m.relation)[:1]} & self.user_cols
         self.user_ctx = adapter.user_context_name()
         self.chained = chained_columns(spec)
         self.array_labels = sorted(array_labels(spec))
@@ -146,9 +152,15 @@ class ValueGen:
             return [self.rnd.choice([*pool, None]) for _ in range(self.rnd.choice([0, 1, 1, 2, 2, 3]))]
         raise ValueError(type_)
 
+    def half_user(self, nullable: bool) -> Any:
+        if nullable and self.rnd.random() < self.null_p:
+            return None
+        return self.rnd.choice(self.users[:max(1, len(self.users) // 2)])
+
     def row(self, table: str) -> Row:
         t = self.spec.tables[table]
-        r = {c: (self.value("uuid", col.nullable) if (table, c) in self.user_cols
+        r = {c: (self.half_user(col.nullable) if (table, c) in self.sparse
+                 else self.value("uuid", col.nullable) if (table, c) in self.user_cols
                  else self.value(col.type, col.nullable, enum=col.enum)) for c, col in t.columns.items()}
         if t.primary_key and len(t.primary_key) == 1 and t.columns[t.primary_key[0]].type in INT_RANGE:
             pk = t.primary_key[0]
@@ -162,7 +174,10 @@ class ValueGen:
         # D56: a hop row's key and a composed membership's value column mostly name a value of the
         # level before, so that chains actually connect
         for col, (src_table, src_col) in self.chained.get(table, {}).items():
-            pool = [x[src_col] for x in self.rows.get(src_table, [])]
+            # #101: after a hop to an array's elements, the elements (none of a NULL array)
+            elements = self.spec.tables[src_table].columns[src_col].type in ARRAY_TYPES
+            pool = [e for x in self.rows.get(src_table, [])
+                    for e in ([y for y in x[src_col] or [] if y is not None] if elements else [x[src_col]])]
             if pool and self.rnd.random() < 0.8:
                 r[col] = self.rnd.choice(pool)
         crowded = {c.group for c in self.spec.cardinalities() if c.table == table}
@@ -206,6 +221,16 @@ class ValueGen:
             else:
                 ctx[name] = self.value(cv.type, False, enum=cv.enum)  # #89: an enum value draws a label
         return ctx
+
+
+def _caller_members(spec: Spec) -> list:
+    """#101: the memberships of the policies that read no column of the row (value `_` or a constant)
+    and are keyed by the caller."""
+    from mls.props.effective import members_in
+    from mls.spec.model import Const, CtxRef
+
+    return [m for p in spec.policies() for e in (p.using, p.check) for m in members_in(e, [])
+            if isinstance(m.key, CtxRef) and (m.value is None or isinstance(m.value, Const))]
 
 
 def _asks_for_some(spec: Spec) -> bool:

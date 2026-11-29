@@ -1364,7 +1364,7 @@ Some other outcomes:
     $ uv run mls check posts.mls
     error at $.rules[1].using.and[1].not (posts.mls:39:100): negated membership in a policy is an anti-join and cannot be index-driven
         R2 policy author_update on posts: authenticated update permissive using author_id = @uid and not member_of(@uid, team_id)
-      fix: restate positively, or wrap it in an opaque block
+      fix: restate positively, negate one that reads no column of the row (a constant value, or `_` for some value), or wrap it in an opaque block
 
     $ uv run mls check posts.mls
     error at $.rules[0].applies_to (posts.mls:38:34): rule 'R1' applies to no table (has column tenant_id of type int)
@@ -1807,9 +1807,10 @@ These are decisions, not gaps; `docs/design/DECISIONS.md` has the reasoning.
 - **The fragment.**  No joins, subqueries, arithmetic or functions in predicates (a chain of
   lookups through keys is a composed relation, section 7).  Comparison
   right-hand sides are context or constants; membership keys in policies are context or constants,
-  not columns; negated
-  membership is rejected in policies (it is an anti-join the planner cannot drive from an
-  index); `in_group` is not allowed in checks and transitions (it reads other tables).  Anything
+  not columns; a negated
+  membership of a column is rejected in policies (it is an anti-join the planner cannot drive from an
+  index), and one that reads no column of the row (`not suspended(@uid, _)`, `not
+  restricted(@uid, 'comments')`) is allowed; `in_group` is not allowed in checks and transitions (it reads other tables).  Anything
   else is an `opaque` block, and its proofs are conditional.
 - **Names** of tables, columns and roles are case-sensitive and may mix case (`"userId"`), but
   only ASCII letters, digits and underscores: a name with `$`, a space, a dot or a non-ASCII

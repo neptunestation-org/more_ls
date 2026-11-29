@@ -30,7 +30,8 @@ triggers, grants).  You never write SQL.
                              only this way
 - a is null, p and q, p or q, not p, true, false, opaque(name); parentheses group; not binds
   tighter than and, and tighter than or
-- Negated R(...) / in_group is not allowed in policies.  Context values are not allowed in checks.
+- A negated R(...) is allowed in a policy only when it reads no column of the row: not R(@c, _) or
+  not R(@c, 'x').  Negated in_group is not allowed in policies.  Context values are not allowed in checks.
 - A name that is a keyword (check, select, ...) or not an identifier is written "quoted".
 
 ## Relations: one `relation` line each, part of the schema
@@ -58,6 +59,9 @@ triggers, grants).  You never write SQL.
   floors(id, building_id), or through a membership table keyed by the pair, e.g. the users who share
   a building with a user, relation co_staff = staff_of . building_staff(building_id, user_id).  E.g. the
   rooms of the floors of the buildings a user works in: relation in_room = staff_of . floors(building_id, id) . rooms(floor_id, id)
+- A hop t(k, c[]) over a text[] column c steps to each element of it (no unique pair needed), e.g. the
+  rooms tagged with a tag a user's building lists: relation tagged = staff_of . buildings(id, room_tags[]) . rooms(tag, id).
+  R(@c, _) and a negated R(@c, 'x') cannot end at such a hop.
 - relation C = R . up H [. t1(k1, v1) ...]   the groups of R and every group above them in hierarchy H
   (R's value is a group id of H), then the hops: what is granted to a unit reaches the members of the
   units below it.  E.g. relation wing_access = staff_of_wing . up wings . wing_keys(wing_id, id)

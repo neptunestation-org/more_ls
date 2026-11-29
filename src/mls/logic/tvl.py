@@ -24,7 +24,7 @@ from typing import Iterator
 from mls.logic.term import (
     FALSE, TRUE, FunDecl, Sort, Term, Var, and_, bool_var, eq, fun, int_var, le, lt, not_, or_, IntVal,
 )
-from mls.spec.chain import base_name, cond_tag, hop_prefix, is_lookup, levels, up_name
+from mls.spec.chain import base_name, cond_tag, hop_prefix, is_lookup, levels, up_name, value_type
 from mls.spec.model import (
     CONTEXT_NOW, And, ColRef, Const, CtxRef, Cmp, Has, InGroup, IsNull, Lit, Member, NewRef, Not,
     NowBetween, OldRef, OpaqueRef, Or, Pred, Spec,
@@ -253,9 +253,10 @@ class Encoder:
         if isinstance(p, Member):
             m = p.member
             lv = levels(self.spec, m.relation)
-            for t_, (tb, col) in ((m.key, (lv[0].table, lv[0].key)), (m.value, (lv[-1].table, lv[-1].value))):
+            for t_, ty in ((m.key, None if lv[0].key is None else self.spec.tables[lv[0].table].columns[lv[0].key].type),
+                           (m.value, value_type(self.spec, m.relation))):  # #101: an element's type
                 if isinstance(t_, Const) and isinstance(t_.const, str):
-                    self.const_types.setdefault(t_.const, set()).add(self.spec.tables[tb].columns[col].type)
+                    self.const_types.setdefault(t_.const, set()).add(ty)
             kv, kn = (SET_KEY, FALSE) if m.key is None else self.term(m.key, row, table)
             if m.value is None:  # #101: the key has some value: the witness's
                 vv, vn = self.some_witness(m.relation, kv), FALSE

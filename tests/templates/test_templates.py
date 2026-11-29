@@ -65,6 +65,8 @@ CASES = {
     "nullable_hop": (specs.nullable_hop_spec, Mutation.HOP_NULL_KEY_MATCHES, None),  # #101
     "hop_condition": (specs.hop_condition_spec, Mutation.HOP_CONDITION_DROPPED, None),  # #101
     "some": (specs.some_spec, Mutation.SOME_ALWAYS_TRUE, None),  # #101
+    "negated_member": (specs.negated_member_spec, Mutation.MEMBER_NEGATION_DROPPED, None),  # #101
+    "element_hop": (specs.element_hop_spec, Mutation.ELEMENTS_FIRST_ONLY, None),  # #101: an array's elements
     "long_chain": (specs.long_chain_spec, Mutation.HOP_VISIBILITY_DROPPED, None),  # #101: five hops
     "up_hierarchy": (specs.up_hierarchy_spec, Mutation.UP_STEP_DROPPED, None),  # #101: up a hierarchy
     "lookup_condition": (specs.lookup_spec, Mutation.RELATION_CONDITION_DROPPED, None),
