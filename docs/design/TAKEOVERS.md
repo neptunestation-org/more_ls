@@ -103,7 +103,7 @@ project's rules; it was not established policy by policy, as step 5 now does.
 | slack-clone (11-25) | Supabase JWT, S, RBAC through a role claim and `authorize()` | 5, 13 | — / 0 | yes | 0 | 2 (#89 #90) | 1 (b3e95f4) | 1 repair round | 34 | deployed, drift none, 5 proved |
 | postgrest-starter-kit (11-25) | session settings (PostgREST claims, read through helper functions), S, views as the API | 2, 1 | 0 / 0 | yes | 1 (#91) | 1 (#92) | 1 (#93) | first try | 12 | deployed, drift none, 2 proved |
 | neutree (11-26) | plain PG with GoTrue's `auth.uid()` (read as the Supabase identity), L, Kubernetes-style composite columns, RBAC through plpgsql definer helpers | 31, 93 | 119 / 147 | yes, after one schema change (org units need a parent id and a depth), but for two NULL-element edge cases | 0 | 3 (#94 #95 #97; #100 #101 open) | 1 (#96) | not run | — | import only |
-| logto (11-29) | database roles (a login role per tenant, `current_user`), L, tenant isolation through the tenant table, cross-table CHECKs through plpgsql helpers | 79, 153 | 76 / 0 | yes; the cross-table CHECKs as inclusions, stricter (same tenant); not the trigger that fills `tenant_id` (#106) | 1 (#103) | 3 (#104 #105; #106 open) | 3 (#102 #107; #108 open) | not run yet | — | import and step 5 done |
+| logto (11-29) | database roles (a login role per tenant, `current_user`), L, tenant isolation through the tenant table, cross-table CHECKs through plpgsql helpers | 79, 153 | 76 / 0 | yes; the cross-table CHECKs as inclusions, stricter (same tenant); not the trigger that fills `tenant_id` (#106) | 1 (#103) | 3 (#104 #105; #106 open) | 3 (#102 #107; #108 open) | run 2, first try (run 1: 1 repair round, two ambiguous sentences) | 396 | deployed in a clone, drift none, 79 proved |
 
 postgrest-starter-kit, the first row chosen by the program (empty identity cell, unexercised
 pattern), loaded unchanged as the superuser its Docker setup uses.  Its claims come through helper
@@ -227,6 +227,25 @@ preflight did not report (#107).  The wrong answer was in import: `tenants`'s `f
 imported as `all`, so `before.mls` let a tenant write the tenant row that its grants refuse (#103).
 After the fixes import reads all 155 expressions with no opaque block, and `before.mls`, deployed in a
 clone, matches the live database on every read and write probed.
+
+Step 6.  Requirements in Logto's words (own tenant's rows on every `tenant_id` table but
+`service_logs`; `service_logs` and `systems` closed; the tenant row's four columns, read only; the
+twelve type facts within one tenant).  Run 1 proved after one repair round with 764 properties,
+but two sentences read two ways: "a row whose tenant_id is empty" became `tenant_id <> ''` on every
+rule (the column is NOT NULL: the sentence meant a state that cannot occur), and "never moves a
+row to another tenant" became transitions that bind the service's own roles too.  Run 2, with the
+first sentence dropped and the second stated for tenants only, proved first try: 9 relations (the
+type facts as filtered `(tenant_id, id)` relations, the same as by hand), 90 rules, 396
+properties.  The properties pass reported that the facts have no property template (inclusions
+into filtered relations are refused in `invariant_preserved`) and neither has a read column limit;
+both are rules, checked by inspection.  `diff before.mls spec.mls`: 0 access changes, 12 integrity
+changes (the facts, `true` before because import cannot read a CHECK whose helper reads another
+table).  check and preflight OK; deployed in a clone with Logto's CHECKs kept: reads identical on
+237 role and table pairs, writes on 320 of 322 probes, the two others another tenant's role refused;
+drift none (91 assumed, 426 foreign), status 79 proved.  What the project taught: a tenant model on
+database roles needs nothing new, the work was in import (a policy narrowed to the role's grants, a
+scalar subquery as a membership) and in names Postgres bounds; and a requirement sentence about a
+state the schema rules out is not harmless, the model writes a rule for it.
 
 An open question for a later takeover on plain PostgREST: the
 anonymous role there is `anonymous`, which the Supabase identity does not know is signed out
