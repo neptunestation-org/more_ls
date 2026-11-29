@@ -21,6 +21,8 @@ triggers, grants).  You never write SQL.
 ## Terms
 - {"col": "name"}            a column of the row (in transitions use {"old": "name"} / {"new": "name"})
 - {"ctx": "name"}            a context value of the current user (declared in identity.context)
+- {"char_length": {"col": "c"}}  the number of characters of a text column (an int; NULL when it is NULL);
+                             in a policy only on the left of a comparison
 - {"const": 3 | "x" | true}  a constant (no timestamp constants; an enum column's constant is one of the
                              labels its type lists under "enums", compared by = <> or "in")
 

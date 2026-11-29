@@ -112,6 +112,9 @@ class ValueGen:
         # #101: and the constants a policy's memberships test, so that `R(@uid, 'c')` can hold
         self.texts = ["a", "b", "c", *sorted({str(m.value.const) for m in _caller_members(spec)
                                                if m.value is not None and isinstance(m.value.const, str)} - {"a", "b", "c"})]
+        # #112: texts one short of, at and one past every length a rule compares with
+        self.texts += sorted({"x" * k for n in length_constants(spec) for k in (n - 1, n, n + 1) if k >= 0}
+                             - set(self.texts), key=len)
         self.now = now or dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
         self.null_p = null_p
         self.facts: dict[str, list[tuple[Any, Any]]] = {}  # relation -> known pairs (FK-aware rows)
@@ -284,6 +287,33 @@ def string_constants(spec: Spec) -> set[str]:
     def walk(x: Any) -> None:
         if isinstance(x, Const) and isinstance(x.const, str) and not isinstance(x.const, bool):
             found.add(x.const)
+        elif isinstance(x, BaseModel):
+            for f in type(x).model_fields:
+                walk(getattr(x, f))
+        elif isinstance(x, (list, tuple)):
+            for v in x:
+                walk(v)
+
+    walk(spec.rules)
+    walk(spec.properties)
+    return found
+
+
+def length_constants(spec: Spec) -> set[int]:
+    """The integers a rule or property compares a `char_length` with (#112)."""
+    from pydantic import BaseModel
+
+    from mls.spec.model import Cmp, Const, Length
+
+    found: set[int] = set()
+
+    def walk(x: Any) -> None:
+        if isinstance(x, Cmp):
+            l, _, r = x.cmp
+            for a, b in ((l, r), (r, l)):
+                if isinstance(a, Length) and isinstance(b, Const) and isinstance(b.const, int) \
+                        and not isinstance(b.const, bool):
+                    found.add(b.const)
         elif isinstance(x, BaseModel):
             for f in type(x).model_fields:
                 walk(getattr(x, f))

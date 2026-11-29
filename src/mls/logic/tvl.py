@@ -22,11 +22,11 @@ from itertools import count
 from typing import Iterator
 
 from mls.logic.term import (
-    FALSE, TRUE, FunDecl, Sort, Term, Var, and_, bool_var, eq, fun, int_var, le, lt, not_, or_, IntVal,
+    FALSE, TRUE, FunDecl, Sort, Term, Var, and_, bool_var, eq, fun, ge, int_var, le, lt, not_, or_, IntVal,
 )
 from mls.spec.chain import base_name, cond_tag, hop_prefix, is_lookup, levels, up_name, value_type
 from mls.spec.model import (
-    CONTEXT_NOW, And, ColRef, Const, CtxRef, Cmp, Has, InGroup, IsNull, Lit, Member, NewRef, Not,
+    CONTEXT_NOW, And, ColRef, Const, CtxRef, Cmp, Has, InGroup, IsNull, Length, Lit, Member, NewRef, Not,
     NowBetween, OldRef, OpaqueRef, Or, Pred, Spec,
 )
 
@@ -62,6 +62,7 @@ def col_null_var(row: str, col: str) -> Var:
 
 ARRAY_HAS = fun("arr.has", Sort.INT, Sort.INT)  # D88: (array value, interned label) -> an element equals it
 ARRAY_HAS_NULL = fun("arr.has_null", Sort.INT)   # D88: the array has a NULL element
+TEXT_LENGTH = fun("text.length", Sort.INT, ret=Sort.INT)  # #112: a text value's number of characters
 
 
 def ctx_var(name: str) -> Var:
@@ -137,6 +138,7 @@ class Encoder:
     hier_tags: dict[str, str] = field(default_factory=dict)  # hierarchy -> tag (a different tree)
     hierarchies_used: set[str] = field(default_factory=set)
     consts: dict[str, int] = field(default_factory=dict)    # interned text/uuid constants
+    lengths_used: bool = False  # #112: some term is a char_length (constants then get their lengths)
     const_types: dict[str, set[str]] = field(default_factory=dict)  # constant -> column types it met
     side_conditions: list[Term] = field(default_factory=list)
     opaque_deps: set[str] = field(default_factory=set)
@@ -178,7 +180,22 @@ class Encoder:
             # #113: a uuid in its canonical form is its 128-bit value, past every interned id, so that
             # `<` on uuids is Postgres's (bytewise, the order of those values); other text is interned
             self.consts[value] = UUID_BASE + u if u is not None else 1000 + len(self.consts)
+            if self.lengths_used:
+                self._length_of_const(value)
         return self.consts[value]
+
+    def _length_of_const(self, value: str) -> None:
+        self.side_conditions.append(eq(TEXT_LENGTH(IntVal(self.consts[value])), IntVal(len(value))))
+
+    def _length(self, v: Term) -> Term:
+        """#112: `char_length` of a text value: uninterpreted, never negative, exact on the text
+        constants (each one is a value of its own length)."""
+        if not self.lengths_used:
+            self.lengths_used = True
+            for c in self.consts:
+                self._length_of_const(c)
+        self.side_conditions.append(ge(TEXT_LENGTH(v), IntVal(0)))
+        return TEXT_LENGTH(v)
 
     def term(self, t, row: str, table: str) -> tuple[Term, Term]:
         """(value, is_null)"""
@@ -190,6 +207,9 @@ class Encoder:
             return self._col("new", table, t.new)
         if isinstance(t, CtxRef):
             return ctx_var(t.ctx), self.ctx_null(t.ctx)
+        if isinstance(t, Length):
+            v, n = self.term(t.char_length, row, table)
+            return self._length(v), n
         if isinstance(t, Const):
             v = t.const
             if isinstance(v, bool):

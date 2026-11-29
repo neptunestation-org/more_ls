@@ -146,6 +146,18 @@ def uuid_order_spec() -> Spec:
     return make(d)
 
 
+def length_spec() -> Spec:
+    """#112 (tokenqube's message checks): a check bounds a nullable text column's length, and a policy
+    reads only documents with a short title; a NULL title's length is NULL, which the check refuses
+    and the policy does not grant."""
+    d = base()
+    d["tables"]["docs"]["columns"]["title"] = {"type": "text", "nullable": True}
+    d["rules"].append({"id": "C1", "kind": "check", "name": "title_short", "table": "docs",
+                       "predicate": {"cmp": [{"char_length": {"col": "title"}}, "<=", {"const": 3}]}})
+    d["rules"][0]["using"]["and"].append({"cmp": [{"char_length": {"col": "title"}}, ">", {"const": 1}]})
+    return make(d)
+
+
 def transition_nullable_spec() -> Spec:
     d = base()
     d["rules"].append({"id": "T1", "kind": "transition", "name": "owner_immutable", "table": "docs",

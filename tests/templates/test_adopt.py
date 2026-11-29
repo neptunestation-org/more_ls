@@ -448,7 +448,7 @@ def test_import_notes_name_builtins_special_forms_and_the_user_column(brownfield
                 board_id uuid not null references boards, primary key (device_id, board_id));""")
         res = import_schema(brownfield, policies="discard")
     notes = [n for n in res.notes if "boards" in n]
-    assert any("calls length(), a Postgres built-in function" in n for n in notes), notes
+    assert any("calls trim(), a Postgres built-in function" in n for n in notes), notes  # length is in the fragment (#112)
     assert not any("expected" in n for n in notes), notes
     assert any("table device_boards: the key (device_id, board_id) has a foreign key on each column "
                "(device_id to devices, board_id to boards), but neither refers to the user table "

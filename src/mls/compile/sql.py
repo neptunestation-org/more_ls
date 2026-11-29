@@ -10,7 +10,7 @@ from mls.spec.expand import as_in_list
 from mls.identity.base import SQL_TYPE, Adapter
 from mls.sqltext import col, q  # noqa: F401  (re-exported: the templates import them from here)
 from mls.spec.model import (
-    And, ColRef, ColType, Const, CtxRef, Cmp, Has, InGroup, IsNull, Lit, Member, NewRef, Not, NowBetween,
+    And, ColRef, ColType, Const, CtxRef, Cmp, Has, InGroup, IsNull, Length, Lit, Member, NewRef, Not, NowBetween,
     OldRef, OpaqueRef, Or, Pred, Spec,
 )
 
@@ -63,6 +63,9 @@ class SqlCompiler:
             return self.adapter.ctx_sql(t.ctx)
         if isinstance(t, Const):
             return const_sql(t.const, type_hint)
+        if isinstance(t, Length):
+            sql = f"char_length({self.term(t.char_length, table)})"
+            return f"coalesce({sql}, 0)" if Mutation.LENGTH_NULL_ZERO in self.mutations else sql
         raise TypeError(t)
 
     def pred(self, p: Pred, table: str) -> str:

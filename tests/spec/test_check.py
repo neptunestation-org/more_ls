@@ -1230,3 +1230,35 @@ def test_a_hop_to_an_arrays_elements_round_trips_through_the_terse_syntax():
     text = render(spec)
     assert 'team_grants(team_id, "roles"[]) where active = true' in text
     assert parse(text) == spec
+
+
+def test_the_length_of_a_text_column():
+    """#112: `char_length(c)` is an int term over a text column, in policies (on the left) and checks."""
+    d = base()
+    d["tables"]["docs"]["columns"]["title"] = {"type": "text", "nullable": True}
+    d["rules"][0]["using"]["and"][1]["cmp"] = [{"char_length": {"col": "title"}}, "<=", {"const": 80}]
+    d["rules"].append({"id": "C9", "kind": "check", "name": "short_title", "table": "docs",
+                       "predicate": {"cmp": [{"char_length": {"col": "title"}}, "<", {"const": 200}]}})
+    assert errors(d) == []
+    d["rules"][-1]["predicate"]["cmp"][0] = {"char_length": {"col": "level"}}
+    assert has(errors(d), "$.rules[-1].predicate.cmp[0]".replace("[-1]", f"[{len(d['rules']) - 1}]"),
+               "char_length applies to a text column")
+    d = base()
+    d["tables"]["docs"]["columns"]["title"] = {"type": "text", "nullable": True}
+    d["rules"][0]["using"]["and"][1]["cmp"] = [{"col": "level"}, "<=", {"char_length": {"col": "title"}}]
+    assert has(errors(d), "$.rules[0].using.and[1].cmp", "comparisons in policies must be")
+    d = base()
+    d["rules"][0]["using"]["and"][1]["cmp"] = [{"char_length": {"col": "nope"}}, "=", {"const": 1}]
+    assert has(errors(d), "$.rules[0].using.and[1].cmp[0].char_length", "unknown column 'nope'")
+
+
+def test_the_length_of_the_old_and_new_images():
+    """#112: a transition compares the lengths of the two images; the argument is a column term."""
+    d = base()
+    d["tables"]["docs"]["columns"]["title"] = {"type": "text", "nullable": True}
+    d["rules"].append({"id": "T9", "kind": "transition", "name": "title_grows", "table": "docs",
+                       "predicate": {"cmp": [{"char_length": {"new": "title"}}, ">=",
+                                             {"char_length": {"old": "title"}}]}})
+    assert errors(d) == []
+    d["rules"][0]["using"]["and"][1]["cmp"] = [{"char_length": {"ctx": "uid"}}, "=", {"const": 1}]
+    assert has(errors(d), "$.rules[0].using.and[1].cmp[0].char_length", "char_length applies to a text column")

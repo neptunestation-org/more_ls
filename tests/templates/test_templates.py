@@ -20,6 +20,8 @@ CASES = {
     "in": (specs.in_spec, Mutation.IN_DROP_LAST, None),
     "check": (specs.check_nullable_spec, Mutation.CHECK_NAIVE, None),
     "check_uuid_order": (specs.uuid_order_spec, Mutation.CHECK_NAIVE, None),  # #113
+    "length": (specs.length_spec, Mutation.LENGTH_NULL_ZERO, None),  # #112
+    "length_check": (specs.length_spec, Mutation.CHECK_NAIVE, None),  # #112
     "transition": (specs.transition_nullable_spec, Mutation.TRANSITION_NAIVE, None),
     "fk": (specs.fk_spec, Mutation.FK_MATCH_FULL, None),
     "fk_deferred": (specs.deferred_spec, Mutation.FK_MATCH_FULL, None),  # #35

@@ -23,6 +23,11 @@ works (CI uses `leanprover/lean-action`).
 
 What a Python change left untranscribed.  Remove an entry when the transcription catches up.
 
+- **Text length (#112).**  The term `char_length(c)` (`tvl.TEXT_LENGTH`, an uninterpreted function of
+  the value, `≥ 0`, exact on the text constants) has no `Term` constructor.  Transcribing it is a
+  `Term.len` whose value is `Env.len` of the inner term's (none when it is none), the side
+  conditions as hypotheses of `tf_sound`, and the generator's `rand_term` drawing it.
+
 - **The relation row axiom (#24).**  `props/obligations.py:relation_row_axioms` (a stored row of a
   base relation's table that an obligation reads is in the relation, SEMANTICS §7) is not
   transcribed.  `Relational.lean` derives a relation from the stored rows, where it holds by

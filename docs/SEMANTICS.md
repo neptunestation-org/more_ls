@@ -31,6 +31,7 @@ how to write them, and `docs/design/DECISIONS.md` why each choice was made.
 | Atom | Meaning | Index-driven when |
 |---|---|---|
 | `cmp(col, op, ctx|const)` | ordinary comparison | `col` indexed |
+| `cmp(char_length(col), op, ctx|const)` | the number of characters of a text value: an uninterpreted function `len` of the value, `len(v) ≥ 0`, and `len(c)` the length of every text constant `c` the formula meets; NULL when `col` is NULL | small row set (no index on the expression) |
 | `in(term, [c1, …, cn])` | sugar for `cmp(term, =, c1) ∨ … ∨ cmp(term, =, cn)`, expanded by the checker before encoding; compiled as `term in (c1, …, cn)` | `col` indexed (one `= any` condition) |
 | `member(rel, key=ctx, val=col)` | `(ctx, col) ∈ rel` | compiles to `col = any(array(select ...))` |
 | `member(rel, key=ctx, val=const)` | `(ctx, const) ∈ rel`, the same for every row | compiles to `const = any(array(select ...))`, one InitPlan per statement |

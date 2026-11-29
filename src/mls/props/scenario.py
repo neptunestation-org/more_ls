@@ -6,7 +6,7 @@ from typing import Any
 
 from mls.logic.solve import Model
 from mls.logic.term import FALSE, TRUE, Sort
-from mls.logic.tvl import ARRAY_HAS, ARRAY_HAS_NULL, has_parent_fun, hop_exists_fun, hop_key_fun, parent_fun, rel_fun
+from mls.logic.tvl import ARRAY_HAS, ARRAY_HAS_NULL, TEXT_LENGTH, has_parent_fun, hop_exists_fun, hop_key_fun, parent_fun, rel_fun
 from mls.props.obligations import Obligation
 from mls.spec.model import ARRAY_TYPES, CONTEXT_NOW, MAX_HOPS, ComposedRelation, Spec
 
@@ -90,6 +90,7 @@ def render_scenario(spec: Spec, ob: Obligation, model: Model) -> Scenario:
         for k, xs in e.array_labels.items():
             tested.setdefault(k, set()).update(xs)
     ids = {x: i for e in ob.encoders for x, i in e.consts.items()}
+    lengths = any(e.lengths_used for e in ob.encoders)
     for row, table in ob.rows.items():
         values = {}
         for col, c in spec.tables[table].columns.items():
@@ -112,6 +113,10 @@ def render_scenario(spec: Spec, ob: Obligation, model: Model) -> Scenario:
             else:
                 universe.setdefault(c.type, set()).add(v)
                 values[col] = _render(spec, c.type, v, consts, now)
+                if lengths and c.type in ("text", "citext") and v not in consts:
+                    n = model.app(TEXT_LENGTH, v)  # #112: the one thing a length rule reads of the value
+                    if n is not None:
+                        values[col] = f"{values[col]} ({n} characters)"
         sc.rows[row] = {"table": table, "values": values}
     # D56: the hop rows the solver's chains went through (value -> key), followed level by level
     # so that the base relation's values join the universe before its facts are listed

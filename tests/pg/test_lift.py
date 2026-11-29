@@ -232,7 +232,7 @@ def test_a_builtin_function_is_named_as_one_and_special_forms_parse():
     parse as calls, so the CHECK is kept with that reason instead of a parse error."""
     env = env_of(name=("text", True))
     env.builtins = frozenset({"length", "btrim", "trim", "position", "char_length", "substring", "extract"})
-    for text, fn in [("((length(TRIM(BOTH FROM name)) >= 1) AND (level < 3))", "length"),
+    for text, fn in [("((length(TRIM(BOTH FROM name)) >= 1) AND (level < 3))", "trim"),
                      ("(POSITION(('@'::text) IN (name)) > 1)", "position"),
                      ("(SUBSTRING(name FROM 1 FOR 3) = 'abc'::text)", "substring"),
                      ("(TRIM(LEADING 'x'::text FROM name) = 'a'::text)", "trim"),
@@ -1105,3 +1105,16 @@ def test_a_check_ordering_two_uuid_columns_lifts():
     env = env_of(user1_id=("uuid", False), user2_id=("uuid", False))
     r, _ = do("(user1_id < user2_id)", scope="check", env=env)
     assert r.kind == "lifted" and r.pred == {"cmp": [{"col": "user1_id"}, "<", {"col": "user2_id"}]}, r.reasons
+
+
+def test_the_length_of_a_text_column_lifts():
+    """#112 (tokenqube): `CHECK (char_length(content) <= 500)`; `length` of text is the same function,
+    a varchar column deparses with a cast, and a constant on the left flips."""
+    env = env_of(content=("text", True))
+    want = {"cmp": [{"char_length": {"col": "content"}}, "<=", {"const": 500}]}
+    for text in ("(char_length(content) <= 500)", "(length(content) <= 500)",
+                 "(char_length((content)::text) <= 500)", "(500 >= char_length(content))"):
+        r, _ = do(text, scope="check", env=env)
+        assert r.kind == "lifted" and r.pred == want, (text, r.reasons)
+    r, _ = do("(char_length(level) <= 5)", scope="check", env=env)
+    assert r.kind != "lifted"

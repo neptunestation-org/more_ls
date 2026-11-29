@@ -11,7 +11,7 @@ from typing import Any
 from mls.spec.model import (
     CONTEXT_NOW, And, BypassAssumed, CardinalityRule, CheckRule, ColRef, ComposedRelation, ColumnImmutable, ColumnRule, Cmp, Const,
     AlwaysOnUpdate, ChangesOnly, CtxRef, Custom, InclusionRule, InGroup, InvariantPreserved, IsNull, Has, LeastPrivilege, Lit, Member, MonotoneIn,
-    MustAllow, NewRef, Not, NowBetween, OldRef, OpaqueRef, Or, OwnerAssumed, PathAssumed, InlinedAssumed, DelegateAssumed, DELEGATION, PolicyRule, Pred, Property,
+    Length, MustAllow, NewRef, Not, NowBetween, OldRef, OpaqueRef, Or, OwnerAssumed, PathAssumed, InlinedAssumed, DelegateAssumed, DELEGATION, PolicyRule, Pred, Property,
     RlsAssumed,
     RoleSeparation,
     Rule, Spec, TenantIsolation, TransitionRule, WriteSubsetRead,
@@ -49,6 +49,8 @@ def term(spec: Spec, t, row: str = "the row") -> str:
         if isinstance(v, bool):
             return "true" if v else "false"
         return repr(v) if isinstance(v, str) else str(v)
+    if isinstance(t, Length):
+        return f"the number of characters of {term(spec, t.char_length, row)}"
     raise TypeError(t)
 
 

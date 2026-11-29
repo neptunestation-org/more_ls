@@ -2536,3 +2536,26 @@ fragment's negation rule).**
 - *Tests:* `test_tvl.py` (the order holds whatever order the constants are met in), `test_lift.py`
   (the check lifts), the template fixture `uuid_order_spec` (Postgres 15–18, mutation `CHECK_NAIVE`).
 
+
+**D123. The length of a text value (#112).**
+
+- *Context:* takeover draw 2 (tokenqube) bounds two message columns with `CHECK (char_length(content)
+  <= 500)`; length limits on user text are common in the drawn projects' schemas.  Predicates
+  called no functions.
+- *Decision:* a term `{"char_length": t}`, `t` a text column term (`col`, or `old`/`new` in a
+  transition: a nested term, so that rewriting a predicate onto a trigger's old or new row reaches
+  it), an int; NULL when `t` is NULL.  Encoded as an uninterpreted function `text.length` of the
+  value with `len(v) ≥ 0` per use and `len(c) = |c|` for every text constant the encoder interns
+  (from the first use on, and for the constants met before it), so obligations stay QF-UFLIA (or
+  EPR + UF where they already quantify).  Missing a constant's axiom only weakens the encoding
+  (fewer proofs), never a proof.  In a policy it stands on the left of a comparison, as a column
+  does; no index condition is claimed for it.  Postgres's `length` of text is the same function,
+  which import reads as it.  Other string functions (`trim`, `lower`, `position`) stay outside the
+  fragment: each would need its own axioms tying it to `len` and to equality.
+- *Harness:* texts one short of, at and one past every length a rule compares with
+  (`harness.length_constants`), so that an off-by-one shows; the mutation `LENGTH_NULL_ZERO`
+  (`coalesce(char_length(c), 0)`) makes a NULL text pass a length check.
+- *Tests:* `test_tvl.py` (the oracle agrees; lengths are never negative; a constant has its length),
+  `test_check.py`, `test_lift.py`, `test_properties.py` (an invariant, and a counterexample that
+  states the length), the template fixture `length_spec` (Postgres 15–18).  Lean: a known gap.
+

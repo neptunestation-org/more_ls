@@ -1308,3 +1308,21 @@ def test_a_value_never_set_for_a_role_shows_as_null_in_its_scenarios():
     r = {x.id: x for x in run_all(check_spec(parse(text)))}["P1"]
     bad = next(o for o in r.obligations if o.verdict == "REFUTED")
     assert "uid" in bad.scenario.context and bad.scenario.context["uid"] is None
+
+
+def test_a_length_limit_is_an_invariant_and_its_counterexample_shows_the_length():
+    """#112: the check `char_length(title) <= 3` makes `char_length(title) < 5` an invariant; a bound
+    the check does not imply is refuted by a title whose length the scenario states."""
+    from mls.spec.model import InvariantPreserved
+    from tests.templates.specs import length_spec
+
+    spec = length_spec()
+    inv = lambda n: InvariantPreserved.model_validate({  # noqa: E731
+        "id": "P99", "template": "invariant_preserved", "invariants": [
+            {"table": "docs", "predicate": {"cmp": [{"char_length": {"col": "title"}}, "<", {"const": n}]}}]})
+    assert run_property(spec, inv(5)).verdict == "PROVED"
+    r = run_property(spec, inv(3))
+    assert r.verdict == "REFUTED"
+    shown = {str(v) for o in r.obligations if o.verdict == "REFUTED"
+             for row in o.scenario.rows.values() for c, v in row["values"].items() if c == "title"}
+    assert any("(3 characters)" in v for v in shown), shown

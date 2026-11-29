@@ -5,7 +5,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from mls.logic.term import (
-    Add, And, App, BoolVal, Eq, Forall, Iff, Implies, IntVal, Le, Lt, Not, Or, Sort, Term, Var,
+    FALSE, Add, And, App, BoolVal, Eq, Forall, Iff, Implies, IntVal, Le, Lt, Not, Or, Sort, Term, Var,
 )
 from mls.logic.tvl import Encoder
 from mls.pg.model import Database, eval_pred
@@ -23,6 +23,11 @@ SPEC = Spec.model_validate({
                      "primary_key": ["k", "v"]}},
     "relations": {"rel": {"table": "m", "key": "k", "value": "v"}},
 })
+
+
+# SPEC with a text column, for the length terms (#112); SPEC itself is the Lean vectors' schema
+TSPEC = SPEC.model_copy(deep=True)
+TSPEC.tables["t"].columns["s"] = TSPEC.tables["t"].columns["a"].model_copy(update={"type": "text"})
 
 
 def evaluate(t: Term, env: dict, rels: dict):
@@ -59,6 +64,9 @@ atoms = st.one_of(
     st.just({"member": {"relation": "rel", "key": {"ctx": "uid"}, "value": {"col": "g"}}}),
     st.just({"member": {"relation": "rel", "key": {"col": "u"}, "value": {"col": "g"}}}),
     st.just({"is_null": {"col": "a"}}),
+    st.tuples(st.sampled_from(["=", "<>", "<", "<=", ">", ">="]), st.integers(0, 3))
+      .map(lambda x: {"cmp": [{"char_length": {"col": "s"}}, x[0], {"const": x[1]}]}),
+    st.just({"cmp": [{"col": "s"}, "=", {"const": "ab"}]}),
     st.just({"now_between": {"from": {"col": "ts"}, "until": None}}),
     st.booleans().map(lambda b: {"lit": b}),
 )
@@ -74,24 +82,28 @@ UUIDS = ["00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000
 @given(p=preds, a=st.one_of(st.none(), st.integers(-2, 2)), b=st.one_of(st.none(), st.integers(-2, 2)),
        g=st.integers(0, 2), u=st.one_of(st.none(), st.sampled_from(UUIDS)), clr=st.integers(-1, 2),
        uid=st.sampled_from(UUIDS), ts=st.one_of(st.none(), st.integers(-1, 1)),
+       s=st.sampled_from([None, "", "a", "ab", "abc"]),
        facts=st.frozensets(st.tuples(st.sampled_from(UUIDS), st.integers(0, 2)), max_size=4))
-def test_encoding_matches_evaluator(p, a, b, g, u, clr, uid, ts, facts):
+def test_encoding_matches_evaluator(p, a, b, g, u, clr, uid, ts, s, facts):
     from mls.spec.model import And as SAnd, Pred
     from pydantic import TypeAdapter
 
     pred = TypeAdapter(Pred).validate_python(p)
-    enc = Encoder(SPEC)
+    enc = Encoder(TSPEC)
     T, F = enc.tf(pred, "r", "t")
     uuid_id = {s: i + 1 for i, s in enumerate(UUIDS)}
     env = {"r.a": a if a is not None else 0, "r.a.null": a is None,
            "r.b": b if b is not None else 0, "r.b.null": b is None,
            "r.g": g, "r.u": uuid_id[u] if u else 0, "r.u.null": u is None,
            "r.ts": ts if ts is not None else 0, "r.ts.null": ts is None,
-           "ctx.clr": clr, "ctx.uid": uuid_id[uid], "ctx.now": 0}
-    rels = {"rel.rel": lambda k, v: any(uuid_id[fk] == k and fv == v for fk, fv in facts)}
+           "ctx.clr": clr, "ctx.uid": uuid_id[uid], "ctx.now": 0,
+           "r.s": enc.const_id(s) if s is not None else 0, "r.s.null": s is None}
+    texts = {enc.const_id(x): x for x in ("", "a", "ab", "abc")}
+    rels = {"rel.rel": lambda k, v: any(uuid_id[fk] == k and fv == v for fk, fv in facts),
+            "text.length": lambda i: len(texts.get(i, ""))}
     t, f = evaluate(T, env, rels), evaluate(F, env, rels)
     assert not (t and f)
-    row = {"a": a, "b": b, "g": g, "u": u, "ts": ts}
+    row = {"a": a, "b": b, "g": g, "u": u, "ts": ts, "s": s}
     ctx = {"clr": clr, "uid": uid, "now": 0}
     concrete = eval_pred(pred, row, ctx, Database({"rel": set(facts)}))
     expected = True if t else (False if f else None)
@@ -138,3 +150,21 @@ def test_uuids_are_ordered_as_postgres_orders_them():
     assert enc.const_id(lo) < enc.const_id(hi) and enc.const_id("x") < enc.const_id(lo)
     # a text constant that only looks like a uuid in another case is another text value
     assert enc.const_id(hi.upper()) != enc.const_id(hi)
+
+
+def test_a_length_is_never_negative_and_a_constant_has_its_length():
+    """#112: `char_length(s)` is an uninterpreted function of the text's value, at least 0, and
+    exact on every text constant the encoding has met."""
+    from pydantic import TypeAdapter
+
+    from mls.logic.solve import solve
+    from mls.spec.model import Pred
+
+    v = lambda p: TypeAdapter(Pred).validate_python(p)  # noqa: E731
+    enc = Encoder(TSPEC)
+    neg = enc.T(v({"cmp": [{"char_length": {"col": "s"}}, "<", {"const": 0}]}), "r", "t")
+    assert solve([neg, *enc.side_conditions], FALSE).proved
+    enc = Encoder(TSPEC)
+    is_ab = enc.T(v({"cmp": [{"col": "s"}, "=", {"const": "ab"}]}), "r", "t")
+    two = enc.T(v({"cmp": [{"char_length": {"col": "s"}}, "=", {"const": 2}]}), "r", "t")
+    assert solve([is_ab, *enc.side_conditions], two).proved

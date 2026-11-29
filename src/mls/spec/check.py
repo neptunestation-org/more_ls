@@ -26,7 +26,7 @@ from mls.spec.model import (
     MAX_HOPS, ComposedRelation, Relation,
     CONTEXT_NOW, And, BypassAssumed, CardinalityRule, CheckRule, ColRef, ColType, ColumnRule, Cmp, Const, CtxRef,
     INT_RANGE, In, AlwaysOnUpdate, ChangesOnly, Custom, InclusionRule, InGroup, InvariantPreserved, IsNull, Lit, Member, MonotoneIn, MustAllow, NewRef, Not,
-    RoleSeparation, ARRAY_TYPES, Has,
+    RoleSeparation, ARRAY_TYPES, Has, Length,
     NowBetween, OldRef, OpaqueRef, Or, OwnerAssumed, PathAssumed, InlinedAssumed, DelegateAssumed, DELEGATION, PolicyRule, RlsAssumed, Spec, TenantIsolation,
     ColumnImmutable, WriteSubsetRead, LeastPrivilege, TransitionRule, comparable, pair_unique,
 )
@@ -181,6 +181,21 @@ class Checker:
                 self.err(path, f"unknown column '{term.col}' of table '{scope.table}'",
                          f"one of: {', '.join(self.spec.tables[scope.table].columns)}")
             return ty
+        if isinstance(term, Length):  # #112: the number of characters of a text column's value
+            arg = term.char_length
+            if not isinstance(arg, (ColRef, OldRef, NewRef)):
+                self.err(path + ".char_length", "char_length applies to a text column",
+                         "name a text column: {\"char_length\": {\"col\": c}}")
+                return None
+            ty = self.term_type(arg, scope, path + ".char_length")
+            if ty is None:
+                return None
+            if ty not in ("text", "citext"):
+                name = arg.col if isinstance(arg, ColRef) else arg.old if isinstance(arg, OldRef) else arg.new
+                self.err(path, f"char_length applies to a text column; '{name}' is {ty}",
+                         "name a text column, or compare the column itself")
+                return None
+            return "int"
         if isinstance(term, (OldRef, NewRef)):
             if not scope.old_new:
                 self.err(path, f"old/new references are only allowed in transition predicates, in an "
@@ -269,7 +284,7 @@ class Checker:
         rt = self.term_type(r, scope, rpath)
         if scope.is_policy:
             # sargable shape: column op (ctx | const), or (ctx|const) op (ctx|const)
-            lhs_ok = isinstance(l, ColRef) or isinstance(l, (CtxRef, Const))
+            lhs_ok = isinstance(l, (ColRef, Length, CtxRef, Const))
             rhs_ok = isinstance(r, (CtxRef, Const))
             if not (lhs_ok and rhs_ok):
                 self.err(path, "comparisons in policies must be  column op (context | "

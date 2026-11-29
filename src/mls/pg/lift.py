@@ -1617,6 +1617,12 @@ class Lifter:
             return self.const(node)
         except Unreadable:
             pass
+        if isinstance(node, Func) and node.name.removeprefix("pg_catalog.") in LENGTH_FUNCS and len(node.args) == 1:
+            # #112: the number of characters of a text column (`length` of text is the same function)
+            t, ty = self.term(node.args[0])
+            if _is_col(t) and "char_length" not in t and ty in ("text", "citext"):
+                return {"char_length": t}, "int"
+            raise Unreadable(f"`{self.src(node)}`: the fragment reads the length of a text column only")
         if isinstance(node, Func):
             raise Unreadable(self.func_reason(node))
         if isinstance(node, Select):
@@ -1752,9 +1758,11 @@ class Lifter:
 
     def func_reason(self, node: Func) -> str:
         schema, _, base = node.name.rpartition(".")
-        if base in self.env.builtins and schema in ("", "pg_catalog"):
+        # a special form (`TRIM(BOTH FROM x)`) is a built-in whose catalog name differs (btrim)
+        if (base in self.env.builtins or base in _SPECIAL_FORMS) and schema in ("", "pg_catalog"):
             return (f"calls {base}(), a Postgres built-in function: MLS predicates compare columns with constants "
-                    f"and context values and call no functions such as string, date or arithmetic ones")
+                    f"and context values and call no function but char_length of a text column (no other string, "
+                    f"date or arithmetic function)")
         part = self.env.unread_bodies.get(node.name) or self.env.unread_bodies.get(base)
         if part is not None:
             part = " ".join(part.split())
@@ -1845,8 +1853,11 @@ def lift(text: str, table: str, env: Env, scope: str, make_opaque: MakeOpaque, m
 
 
 # ----------------------------------------------------------------------------- helpers
+LENGTH_FUNCS = ("char_length", "character_length", "length")
+
+
 def _is_col(term: dict) -> bool:
-    return "col" in term or "old" in term or "new" in term
+    return "col" in term or "old" in term or "new" in term or "char_length" in term
 
 
 TRANSITION_BODY = re.compile(

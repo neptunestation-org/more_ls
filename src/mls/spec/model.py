@@ -19,7 +19,8 @@ Predicates are single-key objects:  {"and": [...]}, {"or": [...]}, {"not": p}, {
   {"in_group": {"hierarchy", "key": term, "value": term}},
   {"now_between": {"from": term|null, "until": term|null}}, {"is_null": term}, {"opaque": name},
   {"has": [term, const]} (a constant label among an array column's elements, D88).
-Terms are single-key objects: {"col": c}, {"ctx": name}, {"const": v}, {"old": c}, {"new": c}.
+Terms are single-key objects: {"col": c}, {"ctx": name}, {"const": v}, {"old": c}, {"new": c},
+  {"char_length": {"col": c}} (the number of characters of a text column's value; NULL when it is NULL).
 """
 from __future__ import annotations
 
@@ -84,12 +85,19 @@ class NewRef(Strict):
     new: str
 
 
+class Length(Strict):
+    """#112: `char_length(c)`, the number of characters of a text column's value (an int term); `c` is
+    a column term ({"col"}, or {"old"}/{"new"} in a transition), so that rewriting a predicate onto a
+    trigger's old or new row reaches it."""
+    char_length: "Term"
+
+
 def _single_key(v: Any) -> str:
     if isinstance(v, dict):
         if len(v) != 1:
             return "?"
         return next(iter(v))
-    for tag in ("col", "ctx", "const", "old", "new", "cmp", "in", "member", "in_group", "now_between",
+    for tag in ("col", "ctx", "const", "old", "new", "char_length", "cmp", "in", "member", "in_group", "now_between",
                 "is_null", "has", "opaque", "and", "or", "not", "lit", "owner", "bypassrls", "rls", "bypass", "inlined", "delegate"):
         if hasattr(v, tag) or hasattr(v, tag + "_"):
             return tag
@@ -103,10 +111,14 @@ Term = Annotated[
         Annotated[Const, Tag("const")],
         Annotated[OldRef, Tag("old")],
         Annotated[NewRef, Tag("new")],
+        Annotated[Length, Tag("char_length")],
     ],
     Discriminator(_single_key, custom_error_type="invalid_term",
-                  custom_error_message="a term is one of {col}, {ctx}, {const}, {old}, {new}"),
+                  custom_error_message="a term is one of {col}, {ctx}, {const}, {old}, {new}, {char_length}"),
 ]
+
+
+Length.model_rebuild()
 
 
 # ----------------------------------------------------------------------------- predicates

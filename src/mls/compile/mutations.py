@@ -23,6 +23,7 @@ class Mutation(str, Enum):
     CARDINALITY_OFF_BY_ONE = "cardinality_off_by_one"  # n > max instead of n + 1 > max
     CARDINALITY_NO_LOCK = "cardinality_no_lock"      # skip the parent-row lock (concurrency)
     IN_DROP_LAST = "in_drop_last"                    # IN list without its last constant
+    LENGTH_NULL_ZERO = "length_null_zero"            # #112: char_length of a NULL text as 0, not NULL
     HAS_NULL_ELEMENT_FALSE = "has_null_element_false"  # a label test reads a NULL element as no match (FALSE)
     CITEXT_AS_TEXT = "citext_as_text"                # compare a citext column as text (case-sensitive)
     REPLACE_KEEPS_FOREIGN = "replace_keeps_foreign"  # drop only the declared names on an adopted table
