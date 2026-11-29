@@ -89,10 +89,14 @@ def test_a_nullable_membership_value_is_accepted_and_hides_the_row():
 
 
 def test_type_mismatch_and_ordering_on_uuid():
+    """#113: uuids are ordered (by their bytes); text keeps equality only."""
     d = base()
     d["rules"][0]["using"]["and"][1]["cmp"] = [{"col": "owner_id"}, "<", {"ctx": "uid"}]
-    errs = errors(d)
-    assert has(errs, "$.rules[0].using.and[1].cmp", "operator < is not allowed on uuid")
+    assert not [e for e in errors(d) if "operator" in e.message]
+    d = base()
+    d["tables"]["docs"]["columns"]["title"] = {"type": "text", "nullable": True}
+    d["rules"][0]["using"]["and"][1]["cmp"] = [{"col": "title"}, "<", {"const": "m"}]
+    assert has(errors(d), "$.rules[0].using.and[1].cmp", "operator < is not allowed on text")
     d = base()
     d["rules"][0]["using"]["and"][1]["cmp"] = [{"col": "level"}, "=", {"ctx": "uid"}]
     assert has(errors(d), "$.rules[0].using.and[1].cmp", "type mismatch: int = uuid")

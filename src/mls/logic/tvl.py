@@ -115,6 +115,20 @@ def has_parent_fun(hierarchy: str, tag: str | None = None) -> FunDecl:
     return fun(f"hier.{hierarchy}" + (f"@{tag}" if tag else "") + ".has_parent", Sort.INT)
 
 
+UUID_BASE = 2 ** 64  # past every interned text id (1000 + n), below which no uuid constant falls
+
+
+def _uuid_value(value: str) -> int | None:
+    """The 128-bit value of a canonical (lower-case, hyphenated) uuid literal, else None: a text
+    that only looks like a uuid in another case is another text value."""
+    import uuid
+    try:
+        u = uuid.UUID(value)
+    except ValueError:
+        return None
+    return u.int if str(u) == value else None
+
+
 @dataclass
 class Encoder:
     spec: Spec
@@ -160,7 +174,10 @@ class Encoder:
 
     def const_id(self, value: str) -> int:
         if value not in self.consts:
-            self.consts[value] = 1000 + len(self.consts)
+            u = _uuid_value(value)
+            # #113: a uuid in its canonical form is its 128-bit value, past every interned id, so that
+            # `<` on uuids is Postgres's (bytewise, the order of those values); other text is interned
+            self.consts[value] = UUID_BASE + u if u is not None else 1000 + len(self.consts)
         return self.consts[value]
 
     def term(self, t, row: str, table: str) -> tuple[Term, Term]:

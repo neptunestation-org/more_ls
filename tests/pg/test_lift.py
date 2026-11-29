@@ -1097,3 +1097,11 @@ def test_a_variadic_argument_is_the_array_it_passes():
     sql = inline_functions("level_in(level, VARIADIC ARRAY[2, 3])", "docs", set(env.tables["docs"]), helpers, [])
     r, _ = do(sql, env=env)
     assert r.kind == "lifted" and r.pred == {"in": [{"col": "level"}, [{"const": 2}, {"const": 3}]]}, (sql, r.reasons)
+
+
+def test_a_check_ordering_two_uuid_columns_lifts():
+    """#113 (tokenqube's `dm_rooms`): `CHECK (user1_id < user2_id)` stores each unordered pair once;
+    uuids are ordered (by their bytes), and a check may compare two columns of its row."""
+    env = env_of(user1_id=("uuid", False), user2_id=("uuid", False))
+    r, _ = do("(user1_id < user2_id)", scope="check", env=env)
+    assert r.kind == "lifted" and r.pred == {"cmp": [{"col": "user1_id"}, "<", {"col": "user2_id"}]}, r.reasons

@@ -39,7 +39,7 @@ IDENT = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
 CATALOG_IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,62}$")
 CATALOG_IDENT_FIX = ("letters of either case, digits and underscores, starting with a letter or an underscore, "
                      "at most 63 characters (rename it, or leave the table out of the spec)")
-ORDERED_TYPES = {"int", "bigint", "timestamp"}
+ORDERED_TYPES = {"int", "bigint", "timestamp", "uuid"}  # #113: uuids in byte order
 # D54: a bypass path as drift spells it (`pg/catalog.py:bypass_paths`)
 BYPASS_PATH = re.compile(r'view\s+[\w."$]+|function\s+[\w."$]+\s*\([^()]*\)')
 INLINED = re.compile(r'function\s+[\w."$]+\s*\([^()]*\)\s+md5\s+[0-9a-f]{32}')

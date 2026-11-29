@@ -2519,3 +2519,20 @@ fragment's negation rule).**
   project.  The policy stays an opaque block, and the draw's share counts it as not expressible;
   if later draws bring the shape again, the decision is revisited with their counts.
 
+
+**D122. Uuids are ordered (#113).**
+
+- *Context:* takeover draw 2 (tokenqube) stores each pair of users once with `CHECK (user1_id <
+  user2_id)` on `dm_rooms`.  Comparing two columns of a row was already allowed outside policies;
+  what refused it was uuid's place among the equality-only types, because a uuid constant was
+  interned (`1000 + n`, in the order the encoder met it), which says nothing about the order.
+- *Decision:* uuid is an ordered type.  A uuid constant in its canonical form (lower case,
+  hyphenated) is encoded as its 128-bit value plus 2^64, past every interned text id; Postgres
+  orders uuids by their bytes, which is the order of those values, so every database state is a
+  model of the encoding and `<`, `<=`, `>`, `>=` are exact.  A text constant that only looks like a
+  uuid in another case keeps an interned id (as text it is another value).  Policies keep their
+  `column op (context | constant)` rule: no takeover has needed two columns there, and the index
+  rule (one condition per atom) is stated for that shape.
+- *Tests:* `test_tvl.py` (the order holds whatever order the constants are met in), `test_lift.py`
+  (the check lifts), the template fixture `uuid_order_spec` (Postgres 15–18, mutation `CHECK_NAIVE`).
+

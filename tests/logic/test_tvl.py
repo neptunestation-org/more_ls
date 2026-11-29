@@ -117,3 +117,24 @@ def test_subsumption_needs_the_three_valued_negation():
     res = solve([t2, *enc.side_conditions], t1)                           # three-valued: a counterexample
     assert res.status == "refuted"
     assert res.model.var("r.a.null", Sort.BOOL) is True if hasattr(res.model, "var") else True
+
+
+def test_uuids_are_ordered_as_postgres_orders_them():
+    """#113: Postgres orders uuids by their bytes, the order of their 128-bit values.  A uuid
+    constant encodes as that value (offset past the interned text ids), so `u < c` is exact
+    whatever order the constants are interned in, and a stored row equal to the larger constant
+    cannot be below the smaller one."""
+    from pydantic import TypeAdapter
+
+    from mls.logic.solve import solve
+    from mls.logic.term import FALSE
+    from mls.spec.model import Pred
+
+    hi, lo = "f0000000-0000-0000-0000-000000000000", "0f000000-0000-0000-0000-000000000000"
+    enc = Encoder(SPEC)
+    eq_hi = enc.T(TypeAdapter(Pred).validate_python({"cmp": [{"col": "u"}, "=", {"const": hi}]}), "r", "t")
+    below_lo = enc.T(TypeAdapter(Pred).validate_python({"cmp": [{"col": "u"}, "<", {"const": lo}]}), "r", "t")
+    assert solve([eq_hi, *enc.side_conditions], Not(below_lo)).proved
+    assert enc.const_id(lo) < enc.const_id(hi) and enc.const_id("x") < enc.const_id(lo)
+    # a text constant that only looks like a uuid in another case is another text value
+    assert enc.const_id(hi.upper()) != enc.const_id(hi)

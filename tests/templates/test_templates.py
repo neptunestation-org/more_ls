@@ -19,6 +19,7 @@ CASES = {
     "policy_restrictive": (specs.policy_spec, Mutation.POLICY_DROP_RESTRICTIVE, None),
     "in": (specs.in_spec, Mutation.IN_DROP_LAST, None),
     "check": (specs.check_nullable_spec, Mutation.CHECK_NAIVE, None),
+    "check_uuid_order": (specs.uuid_order_spec, Mutation.CHECK_NAIVE, None),  # #113
     "transition": (specs.transition_nullable_spec, Mutation.TRANSITION_NAIVE, None),
     "fk": (specs.fk_spec, Mutation.FK_MATCH_FULL, None),
     "fk_deferred": (specs.deferred_spec, Mutation.FK_MATCH_FULL, None),  # #35

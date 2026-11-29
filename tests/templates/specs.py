@@ -136,6 +136,16 @@ def check_nullable_spec() -> Spec:
     return make(d)
 
 
+def uuid_order_spec() -> Spec:
+    """#113 (tokenqube's `dm_rooms`): a check that orders two uuid columns, as Postgres orders uuids
+    (by their bytes); a NULL reviewer makes the comparison UNKNOWN, which the check refuses."""
+    d = base()
+    d["tables"]["docs"]["columns"]["reviewer_id"] = {"type": "uuid", "nullable": True}
+    d["rules"].append({"id": "C1", "kind": "check", "name": "owner_before_reviewer", "table": "docs",
+                       "predicate": {"cmp": [{"col": "owner_id"}, "<", {"col": "reviewer_id"}]}})
+    return make(d)
+
+
 def transition_nullable_spec() -> Spec:
     d = base()
     d["rules"].append({"id": "T1", "kind": "transition", "name": "owner_immutable", "table": "docs",
