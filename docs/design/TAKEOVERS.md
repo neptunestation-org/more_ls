@@ -146,12 +146,16 @@ project's rules; it was not established policy by policy, as step 5 now does.
 | postgrest-starter-kit (11-25) | chosen | session settings (PostgREST claims, read through helper functions), S, views as the API | 2, 1 | 0 / 0 | yes | — | — | 1 (#91) | 1 (#92) | 1 (#93) | first try | 12 | deployed, drift none, 2 proved |
 | neutree (11-26) | chosen | plain PG with GoTrue's `auth.uid()` (read as the Supabase identity), L, Kubernetes-style composite columns, RBAC through plpgsql definer helpers | 31, 93 | 119 / 147 | yes, after one schema change (org units need a parent id and a depth), but for two NULL-element edge cases | — | — | 0 | 3 (#94 #95 #97; #100 #101 open) | 1 (#96) | not run | — | import only |
 | logto (11-29) | chosen | database roles (a login role per tenant, `current_user`), L, tenant isolation through the tenant table, cross-table CHECKs through plpgsql helpers | 79, 153 | 76 / 0 | yes; the cross-table CHECKs as inclusions, stricter (same tenant); not the trigger that fills `tenant_id` (#106) | 0 (#106 open) | 168 / 244 | 1 (#103) | 3 (#104 #105; #106 open) | 3 (#102 #107; #108 open) | run 2, first try (run 1: 1 repair round, two ambiguous sentences) | 396 | deployed in a clone, drift none, 79 proved |
+| tokenqube (11-29) | drawn 2 | Supabase JWT, L, owners, DM rooms with two member columns, marketplace parties, guilds, friends both ways; migrations incomplete (51 of 2,024 statements never load) | 175, 352 | 29 / — (import not fixed) | partly: all but a pattern owned through a non-unique pair, a two-column CHECK and two length CHECKs; `call_signals` after a schema change (its polymorphic `room_id`) | 2 (#112 #113), 1 declined (#114) | 438 / 442 | 1 (#110) | 1 (#111) | 0 | not run (step 6 skipped) | — | steps 2–5 |
 
 Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 
 | k | Repository (commit) | Tries | Outcome |
 |---|---|---|---|
 | 1 | Nasalciuc/BBC-AI-Chatbot-Admin-Panel (760ad7f) | 2 | ineligible under the amended rule: 13 policies, all `to service_role using (true)` |
+| 2 | ThaCheesyMen/tokenqube (e7abeba) | 3 | taken over (rule 1 as amended: 1,973 of 2,024 statements load) |
+| 3 | Akshat19244/dinevibe-flavor-find (1e80d1e) | 17 | to re-run under rule 1 as amended (its policies read `profiles`, which no migration creates) |
+| 4 | carosellagiuliano-max/ClaudeDesktop (be067f4) | 2 | to re-run under rule 1 as amended (840 of 898 statements load) |
 
 postgrest-starter-kit, the first row chosen by the program (empty identity cell, unexercised
 pattern), loaded unchanged as the superuser its Docker setup uses.  Its claims come through helper
@@ -363,8 +367,16 @@ A drawn project is skipped only for a reason fixed in advance, and the skip is l
 repository, reason) under the log's table, since dropping the hard ones would bias the share
 upward:
 
-1. it does not load on a stock image (`postgres` or `supabase/postgres`) from its own migrations,
-   with at most two documented setup steps;
+1. fewer than five eligible policies load.  The migrations are run on a stock image (`postgres`, or
+   `supabase/postgres` with what a new Supabase project has before its migrations: the
+   `extensions` schema on the search path with `uuid-ossp` and `pgcrypto`, the `storage` schema's
+   tables and the `supabase_realtime` publication), in order, statement by statement, each in its
+   own transaction; the statements that fail are run again, in order, in later passes until a pass
+   loads none.  What still fails was never in force and is not scored: the row lists how many
+   statements, and the policies among them.  The takeover is of the database the migrations build.
+   (Amended twice during draws 1–4: three of the first four eligible draws had migrations out of
+   order, and none was complete, its tables partly made outside the migrations.  The rule applies
+   to every draw, earlier ones re-run under it.)
 2. its policies are dead: no role the application connects as is granted the tables;
 3. it is a copy of a project already run (same policies up to names).
 

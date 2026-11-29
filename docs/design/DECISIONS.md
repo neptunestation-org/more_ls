@@ -2507,3 +2507,15 @@ fragment's negation rule).**
   The fix names both ways out (drop the object the rule replaces, or rename the rule).
 - *Tests:* `test_filtered_inclusion.py` (a CHECK and a function of the inclusion's names).
 
+
+**D121. A relation's pair stays unique (#114, declined).**
+
+- *Context:* takeover draw 2 (tokenqube) reads a pattern the user owns through `user_owned_themes`,
+  which is unique on `(user_id, theme_id)`; two owned themes can share a pattern, so
+  `(user_id, pattern_id)` is not unique, and a unique constraint would be wrong for the data.
+- *Decision:* declined.  The pair's uniqueness is what makes a filtered relation's row axiom an iff
+  (D61), and a hop or an inclusion target needs it anyway.  Relaxing it for unfiltered base
+  relations alone would give the language two kinds of base relation, for one policy in one
+  project.  The policy stays an opaque block, and the draw's share counts it as not expressible;
+  if later draws bring the shape again, the decision is revisited with their counts.
+
