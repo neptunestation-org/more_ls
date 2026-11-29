@@ -287,6 +287,9 @@ union member the renderer does not cover.
   lookup (an upward hop's symbol, `up_row_axioms` adds `arr.has(x.c, e) → up(k, e)`), compiled `select unnest(c)`
   (`sql.elements_sql`), read back by the lifter; import drops chains only a hop policy read (`drop_unused_chains`);
   fixture `specs.element_hop_spec`, mutation `ELEMENTS_FIRST_ONLY`.
+- D115 (#100): the parser reads `A UNION [ALL] B` (`Select.union`, every arm); the lifter reads it only as the whole
+  subquery of `in`, `= any (array(..))` or `exists` (`lift._union_arms`: the or of the arms, one unreadable arm keeps
+  it one opaque block) and refuses it elsewhere (`_has_union`); a union set helper inlines arm by arm.
 - D104 (#95): import inlines plpgsql helpers of guards and one `return` (`lift.plpgsql_body`); the lifter reads
   `(c) is [not] true` only over a test never UNKNOWN (IS NULL, IS TRUE, or a folded constant); a call whose inlined
   body holds an unreadable part quotes it in its note (`Env.unread_bodies`).

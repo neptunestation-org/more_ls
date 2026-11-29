@@ -123,7 +123,10 @@ accounts, so the policies stay opaque, now in finer parts (147 blocks for 119). 
 in MLS needed relations over composite fields (#97).  A second import after #97 reads the
 composite-field keys but still leaves 147 blocks: 145 reach `user_role_assignments()`, whose
 `UNION ALL` of four subject paths import does not split, one arm reading org-unit ancestors from a
-materialized path and one synthesizing rows from unnested role arrays (#100, open).  The row stays
+materialized path and one synthesizing rows from unnested role arrays.  Import now reads a union of
+membership subqueries as the or of its arms (#100), but neutree's arms still stay opaque: its helper
+is a row-returning function in FROM, under a definer plpgsql caller, with arms built from CTEs,
+`unnest` in FROM and synthesized rows.  The row stays
 import-only and does not count toward convergence.
 
 Step 5 on neutree, by hand against the skeleton (`mls check` only: the seed holds one role

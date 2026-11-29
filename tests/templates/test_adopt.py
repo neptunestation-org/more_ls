@@ -1059,6 +1059,59 @@ def test_a_set_returning_helper_is_read_as_the_membership_its_body_is(pg_dsn, tm
             admin.execute(f'drop database if exists "{dbname}"')
 
 
+UNION_HELPER_SQL = """
+create table app_public.org_admins (org_id uuid not null references app_public.orgs,
+  user_id uuid not null references app_public.users, primary key (org_id, user_id));
+alter table app_public.org_admins enable row level security;
+create policy select_own on app_public.org_admins for select to visitor using (user_id = app_public.current_user_id());
+grant select on app_public.org_admins to visitor;
+create function app_public.current_user_org_ids() returns setof uuid as $f$
+  select org_id from app_public.org_members where user_id = app_public.current_user_id()
+  union all
+  select a.org_id from app_public.org_admins a where a.user_id = app_public.current_user_id();
+$f$ language sql stable security definer set search_path to pg_catalog, public, pg_temp;
+alter table app_public.orgs enable row level security;
+create policy select_member on app_public.orgs for select to visitor
+  using (id in (select app_public.current_user_org_ids()));
+create policy select_direct on app_public.orgs for update to visitor
+  using (exists (select 1 from app_public.org_members m where m.org_id = orgs.id
+                   and m.user_id = app_public.current_user_id()
+                 union
+                 select 1 from app_public.org_admins a where a.org_id = orgs.id
+                   and a.user_id = app_public.current_user_id()));
+grant select, update on app_public.orgs to visitor;
+"""
+
+
+def test_a_union_of_memberships_imports_as_the_or_of_its_arms(pg_dsn, tmp_path, capsys):
+    """#100: a set-returning helper whose body is a UNION ALL of two lookups, and an EXISTS over a
+    UNION written in the policy, read as the or of two memberships; the import round-trips through
+    `check --dsn`."""
+    dbname = "mls_union_helper_import"
+    with psycopg.connect(pg_dsn, autocommit=True) as admin:
+        admin.execute(f'drop database if exists "{dbname}"')
+        admin.execute(f'create database "{dbname}"')
+    dsn = psycopg.conninfo.make_conninfo(pg_dsn, dbname=dbname)
+    try:
+        with psycopg.connect(dsn, autocommit=True) as conn:
+            conn.execute(GRAPHILE_SQL + UNION_HELPER_SQL)
+        out = tmp_path / "before.json"
+        assert main(["import", "--dsn", dsn, "--schema", "app_public", "--out", str(out)]) == 0, capsys.readouterr()
+        err = capsys.readouterr().err
+        d = json.loads(out.read_text())
+        assert not d.get("opaques"), (d.get("opaques"), err)
+        for name in ("select_member", "select_direct"):
+            rule = next(r for r in d["rules"] if r["table"] == "orgs" and r["name"] == name)
+            arms = rule["using"]["or"]
+            assert [(d["relations"][a["member"]["relation"]]["table"], a["member"]["key"], a["member"]["value"])
+                    for a in arms] == [("org_members", {"ctx": "current_user_id"}, {"col": "id"}),
+                                       ("org_admins", {"ctx": "current_user_id"}, {"col": "id"})], rule
+        assert main(["check", str(out), "--dsn", dsn, "--schema", "app_public"]) == 0, capsys.readouterr()
+    finally:
+        with psycopg.connect(pg_dsn, autocommit=True) as admin:
+            admin.execute(f'drop database if exists "{dbname}"')
+
+
 def test_a_policy_with_no_expression_imports_as_granting_nothing(brownfield):
     """#81 (midday): Postgres grants nothing through a permissive policy whose USING is missing
     (select, update, delete; an update with only WITH CHECK too), or an insert policy whose WITH

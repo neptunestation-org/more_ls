@@ -231,6 +231,7 @@ class Select(Node):
     table_alias: str | None
     where: Node | None
     joins: list[tuple[str, str | None, Node]] = field(default_factory=list)  # inner joins: (table, alias, on)
+    union: list[Select] = field(default_factory=list)  # #100: of `A UNION [ALL] B ...`, every arm (A first)
 
 
 @dataclass
@@ -548,6 +549,22 @@ class Parser:
         return args
 
     def select(self) -> Select:
+        """A subquery: one SELECT, or (#100) a UNION [ALL] of them: the first arm's fields, every arm
+        (each with its own span) in `union`."""
+        start = self.peek().pos
+        arms = [self.simple_select()]
+        while self.is_kw("union"):
+            self.take()
+            if self.is_kw("all", "distinct"):
+                self.take()
+            arms.append(self.simple_select())
+        if self.is_kw("intersect", "except"):
+            raise Unreadable(f"{self.peek().text.upper()} in a subquery")
+        if len(arms) == 1:
+            return arms[0]
+        return self.span(replace(arms[0], union=arms), start)
+
+    def simple_select(self) -> Select:
         start = self.peek().pos
         if self.is_kw("with"):  # #101: the compiled way up a hierarchy is a recursive query
             raise Unreadable("a recursive query (WITH RECURSIVE), such as a walk up a hierarchy's parents: MLS "
@@ -575,7 +592,7 @@ class Parser:
             if self.is_kw("where"):
                 self.take()
                 where = self.expr()
-            if self.is_kw("group", "order", "limit", "having", "union", "intersect", "except"):
+            if self.is_kw("group", "order", "limit", "having"):
                 raise Unreadable(f"{self.peek().text.upper()} in a subquery")
         return self.span(Select(target, alias, table, table_alias, where, joins), start)
 
@@ -804,6 +821,30 @@ def _const(node: Node) -> Node | None:
     return node if isinstance(node, (Str, Num, Bool, Null)) else None
 
 
+def _union_arms(node: Node) -> list[Node] | None:
+    """#100: an EXISTS, IN or `= ANY (ARRAY(..))` over a UNION, as one such node per arm (each spanning
+    its arm's text), or None for any other node."""
+    if isinstance(node, Exists) and node.select.union:
+        return [Exists(a, start=a.start, end=a.end) for a in node.select.union]
+    if isinstance(node, InSelect) and node.select.union and not node.negated:
+        return [InSelect(node.l, a, False, start=a.start, end=a.end) for a in node.select.union]
+    if isinstance(node, AnyOf) and isinstance(node.arr, ArrayQuery) and node.arr.select.union \
+            and (node.op, node.quant) == ("=", "any"):
+        return [AnyOf(node.l, "=", ArrayQuery(a, start=a.start, end=a.end), "any", start=a.start, end=a.end)
+                for a in node.arr.select.union]
+    return None
+
+
+def _has_union(node: Any) -> bool:
+    if isinstance(node, Select) and node.union:
+        return True
+    if isinstance(node, Node):
+        return any(_has_union(getattr(node, f.name)) for f in fields(node) if f.name not in ("start", "end"))
+    if isinstance(node, (list, tuple)):
+        return any(_has_union(x) for x in node)
+    return False
+
+
 def _role_call(node: Node) -> bool:
     """#86: Supabase's `auth.role()`, bare, cast, or in an InitPlan `(select auth.role())`."""
     while isinstance(node, Cast) or (isinstance(node, Select) and node.table is None):
@@ -952,6 +993,20 @@ class Lifter:
                 return {"not": self.part(other, not negated)}
         if isinstance(node, Not):
             return {"not": self.part(node.x, not negated)}
+        if (arms := _union_arms(node)) is not None:
+            # #100: a value is in a UNION [ALL] when it is in one arm, and an EXISTS over one holds
+            # when one arm has a row: the or of the arms, each read whole (one unreadable arm keeps
+            # the union one opaque block, since an arm alone is no text of the policy's own)
+            out = []
+            for arm in arms:
+                try:
+                    out.append(self.pred(arm, negated))
+                except Unreadable as e:
+                    raise Unreadable(f"an arm of a UNION, `{self.src(arm)}`: {e}") from None
+            return {"or": out}
+        if _has_union(node):
+            raise Unreadable("a UNION is read only as the whole subquery of an EXISTS, an IN or an "
+                             "`= ANY (ARRAY(..))`, each arm a membership subquery")
         if isinstance(node, IsNull):
             p = {"is_null": self.term(node.x)[0]}
             self.check(p, negated)
@@ -1781,7 +1836,7 @@ def lookup_calls(text: str, bodies: dict[str, str]) -> list[tuple[str, int, int,
 DEFINER_ALIAS = "mls_definer"  # the FROM alias of an inlined SECURITY DEFINER body (#41)
 SET_ALIAS = "mls_definer_set"  # #63: the base level of a set relation's helper, read as a set
 _FUNC_SELECT = re.compile(r"^\s*select\s+(.*?)\s*;?\s*$", re.IGNORECASE | re.DOTALL)
-_FUNC_FROM = re.compile(r'\b(from|join)\s+((?:"?[a-z_][a-z0-9_]*"?\.)?"?[a-z_][a-z0-9_]*"?)(?=\s*(?:where\b|\)|$))',
+_FUNC_FROM = re.compile(r'\b(from|join)\s+((?:"?[a-z_][a-z0-9_]*"?\.)?"?[a-z_][a-z0-9_]*"?)(?=\s*(?:where\b|union\b|\)|$))',
                         re.IGNORECASE)
 _ARG_COL = re.compile(r'^"?([a-z_][a-z0-9_]*)"?$')
 _ARG_FIELD = re.compile(r'^\(\s*"?([a-z_][a-z0-9_]*)"?\s*\)\s*\.\s*"?([a-z_][a-z0-9_]*)"?$')

@@ -2399,3 +2399,28 @@ fragment's negation rule).**
   differential, mutation and import round trip; `test_composed.py` ties the element axiom to a
   stored row (refuted without it, and with the whole array as one value); the checker's refusals.
 - *Lean:* known gap.
+
+
+**D115. A union of membership subqueries is the or of its arms (#100; extends D46, D94).**
+
+- *Context:* neutree's permission check goes through a set-returning helper whose body is a
+  `UNION ALL` of four subject paths.  The lifter refused `UNION` in any subquery, so a helper whose
+  every arm is a membership it reads stayed opaque.  Measured on neutree first: splitting alone
+  leaves all 145 blocks opaque there (a definer plpgsql caller read whole or not at all, arms built
+  from CTEs, `unnest` in FROM and `ROW(..)` rows, and a first arm whose join is not on a unique
+  pair).  The value is generic: hand-written policies and helpers that union two lookups.
+- *Decision:* the parser reads `A UNION [ALL] B ...` as a subquery (`Select.union` holds every arm).
+  The lifter reads it only as the whole subquery of `col in (..)`, `col = any (array(..))` or
+  `exists (..)`: `x ∈ A ∪ B` iff `x ∈ A ∨ x ∈ B`, and an EXISTS over a union holds iff one arm has a
+  row, in three values too (an IN over a union is UNKNOWN exactly when the or of its arms is).  Each
+  arm is read as its own membership, with the caller-read check per arm.  One unreadable arm keeps
+  the whole union one opaque block: an opaque block is text of the policy's own, and an arm alone is
+  not.  A union anywhere else (a nested level of a chain, a context value's InitPlan, NOT IN) is
+  refused, so no arm is lost silently.  `INTERSECT` and `EXCEPT` stay refused.
+- *Import:* a set-returning helper (D94) whose body is a union is inlined as before; each arm's FROM
+  gets the definer alias, including an arm with no WHERE.
+- *Tests:* `tests/pg/test_lift.py` (the three shapes as PG 16 deparses them, an unreadable arm,
+  INTERSECT/EXCEPT, a union helper inlined); `tests/templates/test_adopt.py` imports a union
+  helper and an EXISTS over a union on PG 15–18 and checks the import against the catalog.
+- *Not done:* a set-returning helper of rows used as a FROM item (`exists (select 1 from f(x) r
+  where ..)`, neutree's shape) and arms from CTEs; neutree stays opaque as measured.

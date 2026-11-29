@@ -982,3 +982,57 @@ def test_a_hand_written_subquery_over_fields_is_a_membership():
         assert {k: m[k] for k in want} == want
         assert sink.env.relations[m["relation"]] == ("assignments", "spec.user_id", "spec.workspace")
         assert sink.env.conditions.get(m["relation"]) == where
+
+
+# ----------------------------------------------------------------------------- unions of membership subqueries
+UNION_IN = ("(tenant_id IN ( SELECT memberships.tenant_id\n   FROM memberships\n  WHERE (memberships.user_id = "
+            f"{UID})\nUNION ALL\n SELECT admins.tenant_id\n   FROM admins\n  WHERE (admins.user_id = {UID})))")
+UNION_EXISTS = ("(EXISTS ( SELECT 1\n   FROM memberships m\n  WHERE ((m.tenant_id = docs.tenant_id) AND "
+                f"(m.user_id = {UID}))\nUNION\n SELECT 1\n   FROM admins a\n  WHERE ((a.tenant_id = docs.tenant_id) "
+                f"AND (a.user_id = {UID}))))")
+UNION_ANY = (f"(tenant_id = ANY (ARRAY( SELECT memberships.tenant_id\n   FROM memberships\n  WHERE "
+             f"(memberships.user_id = {UID})\nUNION ALL\n SELECT admins.tenant_id\n   FROM admins\n  WHERE "
+             f"(admins.user_id = {UID}))))")
+
+
+@pytest.mark.parametrize("text", [UNION_IN, UNION_EXISTS, UNION_ANY], ids=["in", "exists", "any"])
+def test_a_union_of_membership_subqueries_is_the_or_of_its_arms(text):
+    """#100: a value is in a UNION [ALL] of subqueries when it is in one of them, and an EXISTS over
+    one holds when one arm has a row, so each arm is read as its own membership."""
+    env = env_of()
+    r, sink = do(text, env=env)
+    assert r.kind == "lifted", r.reasons
+    arms = r.pred["or"]
+    assert [sink.env.relations[a["member"]["relation"]] for a in arms] == \
+        [("memberships", "user_id", "tenant_id"), ("admins", "user_id", "tenant_id")]
+    assert all(a["member"]["key"] == {"ctx": "uid"} and a["member"]["value"] == {"col": "tenant_id"} for a in arms)
+
+
+def test_a_union_with_an_unreadable_arm_stays_one_opaque_block():
+    """One arm the lifter cannot read keeps the whole union opaque (an opaque block is a policy's
+    own text, and an arm alone is not), and the reason names the arm; INTERSECT and EXCEPT are
+    no union of memberships."""
+    r, sink = do(UNION_IN.replace("(admins.user_id = ", "((admins.user_id)::text ~~ 'x%'::text) AND (admins.user_id = "))
+    assert r.kind == "opaque" and len(sink.blocks) == 1, r.reasons
+    assert any("UNION" in x for x in r.reasons), r.reasons
+    nested = (f"(id IN ( SELECT docs_1.id\n   FROM docs docs_1\n  WHERE (docs_1.tenant_id IN {UNION_IN[13:-1]})))")
+    r, _ = do(nested)
+    assert r.kind == "opaque" and any("UNION is read only as the whole subquery" in x for x in r.reasons), r.reasons
+    for op in ("INTERSECT", "EXCEPT"):
+        r, _ = do(UNION_IN.replace("UNION ALL", op))
+        assert r.kind == "opaque" and any(op in x for x in r.reasons), r.reasons
+
+
+def test_a_set_returning_helper_whose_body_is_a_union_reads_as_its_arms():
+    """#100: `tenant_id in (select my_tenants())`, the helper's body a UNION of two lookups, is
+    inlined arm by arm (each arm's FROM aliased) and read as the or of two memberships."""
+    helpers = {"my_tenants": {"params": [], "set": True, "expr": function_body(
+        "select tenant_id from memberships where user_id = auth.uid()\n"
+        "union all select a.tenant_id from admins a where a.user_id = auth.uid()")}}
+    env = env_of()
+    sql = inline_functions("(tenant_id IN ( SELECT my_tenants() AS my_tenants))", "docs", set(env.tables["docs"]),
+                           helpers, [])
+    r, sink = do(sql, env=env)
+    assert r.kind == "lifted", (sql, r.reasons)
+    assert [sink.env.relations[a["member"]["relation"]] for a in r.pred["or"]] == \
+        [("memberships", "user_id", "tenant_id"), ("admins", "user_id", "tenant_id")]

@@ -1474,6 +1474,7 @@ assumed, with a note: `table <t>: view <v> runs as its owner <owner>, whom the p
 | `exists (select 1 from rel where rel.key = <ctx> and rel.value = t.col)` | `member` (noted as the slow per-row shape of FINDINGS) |
 | `exists (select 1 from A join B on B.k = A.v ... where A.key = <ctx> and Z.v = t.col)`, inner joins in any order, a table joined with itself under two aliases included (`from m a join m b on b.org = a.org`: the users who share an organization) | `member` over a composed relation, when the joins form one chain of hops from the table the key filters to the table the row correlates with; otherwise opaque |
 | any of the membership shapes above with more conditions on the relation table (`... and rel.role = any (array[...])`) | `member` over a relation with that condition (one relation per table, pair and condition, named `<table>_by_<columns>` unless the compiler's visibility policy names it); a condition the relation fragment cannot hold keeps the whole membership opaque |
+| `col in (A union [all] B ...)`, `col = any (array(A union B ...))`, `exists (A union B ...)`, each arm `A`, `B` a membership subquery of the same shape above | `or` of the arms' memberships: a value is in a union when it is in one arm; one arm the lifter cannot read keeps the whole union one opaque block |
 | `rel.key = 'const'` in a membership subquery with no context value | the membership's key (`member(r, key='const', ...)`); with two such constants and no context value the membership stays opaque |
 | `col = any ((select mls_reach_<h>(<ctx>))::t[])` | `in_group`, when the spec declares hierarchy `h` |
 | `col = any ((select mls_lookup_<r>(<ctx>))::t[])`, a lookup helper the compiler created | `member`, read from the helper's body as the subquery it holds; the relation keeps the helper's name (a helper without an argument is a relation without a key) |
@@ -1501,7 +1502,7 @@ reads as the membership its `exists` holds).  A helper that is one `select` stat
 set of uuid, integer, bigint or text values is read the same way where a policy selects from it,
 `x in (select f(..))` or `x = any(array(select f(..)))`: the subquery becomes the helper's
 `select`, so `id in (select current_user_member_organization_ids())` reads as the membership its
-body selects.  A plpgsql helper returning a boolean is read the same way when its body is guards
+body selects.  Its body may be a `union` of such selects, read as the `or` of their memberships.  A plpgsql helper returning a boolean is read the same way when its body is guards
 and one `return`: `begin if c then return false; end if; ... return e; end` reads as
 `(c) is not true and ... and (e)`, and a guard returning `true` as `(c) is true or ...`.  `(c) is
 not true` is in the fragment only where `c` is never UNKNOWN (an `is null` test, or a constant once
@@ -1534,7 +1535,7 @@ other function that is not an identity source or a compiler helper,
 `like` (an opaque block over the column, which the leakproof lint reports), a negated
 membership of a column (an anti-join), `unnest` anywhere but a nested level's selected array column, a membership subquery that joins tables other than as a chain of
 key lookups inside an `exists` (nested subqueries are composed relations too), an outer join, `IS TRUE` inside an expression (the fragment is three-valued), `CASE`,
-arithmetic.  The notes say which part of which policy stayed opaque and why.
+arithmetic, a `union` anywhere but the whole subquery of an `in`, an `= any (array(...))` or an `exists`, `intersect`, `except`.  The notes say which part of which policy stayed opaque and why.
 
 ### `mls fmt SPEC [--to json|terse] [--out FILE]`
 
