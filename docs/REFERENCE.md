@@ -69,6 +69,8 @@ table out of the spec.  MLS's own names (relation, hierarchy, opaque and context
 | `text` | `text` | `= <>` | ordering is not in the fragment; an adopted `varchar(n)` column is `text` |
 | `bool` | `boolean` | `= <>` | |
 | `timestamp` | `timestamptz` | via `now_between` only | no timestamp constants in v1 |
+| `date` | `date` | `= <> < <= > >=` with another `date` | no date constants |
+| `time` | `time` (without time zone) | `= <> < <= > >=` with another `time` | no time constants |
 | `uuid` | `uuid` | `= <> < <= > >=` (by bytes, as Postgres orders uuids) | constants are canonical UUID strings |
 | `enum` | the declared enum type | `= <>`, `in` | adopted tables only; constants are the type's labels |
 | `text[]` | `text[]` | `has` only | adopted tables only; an adopted `varchar[]` column is `text[]` |

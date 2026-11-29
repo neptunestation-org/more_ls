@@ -8,7 +8,7 @@ how to write them, and `docs/design/DECISIONS.md` why each choice was made.
 
 - Column values are integers (`int` or `bigint`: one sort, the type only bounds constants),
   text (compared for equality only in v1), enum labels (text from a fixed list, compared for
-  equality only), booleans, timestamps (modeled as integers), uuids (ordered as Postgres orders
+  equality only), booleans, timestamps, dates and times of day (each modeled as integers, ordered within its own type, with no constants), uuids (ordered as Postgres orders
   them, by their bytes: a uuid constant is encoded as its 128-bit value, so `<` between uuid columns,
   context values and constants is exact), arrays of text or enum labels
   (tested only for a constant label, §2), or NULL if the column is nullable.

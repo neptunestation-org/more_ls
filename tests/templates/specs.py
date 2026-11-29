@@ -158,6 +158,20 @@ def length_spec() -> Spec:
     return make(d)
 
 
+def date_time_spec() -> Spec:
+    """#116 (the salon app's opening hours and absences): checks that order two time columns and two
+    nullable date columns; a NULL date makes the comparison UNKNOWN, which the check refuses."""
+    d = base()
+    cols = d["tables"]["docs"]["columns"]
+    cols.update({"opens": {"type": "time", "nullable": False}, "closes": {"type": "time", "nullable": False},
+                 "start_date": {"type": "date", "nullable": True}, "end_date": {"type": "date", "nullable": True}})
+    d["rules"] += [{"id": "C1", "kind": "check", "name": "valid_hours", "table": "docs",
+                    "predicate": {"cmp": [{"col": "closes"}, ">", {"col": "opens"}]}},
+                   {"id": "C2", "kind": "check", "name": "valid_dates", "table": "docs",
+                    "predicate": {"cmp": [{"col": "end_date"}, ">=", {"col": "start_date"}]}}]
+    return make(d)
+
+
 def transition_nullable_spec() -> Spec:
     d = base()
     d["rules"].append({"id": "T1", "kind": "transition", "name": "owner_immutable", "table": "docs",

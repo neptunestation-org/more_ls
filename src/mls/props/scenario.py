@@ -52,6 +52,8 @@ def _render(spec: Spec, type_: str, v: int | None, consts: dict[int, str], now: 
         if v in consts:
             return consts[v]
         return f"{type_}#{v}"
+    if type_ in ("date", "time"):
+        return f"{type_}#{v}"  # #116: only its order to the row's other values of its type matters
     if type_ == "timestamp":
         if now is not None:
             d = v - now

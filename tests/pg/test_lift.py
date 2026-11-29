@@ -1118,3 +1118,16 @@ def test_the_length_of_a_text_column_lifts():
         assert r.kind == "lifted" and r.pred == want, (text, r.reasons)
     r, _ = do("(char_length(level) <= 5)", scope="check", env=env)
     assert r.kind != "lifted"
+
+
+def test_date_and_time_columns_and_their_order_lift():
+    """#116 (the salon app): `date` and `time` columns are ordered types; a check orders two of them."""
+    from mls.pg.lift import mls_type
+
+    assert mls_type("date") == "date" and mls_type("time without time zone") == "time"
+    env = env_of(open_time=("time", False), close_time=("time", False), start_date=("date", True),
+                 end_date=("date", True))
+    for text, want in (("(close_time > open_time)", [{"col": "close_time"}, ">", {"col": "open_time"}]),
+                       ("(end_date >= start_date)", [{"col": "end_date"}, ">=", {"col": "start_date"}])):
+        r, _ = do(text, scope="check", env=env)
+        assert r.kind == "lifted" and r.pred == {"cmp": want}, (text, r.reasons)

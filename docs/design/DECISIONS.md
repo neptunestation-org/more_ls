@@ -2559,3 +2559,18 @@ fragment's negation rule).**
   `test_check.py`, `test_lift.py`, `test_properties.py` (an invariant, and a counterexample that
   states the length), the template fixture `length_spec` (Postgres 15–18).  Lean: a known gap.
 
+
+**D124. Date and time columns (#116).**
+
+- *Context:* takeover draw 4 (a salon booking app) orders opening hours with `CHECK (close_time >
+  open_time)` on `time` columns and absences with `CHECK (end_date >= start_date)` on `date` columns.
+  MLS modelled neither type, so import left the columns out of the spec and the CHECKs unexpressed.
+- *Decision:* `date` and `time` (without time zone) are ordered types, encoded as integers as
+  `timestamp` is: Postgres orders each by its value, which an integer encoding of that value keeps.
+  Each compares only with its own type, and neither has constants (as `timestamp`, whose constants
+  wait on a decision about time zones); `now` stays a timestamp, so `now_between` bounds are still
+  timestamp columns.  `time with time zone` stays unmodelled (Postgres orders it by its UTC instant,
+  not its wall-clock value).
+- *Tests:* `test_check.py`, `test_lift.py`, the template fixture `date_time_spec` (Postgres 15–18,
+  mutation `CHECK_NAIVE`, a NULL date).
+

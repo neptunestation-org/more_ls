@@ -34,13 +34,16 @@ from mls.sqltext import pg_name
 from mls.spec.model import ARRAY_TYPES, CONTEXT_NOW, INT_RANGE, MAX_HOPS, ColType, Pred, Spec, pair_unique
 
 PG_TO_MLS: dict[str, ColType] = {"integer": "int", "bigint": "bigint", "text": "text", "boolean": "bool",
-                                 "timestamp with time zone": "timestamp", "uuid": "uuid", "citext": "citext"}
+                                 "timestamp with time zone": "timestamp", "uuid": "uuid", "citext": "citext",
+                                 "date": "date", "time without time zone": "time"}
 CAST_TO_MLS: dict[str, ColType] = {"uuid": "uuid", "integer": "int", "int": "int", "int4": "int", "bigint": "bigint",
                                    "int8": "bigint", "text": "text", "character varying": "text", "varchar": "text",
                                    "boolean": "bool", "bool": "bool", "timestamptz": "timestamp",
-                                   "timestamp with time zone": "timestamp", "citext": "citext"}
+                                   "timestamp with time zone": "timestamp", "citext": "citext", "date": "date",
+                                   "time": "time", "time without time zone": "time"}
 SQL_TYPE_OF: dict[ColType, str] = {"int": "integer", "bigint": "bigint", "text": "text", "bool": "boolean",
-                                   "timestamp": "timestamptz", "uuid": "uuid", "citext": "citext"}
+                                   "timestamp": "timestamptz", "date": "date", "time": "time", "uuid": "uuid",
+                                   "citext": "citext"}
 
 
 def mls_type(pg_type: str) -> ColType | None:

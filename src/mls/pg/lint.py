@@ -13,6 +13,8 @@ from mls.spec.model import Spec
 STATIC_NON_LEAKPROOF = {
     "text": ["~~ (LIKE)", "~~* (ILIKE)", "~ (regex)", "~* (regex, case-insensitive)", "<", "<=", ">", ">="],
     "timestamp": [],
+    "date": [],
+    "time": [],
     "int": [],
     "bigint": [],
     "bool": [],
@@ -21,7 +23,7 @@ STATIC_NON_LEAKPROOF = {
     "text[]": ["&&", "<", "<=", "<>", "<@", "=", ">", ">=", "@>"],  # anyarray's (D88)
     "enum[]": ["&&", "<", "<=", "<>", "<@", "=", ">", ">=", "@>"],
 }
-PG_TYPE = {"int": "integer", "bigint": "bigint", "text": "text", "bool": "boolean", "timestamp": "timestamptz", "uuid": "uuid",
+PG_TYPE = {"int": "integer", "bigint": "bigint", "text": "text", "bool": "boolean", "timestamp": "timestamptz", "date": "date", "time": "time", "uuid": "uuid",
            "enum": "anyenum", "text[]": "anyarray", "enum[]": "anyarray", "citext": "citext"}
 
 

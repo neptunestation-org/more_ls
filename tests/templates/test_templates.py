@@ -22,6 +22,7 @@ CASES = {
     "check_uuid_order": (specs.uuid_order_spec, Mutation.CHECK_NAIVE, None),  # #113
     "length": (specs.length_spec, Mutation.LENGTH_NULL_ZERO, None),  # #112
     "length_check": (specs.length_spec, Mutation.CHECK_NAIVE, None),  # #112
+    "date_time": (specs.date_time_spec, Mutation.CHECK_NAIVE, None),  # #116
     "transition": (specs.transition_nullable_spec, Mutation.TRANSITION_NAIVE, None),
     "fk": (specs.fk_spec, Mutation.FK_MATCH_FULL, None),
     "fk_deferred": (specs.deferred_spec, Mutation.FK_MATCH_FULL, None),  # #35

@@ -303,6 +303,8 @@ union member the renderer does not cover.
 - D123 (#112): the term `{"char_length": t}` (`Length`, terse `char_length(c)`, `t` a text column term), uninterpreted
   `tvl.TEXT_LENGTH` (`≥ 0`, exact on interned constants); harness `length_constants`; fixture `specs.length_spec`,
   mutation `LENGTH_NULL_ZERO`; scenarios state a text's length; Lean known gap.
+- D124 (#116): `date` and `time` are ordered column types (integers, no constants, own type only); fixture
+  `specs.date_time_spec`.
 - D104 (#95): import inlines plpgsql helpers of guards and one `return` (`lift.plpgsql_body`); the lifter reads
   `(c) is [not] true` only over a test never UNKNOWN (IS NULL, IS TRUE, or a folded constant); a call whose inlined
   body holds an unreadable part quotes it in its note (`Env.unread_bodies`).

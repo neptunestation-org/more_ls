@@ -39,7 +39,7 @@ IDENT = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
 CATALOG_IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,62}$")
 CATALOG_IDENT_FIX = ("letters of either case, digits and underscores, starting with a letter or an underscore, "
                      "at most 63 characters (rename it, or leave the table out of the spec)")
-ORDERED_TYPES = {"int", "bigint", "timestamp", "uuid"}  # #113: uuids in byte order
+ORDERED_TYPES = {"int", "bigint", "timestamp", "date", "time", "uuid"}  # #113: uuids in byte order; #116: date, time
 # D54: a bypass path as drift spells it (`pg/catalog.py:bypass_paths`)
 BYPASS_PATH = re.compile(r'view\s+[\w."$]+|function\s+[\w."$]+\s*\([^()]*\)')
 INLINED = re.compile(r'function\s+[\w."$]+\s*\([^()]*\)\s+md5\s+[0-9a-f]{32}')
@@ -273,6 +273,9 @@ class Checker:
         if ty == "timestamp":
             self.err(path, "timestamp constants are not supported in v1",
                      "compare with {\"ctx\": \"now\"} or use now_between")
+            return False
+        if ty in ("date", "time"):  # #116: ordered like timestamp, and like it without constants
+            self.err(path, f"{ty} constants are not supported", f"compare with another {ty} column of the row")
             return False
         return True
 

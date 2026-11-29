@@ -148,6 +148,10 @@ class ValueGen:
             return self.rnd.random() < 0.5
         if type_ == "timestamp":
             return self.now + dt.timedelta(days=self.rnd.choice([-3, -2, -1, 1, 2, 3]))
+        if type_ == "date":  # #116: a few days, so that two columns are equal, before or after
+            return dt.date(2026, 1, 1) + dt.timedelta(days=self.rnd.choice([0, 1, 2]))
+        if type_ == "time":
+            return dt.time(self.rnd.choice([8, 9, 10]), self.rnd.choice([0, 30]))
         if type_ == "enum":  # D59: the type's labels, every one of them
             return self.rnd.choice(self.spec.enums[enum])
         if type_ in ("text[]", "enum[]"):  # D88: up to three elements, the tested labels, NULL among them

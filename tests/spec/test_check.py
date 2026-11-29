@@ -1262,3 +1262,18 @@ def test_the_length_of_the_old_and_new_images():
     assert errors(d) == []
     d["rules"][0]["using"]["and"][1]["cmp"] = [{"char_length": {"ctx": "uid"}}, "=", {"const": 1}]
     assert has(errors(d), "$.rules[0].using.and[1].cmp[0].char_length", "char_length applies to a text column")
+
+
+def test_date_and_time_are_ordered_with_their_own_type_only():
+    """#116: a date compares with a date and a time with a time; neither has constants."""
+    d = base()
+    cols = d["tables"]["docs"]["columns"]
+    cols.update({"opens": {"type": "time", "nullable": False}, "closes": {"type": "time", "nullable": False},
+                 "due": {"type": "date", "nullable": True}})
+    d["rules"].append({"id": "C9", "kind": "check", "name": "hours", "table": "docs",
+                       "predicate": {"cmp": [{"col": "closes"}, ">", {"col": "opens"}]}})
+    assert errors(d) == []
+    d["rules"][-1]["predicate"]["cmp"] = [{"col": "closes"}, ">", {"col": "due"}]
+    assert any("type mismatch: time > date" in e.message for e in errors(d))
+    d["rules"][-1]["predicate"]["cmp"] = [{"col": "due"}, ">", {"const": "2026-01-01"}]
+    assert any("date constants are not supported" in e.message for e in errors(d))

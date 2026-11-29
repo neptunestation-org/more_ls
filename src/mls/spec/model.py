@@ -33,7 +33,8 @@ from typing import Annotated, Any, Literal, Union
 
 from pydantic import BaseModel, ConfigDict, Discriminator, Field, Tag, model_validator
 
-ColType = Literal["int", "bigint", "text", "bool", "timestamp", "uuid", "enum", "text[]", "enum[]", "citext"]
+ColType = Literal["int", "bigint", "text", "bool", "timestamp", "date", "time", "uuid", "enum", "text[]", "enum[]",
+                  "citext"]
 ARRAY_TYPES = ("text[]", "enum[]")  # D88: tested only by `has` with a constant label, compared with nothing
 # D53: the integer types differ only in range (the fragment has no arithmetic), so they compare
 # with each other and share the SMT sort; the range bounds constants
