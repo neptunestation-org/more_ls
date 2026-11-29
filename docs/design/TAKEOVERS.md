@@ -147,6 +147,12 @@ project's rules; it was not established policy by policy, as step 5 now does.
 | neutree (11-26) | chosen | plain PG with GoTrue's `auth.uid()` (read as the Supabase identity), L, Kubernetes-style composite columns, RBAC through plpgsql definer helpers | 31, 93 | 119 / 147 | yes, after one schema change (org units need a parent id and a depth), but for two NULL-element edge cases | — | — | 0 | 3 (#94 #95 #97; #100 #101 open) | 1 (#96) | not run | — | import only |
 | logto (11-29) | chosen | database roles (a login role per tenant, `current_user`), L, tenant isolation through the tenant table, cross-table CHECKs through plpgsql helpers | 79, 153 | 76 / 0 | yes; the cross-table CHECKs as inclusions, stricter (same tenant); not the trigger that fills `tenant_id` (#106) | 0 (#106 open) | 168 / 244 | 1 (#103) | 3 (#104 #105; #106 open) | 3 (#102 #107; #108 open) | run 2, first try (run 1: 1 repair round, two ambiguous sentences) | 396 | deployed in a clone, drift none, 79 proved |
 
+Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
+
+| k | Repository (commit) | Tries | Outcome |
+|---|---|---|---|
+| 1 | Nasalciuc/BBC-AI-Chatbot-Admin-Panel (760ad7f) | 2 | ineligible under the amended rule: 13 policies, all `to service_role using (true)` |
+
 postgrest-starter-kit, the first row chosen by the program (empty identity cell, unexercised
 pattern), loaded unchanged as the superuser its Docker setup uses.  Its claims come through helper
 functions, so the existing trusted-function identity read them with no new construct.  The wrong
@@ -343,9 +349,13 @@ log of every try (`--log`) is kept with the row.
 
 - **Seed**: `6e1c86900d8e979c8dac6dc21122d538f9a383d0`, the commit that fixed this protocol, chosen before any draw.  It is never
   changed; a new seed starts a new series, and draws from two series are not pooled.
-- **Eligible**: at least five `create policy` statements in the repository's SQL and policies on at
-  least three tables (counted in a shallow clone at the commit drawn).  An ineligible draw is logged
-  as such and the next k is drawn; eligibility is part of the population, not a skip.
+- **Eligible**: at least five policies, on at least three tables, that give a role without BYPASSRLS
+  some rows under a condition other than `true` (read in a shallow clone at the commit drawn).  A
+  project whose policies only restate what a trusted role already has (`to service_role using
+  (true)`) or open a table wholesale says nothing about what the language can express.  An
+  ineligible draw is logged as such and the next k is drawn; eligibility is part of the population,
+  not a skip.  This rule was amended after draw 1, which the first rule (five policies on three
+  tables) admitted with only `to service_role using (true)` policies; draws are pooled from draw 2.
 - **The claim** is about this population, which is mostly small projects; the log states the size
   mix (S, M, L) of the draws it pools.
 
