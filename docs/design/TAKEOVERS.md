@@ -12,6 +12,7 @@ adds one row to the log; the next project is chosen from the coverage table, not
 - [What a row records](#what-a-row-records)
 - [Log](#log)
 - [Coverage](#coverage)
+- [Drawing a project](#drawing-a-project)
 - [Choosing the next project](#choosing-the-next-project)
 - [Candidates](#candidates)
 
@@ -35,6 +36,26 @@ is.  So fixes are counted by class, projects by size, and the claim we test is a
 **Converged, provisionally,** means: three consecutive takeovers, each in a coverage cell no earlier
 takeover filled, with no class A fix.  Any class A fix resets the count.
 
+The first question has the convergence test that matters most: **is the language closed?**  Does
+a project nobody chose for its novelty still need a change to what MLS can say?  Import may keep
+needing work for as long as projects write SQL in new ways; that is question 2 and is not counted
+here.  Two numbers per takeover answer it, and both are needed, since either alone can be gamed (a
+language never changed because every gap was declined is not closed, and a high share bought by a
+construct per project is not closed either):
+
+- **Language changes (L)**: the changes to what a spec can say or what it means, made because of
+  this takeover (see [Classes of fix](#classes-of-fix)).
+- **Share**: of the objects in scope (protocol step 5), the fraction expressible with the language
+  as it stood when the project was loaded, as is or after a schema change a careful designer would
+  accept.
+
+**Language closed, provisionally,** means: n consecutive *drawn* takeovers (see
+[Drawing a project](#drawing-a-project)) with L = 0, and a pooled share over them of at least 95%.
+Any language change, from a drawn takeover or any other work, resets n to 0: the claim is about the
+language as it stands.  With no change in n independent draws, the 95% upper bound on the chance
+that the next drawn project needs one is 1 − 0.05^(1/n): 45% at n = 5, 26% at n = 10, 14% at
+n = 20.  The log states n and that bound; "closed, provisionally" is claimed from n = 10.
+
 ## Classes of fix
 
 Every issue a takeover files, and every fix made without one, gets exactly one class, recorded in
@@ -51,9 +72,20 @@ the issue body (`Class: A`) and in the log.
 
 When an issue is both, it takes the higher class (A over B over C).
 
+**Language change** is orthogonal to class.  It is a change to the spec model or to
+`docs/SEMANTICS.md` beyond wording: a construct, a field, a property template, a type, or a changed
+meaning of one (so a class A fix in the semantics, a NULL handled where it was not, counts too).
+Import, the compiler's templates, the CLI and the proofs' encoding of meanings that do not change
+are not language changes.  A B (language) gap found in a takeover is either fixed (L counts it) or
+**declined**: a decision in DECISIONS saying why (it serves one project; it would leave the
+decidable fragment; a schema change is the better answer), the issue closed `wontfix`, and the
+objects it covers counted against the share.
+
 ## Protocol
 
-1. **Choose** the project from [Coverage](#coverage) and record in its row which cell it fills and why.
+1. **Draw or choose** the project.  A drawn project is the next in the frame's order
+   ([Drawing a project](#drawing-a-project)); a chosen one comes from [Coverage](#coverage).  Record
+   which in the row, and for a chosen one the cell it fills and why.
 2. **Load** it into a throwaway database (the scratchpad loaders; `supabase/postgres` for Supabase
    projects, plain `postgres` otherwise) with its own migrations, unchanged except where the row says.
 3. **Measure before fixing.**  Run both imports and record tables, policies, opaque blocks and
@@ -64,6 +96,13 @@ When an issue is both, it takes the higher class (A over B over C).
    against the imported skeleton (a measurement, not the spec that is deployed), check it, and
    compare it with the original on the loaded data.  Record each as expressible, expressible after
    a schema change (which), or not expressible (the construct missing, filed as B (language)).
+   Then score the share against the language as it stood at step 2, over every **object in scope**,
+   counted one per object (a policy, a CHECK, a trigger on one table): the policies, the CHECK
+   constraints, and the triggers that refuse a write or set a column from the caller's identity.
+   Out of scope, and listed without being scored: plain foreign keys (an inclusion states one, and
+   one left foreign weakens nothing), triggers that maintain data (timestamps, normalization,
+   derived columns, clean-up), and functions no policy, constraint or in-scope trigger reaches.
+   A pattern applied to every table weighs by every table: it is what the project enforces.  Fixes made during this takeover do not raise its share; they show as L.
 6. **Takeover**: requirements, `mls generate` (record attempts and repair rounds), approval, prove,
    diff, check, preflight, compile, deploy, drift, status.  Record the outcome.
 7. **Close the row** with the numbers below and one sentence on what the project taught.
@@ -74,10 +113,13 @@ When an issue is both, it takes the higher class (A over B over C).
 | Column | Meaning |
 |---|---|
 | Project | repository, and the date the takeover ended |
+| Draw | `drawn k` (the k-th draw of the frame) or `chosen` |
 | Cell | platform / identity, size, the patterns it exercises (see [Coverage](#coverage)) |
 | Tables, policies | governed tables and today's policies, at load |
 | Opaque, first / final | opaque blocks on the first import (before any fix) / after the fixes |
 | Expressible | question 1: yes; yes after a schema change; partly (what is not); — not established |
+| L | language changes this takeover made (decisions), and the gaps declined |
+| Share | objects in scope expressible with the language as loaded, as `expressible / in scope` |
 | A, B, C | fixes by class, with their issues |
 | Generate | attempts and repair rounds of the run that was approved |
 | Properties | properties proved in the approved spec |
@@ -90,20 +132,20 @@ baselines were not recorded before the fixes, so "—" marks what is not known, 
 were assigned after the fact.  Their "yes" in Expressible means an approved spec stated the
 project's rules; it was not established policy by policy, as step 5 now does.
 
-| Project | Cell | Tables, policies | Opaque first / final | Expressible | A | B | C | Generate | Props | Outcome |
-|---|---|---|---|---|---|---|---|---|---|---|
-| scarpar (11-23) | Supabase JWT, M, ownership through parents | — | — / — | yes | 1 (#58) | 6 (#56 #57 #59 #60 #61 #62) | 1 (#55) | run 21 | — | approved |
-| aural-oss (11-23) | Supabase JWT, M, filtered owner rule | — | — / — | yes | 0 | 1 (#54) | 0 | run 22 | — | approved |
-| chatbot-ui (11-23) | Supabase JWT, L, parent-flag sharing | —, 79 | 8 / 0 | yes | 0 | 1 (#63) | 3 (c0469e2) | not run | — | import only |
-| basejump (11-23) | Supabase JWT, M, accounts with roles, own schema | —, 14 | 10 / 4 | — | 0 | 1 (#64) | 0 | not run | — | import only |
-| supabase-tenant-rbac (11-24) | Supabase JWT, S, RBAC in text[] claims, own schema | 7, 14 | 14 / — | yes | 1 (#67) | 3 (#65 #66 #68) | 2 (#69 #70) | run 6 | — | deployed, drift none, 7 proved |
-| graphile/starter (11-25) | plain PG, function identity, M, own schemas, citext | —, — | — / — | yes | 0 | 5 (#72 #73 #74 #75 #76) | 3 (#71 #77 #78) | run 2, first try | — | deployed, drift none, 6 proved |
-| midday (11-25) | Supabase JWT, L, teams, helpers in another schema | 49, 110 | — / 0 | yes | 3 (#81 #83 #84) | 2 (#80 #82) | 1 (#79) | run 1, first try | 221 | deployed, drift none, 49 proved |
-| nextbase (11-25) | Supabase JWT, S, `to public` policies, `auth.role()` | 3, 12 | — / — | yes | 1 (#85) | 1 (#86) | 2 (#87 #88) | first try | 43 | deployed, drift none, 3 proved |
-| slack-clone (11-25) | Supabase JWT, S, RBAC through a role claim and `authorize()` | 5, 13 | — / 0 | yes | 0 | 2 (#89 #90) | 1 (b3e95f4) | 1 repair round | 34 | deployed, drift none, 5 proved |
-| postgrest-starter-kit (11-25) | session settings (PostgREST claims, read through helper functions), S, views as the API | 2, 1 | 0 / 0 | yes | 1 (#91) | 1 (#92) | 1 (#93) | first try | 12 | deployed, drift none, 2 proved |
-| neutree (11-26) | plain PG with GoTrue's `auth.uid()` (read as the Supabase identity), L, Kubernetes-style composite columns, RBAC through plpgsql definer helpers | 31, 93 | 119 / 147 | yes, after one schema change (org units need a parent id and a depth), but for two NULL-element edge cases | 0 | 3 (#94 #95 #97; #100 #101 open) | 1 (#96) | not run | — | import only |
-| logto (11-29) | database roles (a login role per tenant, `current_user`), L, tenant isolation through the tenant table, cross-table CHECKs through plpgsql helpers | 79, 153 | 76 / 0 | yes; the cross-table CHECKs as inclusions, stricter (same tenant); not the trigger that fills `tenant_id` (#106) | 1 (#103) | 3 (#104 #105; #106 open) | 3 (#102 #107; #108 open) | run 2, first try (run 1: 1 repair round, two ambiguous sentences) | 396 | deployed in a clone, drift none, 79 proved |
+| Project | Draw | Cell | Tables, policies | Opaque first / final | Expressible | L | Share | A | B | C | Generate | Props | Outcome |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| scarpar (11-23) | chosen | Supabase JWT, M, ownership through parents | — | — / — | yes | — | — | 1 (#58) | 6 (#56 #57 #59 #60 #61 #62) | 1 (#55) | run 21 | — | approved |
+| aural-oss (11-23) | chosen | Supabase JWT, M, filtered owner rule | — | — / — | yes | — | — | 0 | 1 (#54) | 0 | run 22 | — | approved |
+| chatbot-ui (11-23) | chosen | Supabase JWT, L, parent-flag sharing | —, 79 | 8 / 0 | yes | — | — | 0 | 1 (#63) | 3 (c0469e2) | not run | — | import only |
+| basejump (11-23) | chosen | Supabase JWT, M, accounts with roles, own schema | —, 14 | 10 / 4 | — | — | — | 0 | 1 (#64) | 0 | not run | — | import only |
+| supabase-tenant-rbac (11-24) | chosen | Supabase JWT, S, RBAC in text[] claims, own schema | 7, 14 | 14 / — | yes | — | — | 1 (#67) | 3 (#65 #66 #68) | 2 (#69 #70) | run 6 | — | deployed, drift none, 7 proved |
+| graphile/starter (11-25) | chosen | plain PG, function identity, M, own schemas, citext | —, — | — / — | yes | — | — | 0 | 5 (#72 #73 #74 #75 #76) | 3 (#71 #77 #78) | run 2, first try | — | deployed, drift none, 6 proved |
+| midday (11-25) | chosen | Supabase JWT, L, teams, helpers in another schema | 49, 110 | — / 0 | yes | — | — | 3 (#81 #83 #84) | 2 (#80 #82) | 1 (#79) | run 1, first try | 221 | deployed, drift none, 49 proved |
+| nextbase (11-25) | chosen | Supabase JWT, S, `to public` policies, `auth.role()` | 3, 12 | — / — | yes | — | — | 1 (#85) | 1 (#86) | 2 (#87 #88) | first try | 43 | deployed, drift none, 3 proved |
+| slack-clone (11-25) | chosen | Supabase JWT, S, RBAC through a role claim and `authorize()` | 5, 13 | — / 0 | yes | — | — | 0 | 2 (#89 #90) | 1 (b3e95f4) | 1 repair round | 34 | deployed, drift none, 5 proved |
+| postgrest-starter-kit (11-25) | chosen | session settings (PostgREST claims, read through helper functions), S, views as the API | 2, 1 | 0 / 0 | yes | — | — | 1 (#91) | 1 (#92) | 1 (#93) | first try | 12 | deployed, drift none, 2 proved |
+| neutree (11-26) | chosen | plain PG with GoTrue's `auth.uid()` (read as the Supabase identity), L, Kubernetes-style composite columns, RBAC through plpgsql definer helpers | 31, 93 | 119 / 147 | yes, after one schema change (org units need a parent id and a depth), but for two NULL-element edge cases | — | — | 0 | 3 (#94 #95 #97; #100 #101 open) | 1 (#96) | not run | — | import only |
+| logto (11-29) | chosen | database roles (a login role per tenant, `current_user`), L, tenant isolation through the tenant table, cross-table CHECKs through plpgsql helpers | 79, 153 | 76 / 0 | yes; the cross-table CHECKs as inclusions, stricter (same tenant); not the trigger that fills `tenant_id` (#106) | 0 (#106 open) | 168 / 244 | 1 (#103) | 3 (#104 #105; #106 open) | 3 (#102 #107; #108 open) | run 2, first try (run 1: 1 repair round, two ambiguous sentences) | 396 | deployed in a clone, drift none, 79 proved |
 
 postgrest-starter-kit, the first row chosen by the program (empty identity cell, unexercised
 pattern), loaded unchanged as the superuser its Docker setup uses.  Its claims come through helper
@@ -278,11 +320,45 @@ fill one no row has filled.
 | Session settings | postgrest-starter-kit | | |
 | Database roles | | | logto |
 
+Logto's share counts each of its 76 `set_tenant_id` triggers (#106, the caller's tenant filled in as
+a column default) as not expressible: 168 of 244 objects in scope (153 policies, 15 CHECKs, 76
+triggers), 69%, though every policy and CHECK is expressible.  Its 11 other triggers maintain data
+and are out of scope.
+
 Patterns not yet exercised by any row: hierarchies, signed-out reads of public content at scale,
 session settings read directly in policies (not through helpers).
 Exercised at import only: composite columns, plpgsql permission helpers (neutree).
 
+## Drawing a project
+
+The frame is the population drawn from, built once and kept as `docs/design/takeover-frame.tsv`
+(repository, the commit at build time, policies counted, size), with the date, the queries and the
+seed in its header.  Rebuilding it starts a new frame; draws from different frames are not pooled.
+
+- **Population**: public GitHub repositories whose SQL files contain `create policy` (code search,
+  `"create policy" language:SQL`, partitioned by file size so no query passes the search's result
+  limit), not forks, with at least five policies counted in their SQL, and one row per project
+  (a template's copies count once, as the template).
+- **Order**: by sha256 of the seed and the repository name.  The seed is fixed when the frame is
+  built and never changed, so the order cannot be steered.
+- **Draw**: the next repository in order that this log has not run or skipped.
+
+A drawn project is skipped only for a reason fixed in advance, and the skip is logged (draw number,
+repository, reason) under the log's table, since dropping the hard ones would bias the share
+upward:
+
+1. it does not load on a stock image (`postgres` or `supabase/postgres`) from its own migrations,
+   with at most two documented setup steps;
+2. its policies are dead: no role the application connects as is granted the tables;
+3. it is a copy of a project already run (same policies up to names).
+
+A project is never skipped because its policies look hard to express.
+
 ## Choosing the next project
+
+Chosen takeovers go on alongside drawn ones: they look for class A faults where MLS is weakest,
+which a random draw finds slowly.  They count toward the class A test above, not toward language
+closure, but a language change they cause still resets n.
 
 1. Prefer an empty identity cell; then an empty size within a filled identity; then patterns no row
    has exercised.
