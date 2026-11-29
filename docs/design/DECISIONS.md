@@ -2465,3 +2465,22 @@ fragment's negation rule).**
 - *Tests:* `test_adopt.py` (a `for all` policy with select only, with select and insert, with
   nothing, and with select through an inherited role); the import fixtures that created policies
   without grants now grant what their policies need (those policies allowed nothing before).
+
+
+**D118. A column equal to a scalar membership subquery is a membership in a policy (#104).**
+
+- *Context:* all 76 opaque blocks of Logto's first import are its tenant restriction, `tenant_id =
+  (select id from tenants where db_user = current_user)`.  The lifter read `in (..)` and `= any
+  (array(..))`, not `=` with a subquery.
+- *Decision:* `col = (select v from R where k = <key>)` is read as the membership `R(k, v)` when `k`
+  alone is unique in R (one level: a chain could return several rows), in a policy, outside a NOT.
+  The subquery then has at most one row and differs from the membership only with none: NULL, so
+  UNKNOWN, where the membership is FALSE.  A policy passes a row only on TRUE and the connectives
+  above it are `and` and `or`, so the set of rows passed is the same.  Under a NOT, or in a CHECK
+  (which passes on UNKNOWN), they differ, and on a key that is not unique Postgres raises an error
+  on two rows where the membership passes: those stay opaque, with the reason.  The imported
+  predicate is FALSE where Postgres's is UNKNOWN; only the rows a policy passes are claimed equal.
+- *Also:* a varchar column cast to text inside a subquery (`(t.c)::text = CURRENT_USER`) is the
+  column, as it already was outside one; not a citext column (the cast makes it case-sensitive).
+- *Tests:* `tests/pg/test_lift.py` (Logto's deparse lifts; under NOT, in a CHECK, on a key that is not
+  unique it does not).

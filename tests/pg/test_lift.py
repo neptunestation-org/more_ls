@@ -1036,3 +1036,51 @@ def test_a_set_returning_helper_whose_body_is_a_union_reads_as_its_arms():
     assert r.kind == "lifted", (sql, r.reasons)
     assert [sink.env.relations[a["member"]["relation"]] for a in r.pred["or"]] == \
         [("memberships", "user_id", "tenant_id"), ("admins", "user_id", "tenant_id")]
+
+
+# ----------------------------------------------------------------------------- a scalar membership subquery
+def logto_env() -> Env:
+    """#104 (Logto): `tenants(db_user, id)`, `db_user` unique, and a tenant table."""
+    spec = check_spec(load_spec(EXAMPLE.parent / "pg_roles_docs.mls"))
+    d = spec.model_dump(mode="json", by_alias=True, exclude_none=True)
+    d["tables"] = {"tenants": {"mode": "adopted", "columns": {"id": {"type": "text", "nullable": False},
+                                                              "db_user": {"type": "text", "nullable": True},
+                                                              "name": {"type": "text", "nullable": False}},
+                               "primary_key": ["id"], "unique": [["db_user"]]},
+                   "roles": {"mode": "adopted", "columns": {"id": {"type": "text", "nullable": False},
+                                                            "tenant_id": {"type": "text", "nullable": False}},
+                             "primary_key": ["id"]}}
+    d["relations"], d["rules"], d["properties"], d["opaques"] = {}, [], [], {}
+    return Env.of_spec(Spec.model_validate(d))
+
+
+SCALAR = ("((tenant_id)::text = (( SELECT tenants.id\n   FROM tenants\n  WHERE ((tenants.db_user)::text = "
+          "CURRENT_USER)))::text)")
+
+
+def test_a_column_equal_to_a_scalar_subquery_on_a_unique_key_is_a_membership():
+    """#104: with `db_user` unique the subquery has at most one row, and it differs from the
+    membership only when it has none (UNKNOWN, where the membership is FALSE).  A policy passes a
+    row only on TRUE, so in a policy, outside a NOT, the two are one policy."""
+    env = logto_env()
+    ctx = next(iter(env.context))
+    r, sink = do(SCALAR, env=env, table="roles")
+    assert r.kind == "lifted", r.reasons
+    m = r.pred["member"]
+    assert (m["key"], m["value"]) == ({"ctx": ctx}, {"col": "tenant_id"})
+    assert sink.env.relations[m["relation"]] == ("tenants", "db_user", "id")
+
+
+@pytest.mark.parametrize("text, scope, reason", [
+    (f"(NOT {SCALAR})", "policy", "outside a NOT"),
+    (SCALAR, "check", "outside a NOT"),
+    (SCALAR.replace("tenants.db_user", "tenants.name").replace("(tenants.name)::text", "tenants.name"),
+     "policy", "not unique"),
+])
+def test_a_scalar_subquery_stays_opaque_where_no_row_would_differ(text, scope, reason):
+    """Under a NOT, or in a CHECK (which passes on UNKNOWN), a subquery with no row is not the
+    membership's FALSE; on a key that is not unique Postgres raises an error where the membership
+    would pass the row."""
+    r, _ = do(text, env=logto_env(), table="roles", scope=scope)
+    assert r.kind in ("opaque", "partial") and "member" not in json.dumps(r.pred), r.pred
+    assert any(reason in x for x in r.reasons), r.reasons

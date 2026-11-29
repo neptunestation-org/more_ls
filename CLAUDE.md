@@ -294,6 +294,8 @@ union member the renderer does not cover.
   longer); import compares with the bounded name; `tests/compile/test_names.py` renames every fixture long.
 - D117 (#103): import keeps a permissive policy only for the commands its role can run (`t["can"]` from
   `has_any_column_privilege`/`has_table_privilege`; `adopt.narrow_to_privileges`: one command, a rule per command, or none).
+- D118 (#104): `col = (select v from R where k = <key>)` lifts as `R(k, v)` only in a policy, outside a NOT, k alone
+  unique (`Lifter.scalar_member`).
 - D104 (#95): import inlines plpgsql helpers of guards and one `return` (`lift.plpgsql_body`); the lifter reads
   `(c) is [not] true` only over a test never UNKNOWN (IS NULL, IS TRUE, or a folded constant); a call whose inlined
   body holds an unreadable part quotes it in its note (`Env.unread_bodies`).

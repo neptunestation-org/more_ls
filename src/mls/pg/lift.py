@@ -822,6 +822,17 @@ def _const(node: Node) -> Node | None:
     return node if isinstance(node, (Str, Num, Bool, Null)) else None
 
 
+def _scalar_subquery(node: Cmp) -> tuple[Node, Select] | None:
+    """#104: (the other side, the subquery) of `x = (select v from R ...)`, either way round, the
+    subquery under a cast to text (a varchar compared as text) or none; None for any other `=`."""
+    for a, b in ((node.l, node.r), (node.r, node.l)):
+        while isinstance(b, Cast) and b.type in ("text", "character varying"):
+            b = b.x
+        if isinstance(b, Select) and b.table is not None and not b.union:
+            return a, b
+    return None
+
+
 def _union_arms(node: Node) -> list[Node] | None:
     """#100: an EXISTS, IN or `= ANY (ARRAY(..))` over a UNION, as one such node per arm (each spanning
     its arm's text), or None for any other node."""
@@ -1037,6 +1048,8 @@ class Lifter:
             p = {"member": {k: v for k, v in p["member"].items() if k != "value"}}
             self.check(p, negated)
             return p
+        if isinstance(node, Cmp) and node.op == "=" and (scalar := _scalar_subquery(node)) is not None:
+            return self.scalar_member(*scalar, negated)
         if isinstance(node, Cmp):
             return self.cmp(node, negated)
         if isinstance(node, AnyOf):
@@ -1075,6 +1088,27 @@ class Lifter:
         if isinstance(node, (Cast, Select, BinOp, Keyword, Str, Num, Null, ArrayLit, ArrayQuery)):
             raise Unreadable(f"`{self.src(node)}` is not a predicate the fragment has")
         raise Unreadable(f"unknown node {type(node).__name__}")
+
+    def scalar_member(self, value: Node, sel: Select, negated: bool) -> dict:
+        """#104: `col = (select v from R where k = <key>)`.  With k unique in R the subquery has at most
+        one row, and it differs from the membership `col = any (array(select ..))` only when it has
+        none: NULL, so UNKNOWN, where the membership is FALSE.  A policy passes a row only on TRUE, so
+        in a policy and outside a NOT they are the same policy; anywhere else they are not."""
+        if self.scope != "policy" or negated:
+            raise Unreadable("a column compared with a scalar subquery is read as a membership only in a policy, "
+                             "outside a NOT (with no row the comparison is UNKNOWN where the membership is FALSE)")
+        p = self.member(value, sel, correlated=False)
+        rel = p["member"]["relation"]
+        trip = self.env.relations.get(rel)
+        if trip is None or rel in self.env.composed or "key" not in p["member"] \
+                or frozenset((trip[1],)) not in self.env.keys.get(trip[0], []):
+            raise Unreadable("a scalar subquery is a membership only when its key column alone is unique in its "
+                             "table (one level, no chain): with two rows Postgres raises an error where the "
+                             "membership passes the row; the key here is not unique")
+        self.check(p, negated)
+        self.hint(f"`{self.src(sel)}` is a scalar subquery read as a membership (its key is unique); the compiler "
+                  f"writes `col = any (array(select ...))`")
+        return p
 
     def check(self, pred: dict, negated: bool) -> None:
         self.env.validate(pred, self.table, self.scope, negated)
@@ -1761,6 +1795,14 @@ class InnerScope:
         self.cols = lifter.env.tables[table]
 
     def classify(self, node: Node) -> tuple[str, Any]:
+        if isinstance(node, Cast) and node.type in ("text", "character varying") and isinstance(node.x, Col):
+            # #104: a varchar column compared as text (`(t.c)::text = CURRENT_USER`) is the column; a
+            # citext one is not (the cast makes the comparison case-sensitive)
+            c = node.x
+            table = self.table if c.qual in (None, self.alias or self.table) and c.name in self.cols \
+                else self.lifter.table if c.qual in (None, self.lifter.table) else None
+            if table is not None and self.lifter.env.tables.get(table, {}).get(c.name, (None,))[0] == "text":
+                node = c
         if isinstance(node, Col):
             # an aliased table answers only to its alias (SQL's scoping), so `t.c` inside an
             # aliased subquery over t is the outer row's (an inlined helper's argument, #52)
