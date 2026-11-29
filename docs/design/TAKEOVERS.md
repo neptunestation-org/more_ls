@@ -148,6 +148,7 @@ project's rules; it was not established policy by policy, as step 5 now does.
 | logto (11-29) | chosen | database roles (a login role per tenant, `current_user`), L, tenant isolation through the tenant table, cross-table CHECKs through plpgsql helpers | 79, 153 | 76 / 0 | yes; the cross-table CHECKs as inclusions, stricter (same tenant); not the trigger that fills `tenant_id` (#106) | 0 (#106 open) | 168 / 244 | 1 (#103) | 3 (#104 #105; #106 open) | 3 (#102 #107; #108 open) | run 2, first try (run 1: 1 repair round, two ambiguous sentences) | 396 | deployed in a clone, drift none, 79 proved |
 | tokenqube (11-29) | drawn 2 | Supabase JWT, L, owners, DM rooms with two member columns, marketplace parties, guilds, friends both ways; migrations incomplete (51 of 2,024 statements never load) | 175, 352 | 29 / — (import not fixed) | partly: all but a pattern owned through a non-unique pair, a two-column CHECK and two length CHECKs; `call_signals` after a schema change (its polymorphic `room_id`) | 2 (#112 #113), 1 declined (#114) | 438 / 442 | 1 (#110) | 1 (#111) | 0 | not run (step 6 skipped) | — | steps 2–5 |
 | dinevibe (11-29) | drawn 3 | Supabase JWT, S, owners of venues and restaurants, customers and owners of chat conversations; `profiles` never created (9 of 87 statements never load, among them every admin policy) | 12, 39 | 1 / — (import not fixed) | yes, as is (the one opaque block reads two member columns, and as loaded never passes: no select policy on `chat_conversations` loaded) | 0 | 47 / 47 | 0 | 0 (#111 items 1 and 3 again) | 0 | not run (step 6 skipped) | — | steps 2–5 |
+| ClaudeDesktop (11-29) | drawn 4 | Supabase JWT, L, a salon booking app: roles per salon in `user_roles` (several per user, read directly and through SQL helpers), customers per salon, staff; columns no migration defines (56 of 898 statements never load) | 66, 76 | 41 / — (import not fixed) | after two language changes: 38 policies check a role per salon (`user_roles` unique on user, salon and role), 4 CHECKs order `date` and `time` columns | 2 (#115 #116) | 83 / 125 (125 / 125 after them) | 0 | 0 (#111 item 1 again) | 0 | not run (step 6 skipped) | — | steps 2–5 |
 
 Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 
@@ -156,7 +157,11 @@ Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 | 1 | Nasalciuc/BBC-AI-Chatbot-Admin-Panel (760ad7f) | 2 | ineligible under the amended rule: 13 policies, all `to service_role using (true)` |
 | 2 | ThaCheesyMen/tokenqube (e7abeba) | 3 | taken over (rule 1 as amended: 1,973 of 2,024 statements load) |
 | 3 | Akshat19244/dinevibe-flavor-find (1e80d1e) | 17 | taken over (rule 1 as amended: 78 of 87 statements load) |
-| 4 | carosellagiuliano-max/ClaudeDesktop (be067f4) | 2 | to re-run under rule 1 as amended (840 of 898 statements load) |
+| 4 | carosellagiuliano-max/ClaudeDesktop (be067f4) | 2 | taken over (rule 1 as amended: 842 of 898 statements load) |
+
+Language closure after draw 4: **n = 0** (draw 4 needed two language changes; draw 3 had none, draw
+2 two), so no bound is claimed yet.  Pooled share over the drawn takeovers, with the language as each
+found it: 568 / 614 (92.5%: 438 / 442, 47 / 47, 83 / 125).
 
 postgrest-starter-kit, the first row chosen by the program (empty identity cell, unexercised
 pattern), loaded unchanged as the superuser its Docker setup uses.  Its claims come through helper
