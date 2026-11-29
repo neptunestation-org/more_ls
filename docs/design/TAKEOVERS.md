@@ -149,6 +149,7 @@ project's rules; it was not established policy by policy, as step 5 now does.
 | tokenqube (11-29) | drawn 2 | Supabase JWT, L, owners, DM rooms with two member columns, marketplace parties, guilds, friends both ways; migrations incomplete (51 of 2,024 statements never load) | 175, 352 | 29 / — (import not fixed) | partly: all but a pattern owned through a non-unique pair, a two-column CHECK and two length CHECKs; `call_signals` after a schema change (its polymorphic `room_id`) | 2 (#112 #113), 1 declined (#114) | 438 / 442 | 1 (#110) | 1 (#111) | 0 | not run (step 6 skipped) | — | steps 2–5 |
 | dinevibe (11-29) | drawn 3 | Supabase JWT, S, owners of venues and restaurants, customers and owners of chat conversations; `profiles` never created (9 of 87 statements never load, among them every admin policy) | 12, 39 | 1 / — (import not fixed) | yes, as is (the one opaque block reads two member columns, and as loaded never passes: no select policy on `chat_conversations` loaded) | 0 | 47 / 47 | 0 | 0 (#111 items 1 and 3 again) | 0 | not run (step 6 skipped) | — | steps 2–5 |
 | ClaudeDesktop (11-29) | drawn 4 | Supabase JWT, L, a salon booking app: roles per salon in `user_roles` (several per user, read directly and through SQL helpers), customers per salon, staff; columns no migration defines (56 of 898 statements never load) | 66, 76 | 41 / — (import not fixed) | after two language changes: 38 policies check a role per salon (`user_roles` unique on user, salon and role), 4 CHECKs order `date` and `time` columns | 2 (#115 #116) | 83 / 125 (125 / 125 after them) | 0 | 0 (#111 item 1 again) | 0 | not run (step 6 skipped) | — | steps 2–5 |
+| Gear-Guard (11-29) | drawn 6 | Supabase JWT, S, signed-in users and own rows; scripts that rebuild the schema twice (the second, for another identity provider, with only `true` policies), so what stays in force is the first script's tables beside the rebuilt ones | 11, 35 | 0 / — | yes, as is | 0 | 41 / 41 | 0 | 0 (#111 item 1 again) | 0 | not run (step 6 skipped) | — | steps 2–5 |
 
 Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 
@@ -158,10 +159,13 @@ Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 | 2 | ThaCheesyMen/tokenqube (e7abeba) | 3 | taken over (rule 1 as amended: 1,973 of 2,024 statements load) |
 | 3 | Akshat19244/dinevibe-flavor-find (1e80d1e) | 17 | taken over (rule 1 as amended: 78 of 87 statements load) |
 | 4 | carosellagiuliano-max/ClaudeDesktop (be067f4) | 2 | taken over (rule 1 as amended: 842 of 898 statements load) |
+| 5 | bahriddin-af/progprep (8d4723c) | 2 | ineligible: 3 policies, on 1 table |
+| 6 | devp7477/Gear-Guard (6abcd22) | 3 | taken over (rule 1 as amended: all 201 statements load; 6 eligible policies on 3 tables stay in force) |
 
-Language closure after draw 4: **n = 0** (draw 4 needed two language changes; draw 3 had none, draw
-2 two), so no bound is claimed yet.  Pooled share over the drawn takeovers, with the language as each
-found it: 568 / 614 (92.5%: 438 / 442, 47 / 47, 83 / 125).
+Language closure after draw 6: **n = 1** (draw 6 needed no language change; draw 5 was ineligible;
+draw 4 needed two), so the bound on the next drawn project needing one is 1 − 0.05^(1/1) = 95%.
+Pooled share over the drawn takeovers, with the language as each found it: 609 / 655 (93.0%:
+438 / 442, 47 / 47, 83 / 125, 41 / 41).
 
 postgrest-starter-kit, the first row chosen by the program (empty identity cell, unexercised
 pattern), loaded unchanged as the superuser its Docker setup uses.  Its claims come through helper
