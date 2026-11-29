@@ -172,6 +172,51 @@ def date_time_spec() -> Spec:
     return make(d)
 
 
+ROLE_KEYED = """mls 0.1
+identity supabase { uid: auth.uid uuid }
+roles authenticated
+
+table user_roles owned {
+  id bigint not null,
+  user_id uuid not null,
+  salon_id bigint not null,
+  role text not null;
+  primary_key (id);
+  unique (user_id, salon_id, role)
+}
+
+table products owned {
+  id bigint not null,
+  salon_id bigint not null,
+  name text not null;
+  primary_key (id)
+}
+
+relation admin_of = user_roles(user_id, salon_id) where role = 'a'
+relation manager_of = user_roles(user_id, salon_id) where role = 'b'
+
+rules {
+  R1 policy staff_reads_products on products: authenticated select permissive using admin_of(@uid, salon_id) or manager_of(@uid, salon_id)
+  R2 policy admin_edits_products on products: authenticated update permissive using admin_of(@uid, salon_id) check admin_of(@uid, salon_id)
+}
+
+properties {
+  P1 must_allow products authenticated update: admin_of(@uid, old.salon_id) and admin_of(@uid, new.salon_id) description 'an admin of a salon edits its products within the salons they administer'
+  P2 must_allow products authenticated select: manager_of(@uid, salon_id) description 'a manager of a salon reads its products'
+}
+"""
+
+
+def role_keyed_spec() -> Spec:
+    """#115 (the salon app's user_roles): a user holds several roles in one salon, so (user_id,
+    salon_id) is not unique; each relation's condition fixes `role`, the key's third column, so its
+    pairs are.  The harness draws users with both roles in a salon; the mutation drops the condition
+    from the subquery, so a manager edits."""
+    from mls.spec.syntax import parse
+
+    return check_spec(parse(ROLE_KEYED))
+
+
 def transition_nullable_spec() -> Spec:
     d = base()
     d["rules"].append({"id": "T1", "kind": "transition", "name": "owner_immutable", "table": "docs",

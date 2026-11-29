@@ -28,7 +28,7 @@ from mls.spec.model import (
     INT_RANGE, In, AlwaysOnUpdate, ChangesOnly, Custom, InclusionRule, InGroup, InvariantPreserved, IsNull, Lit, Member, MonotoneIn, MustAllow, NewRef, Not,
     RoleSeparation, ARRAY_TYPES, Has, Length,
     NowBetween, OldRef, OpaqueRef, Or, OwnerAssumed, PathAssumed, InlinedAssumed, DelegateAssumed, DELEGATION, PolicyRule, RlsAssumed, Spec, TenantIsolation,
-    ColumnImmutable, WriteSubsetRead, LeastPrivilege, TransitionRule, comparable, pair_unique,
+    ColumnImmutable, WriteSubsetRead, LeastPrivilege, TransitionRule, comparable, fixed_columns, pair_unique,
 )
 
 IDENT = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
@@ -1193,12 +1193,14 @@ class Checker:
                              f"give the relation a key column")
             elif rel.key == rel.value:
                 self.err(path, "key and value must be different columns")
-            elif not pair_unique(self.key_sets(rel.table), rel.key, rel.value):
+            elif not pair_unique(self.key_sets(rel.table), rel.key, rel.value, fixed_columns(rel.where)):
                 self.err(path, f"({rel.key}, {rel.value}) is not unique in '{rel.table}': a relation is "
                                f"a set of pairs, so the pair, or one of its columns, must be a primary key "
-                               f"or unique constraint of the table",
-                         f"add [\"{rel.key}\", \"{rel.value}\"] to tables.{rel.table}.unique, or make "
-                         f"'{rel.value}' the table's primary key")
+                               f"or unique constraint of the table (with a condition, the columns it fixes "
+                               f"to a constant, `role = 'admin'`, count too)",
+                         f"add [\"{rel.key}\", \"{rel.value}\"] to tables.{rel.table}.unique, make "
+                         f"'{rel.value}' the table's primary key, or give the relation a condition that "
+                         f"fixes the key's other columns to one value each")
             if rel.where is not None:
                 self.pred(rel.where, relation_scope(rel.table), path + ".where")
 

@@ -1277,3 +1277,16 @@ def test_date_and_time_are_ordered_with_their_own_type_only():
     assert any("type mismatch: time > date" in e.message for e in errors(d))
     d["rules"][-1]["predicate"]["cmp"] = [{"col": "due"}, ">", {"const": "2026-01-01"}]
     assert any("date constants are not supported" in e.message for e in errors(d))
+
+
+def test_a_condition_that_admits_two_roles_does_not_make_the_pair_unique():
+    """#115: `where role = 'a'` fixes the key's third column, so the pair is unique among the rows it
+    admits; `where role in ('a', 'b')` admits two rows with one pair (a user with both roles)."""
+    from mls.errors import SpecError
+    from mls.spec.syntax import parse
+    from tests.templates.specs import ROLE_KEYED
+
+    parse(ROLE_KEYED)
+    bad = ROLE_KEYED.replace("where role = 'b'", "where role in ('a', 'b')")
+    with pytest.raises(SpecError, match=r"\(user_id, salon_id\) is not unique in 'user_roles'"):
+        check_spec(parse(bad))

@@ -34,6 +34,7 @@ What a Python change left untranscribed.  Remove an entry when the transcription
   construction; the `Pred`-level environment the encoder's soundness is stated over takes the
   relations as given, so `Pred.tf_sound` neither uses nor states it.  Adding it is an extra
   hypothesis tying `Env.rel` to the rows the obligation reads, as `chainPy_eq` does for hops.
+  With a role-keyed condition (#115) that hypothesis is an iff only on rows with the fixed values.
 - **Relation conditions (#32).**  A base relation's `where` (D61) is not transcribed: `Relational.lean`
   derives a relation from all the stored rows, and the row axiom with a condition
   (`rel(row.key, row.value) ⇔ T(cond(row))`, SEMANTICS §7) is the untranscribed row axiom above

@@ -50,11 +50,28 @@ def comparable(a: str, b: str) -> bool:
     return a == b or (a in INT_RANGE and b in INT_RANGE)
 
 
-def pair_unique(keys, key: str, value: str) -> bool:
+def pair_unique(keys, key: str, value: str, fixed=()) -> bool:
     """Whether a table with these key sets (primary key, unique constraints) holds each (key, value)
     pair at most once: some key set lies within the pair (D60), e.g. `interviews(userId, id)` with
-    `id` the primary key."""
-    return any(frozenset(k) <= {key, value} for k in keys)
+    `id` the primary key; among the rows a condition admits, the columns it fixes to a constant
+    (`fixed`, #115) count too, e.g. `user_roles(profile_id, salon_id) where role_name = 'admin'`
+    with the key (profile_id, salon_id, role_name)."""
+    return any(frozenset(k) <= {key, value, *fixed} for k in keys)
+
+
+def fixed_columns(p) -> dict[str, "Const"]:
+    """#115: the columns a condition fixes to one constant: its conjuncts `c = const` (either way
+    round), at the top or under a top-level `and`.  A row it admits has those values."""
+    conj = p.and_ if isinstance(p, And) else [p] if p is not None else []
+    out: dict[str, Const] = {}
+    for q in conj:
+        if isinstance(q, Cmp) and q.cmp[1] == "=":
+            l, _, r = q.cmp
+            if isinstance(l, ColRef) and isinstance(r, Const):
+                out[l.col] = r
+            elif isinstance(r, ColRef) and isinstance(l, Const):
+                out[r.col] = l
+    return out
 Command = Literal["select", "insert", "update", "delete", "all"]
 CmpOp = Literal["=", "<>", "<", "<=", ">", ">="]
 

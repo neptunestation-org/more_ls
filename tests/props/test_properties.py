@@ -1326,3 +1326,32 @@ def test_a_length_limit_is_an_invariant_and_its_counterexample_shows_the_length(
     shown = {str(v) for o in r.obligations if o.verdict == "REFUTED"
              for row in o.scenario.rows.values() for c, v in row["values"].items() if c == "title"}
     assert any("(3 characters)" in v for v in shown), shown
+
+
+def test_a_role_keyed_relation_is_exact_without_making_two_roles_contradict():
+    """#115: `admin_of = user_roles(user_id, salon_id) where role = 'a'`, the key (user_id, salon_id,
+    role).  A user holding roles 'a' and 'b' in one salon is two rows with one pair: the manager's
+    row must not deny the admin's fact (a per-row iff would, and every proof over such data would
+    hold vacuously), and the admin's row alone makes the fact TRUE."""
+    from mls.logic.term import FALSE, IntVal, and_, eq, not_
+    from mls.logic.tvl import col_value_var, rel_fun
+    from mls.props.obligations import relation_row_axioms
+    from tests.templates.specs import role_keyed_spec
+
+    spec = role_keyed_spec()
+    enc = Encoder(spec)
+    a, b = enc.const_id("a"), enc.const_id("b")
+    enc.rel("admin_of")
+    rows = {"r1": "user_roles", "r2": "user_roles"}
+    ax = relation_row_axioms(enc, rows)
+    same = and_(eq(col_value_var("r1", "user_id"), col_value_var("r2", "user_id")),
+                eq(col_value_var("r1", "salon_id"), col_value_var("r2", "salon_id")))
+    roles = and_(eq(col_value_var("r1", "role"), IntVal(b)), eq(col_value_var("r2", "role"), IntVal(a)))
+    assert not solve([*ax, same, roles, *enc.side_conditions], FALSE).proved  # satisfiable: no contradiction
+    fact = rel_fun("admin_of")(col_value_var("r2", "user_id"), col_value_var("r2", "salon_id"))
+    assert solve([*ax, same, roles, *enc.side_conditions], fact).proved
+    # a row holding only role 'b' says nothing for or against the admin fact of its pair
+    only_b = eq(col_value_var("r1", "role"), IntVal(b))
+    f1 = rel_fun("admin_of")(col_value_var("r1", "user_id"), col_value_var("r1", "salon_id"))
+    ax1 = relation_row_axioms(enc, {"r1": "user_roles"})
+    assert not solve([*ax1, only_b], not_(f1)).proved and not solve([*ax1, only_b], f1).proved

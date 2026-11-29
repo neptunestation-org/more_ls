@@ -390,7 +390,12 @@ A relation names the `(key, value)` projection of a table, for use in `member`, 
 nullable or not: a row with NULL in either is no pair (a courier row whose `user_id` is not set
 yet belongs to nobody), as the subquery `key = <the user>` never matches it.  The table must hold
 each pair at most once: the pair, or one of its two columns,
-is the primary key or a declared unique constraint.  The second case is the owner of a parent
+is the primary key or a declared unique constraint.  A relation with a condition needs this only
+among the rows the condition admits, so the columns its condition fixes to a constant count with the
+pair: with `user_roles` unique on `(profile_id, salon_id, role_name)`, a user holding several roles in
+one salon, `user_roles(profile_id, salon_id) where role_name = 'admin'` is a relation, and "admin or
+manager" is the `or` of two of them.  Such a relation is not an inclusion target (no key of the table
+lies within the pair).  The second case is the owner of a parent
 row, `"owns": {"table": "projects", "key": "owner_id", "value": "id"}` with `id` the primary
 key: `member(owns, key=@uid, value=project_id)` on `tasks` reads "the user owns the task's
 project".  An inclusion rule into a relation is a composite foreign key, which references a key

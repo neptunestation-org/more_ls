@@ -2574,3 +2574,24 @@ fragment's negation rule).**
 - *Tests:* `test_check.py`, `test_lift.py`, the template fixture `date_time_spec` (Postgres 15–18,
   mutation `CHECK_NAIVE`, a NULL date).
 
+
+**D125. A relation filtered to one value of a key column (#115).**
+
+- *Context:* takeover draw 4 (a salon booking app) keeps roles in `user_roles`, unique on
+  `(profile_id, salon_id, role_name)`; a user may hold several roles in one salon.  38 of its 76
+  policies check a role in a salon.  `user_roles(profile_id, salon_id) where role_name = 'admin'`
+  was refused because the pair is not unique in the table.  This is the role-per-scope table most
+  RBAC schemas use, and narrower than what D121 declined (a pair with no key in it, unfiltered).
+- *Decision:* a filtered relation's pair counts as unique when a key of the table lies within the
+  pair plus the columns its condition fixes to a constant (`model.fixed_columns`: conjuncts `c =
+  const` at the top of the condition).  The per-row iff of D61 would be unsound here: a manager row
+  with the admin's pair would deny the admin's fact, and every obligation over such data would hold
+  vacuously.  So the row axiom is the iff only for a row whose fixed columns have their constants
+  (the key makes it the fact's one witness), and `T(cond(row)) → rel(k, v)` for every row.  A
+  multi-role check is the `or` of per-role relations; "any role" the `or` over the labels.  An
+  inclusion into such a relation stays refused (a foreign key needs a key within the pair).
+  D121 stands.
+- *Tests:* `test_properties.py` (two roles in one salon are consistent; the admin's row alone makes
+  the fact), the template fixture `role_keyed_spec` (Postgres 15–18, mutation
+  `RELATION_CONDITION_DROPPED`, users drawn with both roles in a salon).
+

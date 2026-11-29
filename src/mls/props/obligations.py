@@ -29,6 +29,7 @@ from mls.spec.model import (
     AlwaysOnUpdate, And, CardinalityRule, ChangesOnly, CheckRule, Cmp, ColRef, ColumnImmutable, ComposedRelation, Custom, InclusionRule,
     InvariantPreserved, IsNull, LeastPrivilege, Lit, Member, MemberBody, MonotoneIn, MustAllow, NewRef,
     Not, OldRef, Or, PolicyRule, Pred, Property, RoleSeparation, Spec, TenantIsolation, WriteSubsetRead,
+    fixed_columns, pair_unique,
 )
 from mls.logic.term import IntVal, add
 
@@ -166,6 +167,15 @@ def relation_row_axioms(enc: Encoder, rows: dict[str, str]) -> list[Term]:
                         if c is not None and cols[c].nullable]
                 if rel.where is not None:
                     held.append(enc.T(rel.where, row, rel.table))
+                fixed = fixed_columns(rel.where)
+                if rel.where is not None and not pair_unique(_key_sets(enc.spec, rel.table), rel.key, rel.value):
+                    # #115: unique only among the rows the condition admits (it fixes a key column): a
+                    # row is the one witness of its pair's fact only when it has the fixed values, so
+                    # the iff holds for such a row, and any other row whose condition is TRUE is a fact
+                    match = and_(*[enc.T(Cmp(cmp=(ColRef(col=c), "=", v)), row, rel.table) for c, v in fixed.items()])
+                    out.append(implies(match, iff(fact, and_(*held))))
+                    out.append(implies(and_(*held), fact))
+                    continue
                 out.append(iff(fact, and_(*held)) if held else fact)
                 # #51: a unique value (or key) names this one row, so every fact with it is this
                 # row's (a riders row whose user_id is NULL is nobody's, not someone else's)

@@ -46,7 +46,9 @@ how to write them, and `docs/design/DECISIONS.md` why each choice was made.
 
 A relation is the `(key, value)` projection of one table whose pair is unique there: the pair, or
 one of its columns, is a primary key or unique constraint of the table (the owner of a parent row,
-`projects(owner_id, id)`, is the second case).  Its facts are the pairs of the stored rows; a
+`projects(owner_id, id)`, is the second case), or, for a relation with a condition, a key of the
+table lies within the pair and the columns the condition fixes to a constant (its conjuncts `c =
+const`): the pair is then unique among the rows the condition admits.  Its facts are the pairs of the stored rows; a
 relation with a condition (`where p`, over the table's own columns and constants) has the pairs
 of the stored rows for which `p` is TRUE, so they are among the facts of a relation without a
 condition over the same table, key and value, and the proofs assume so.
@@ -358,7 +360,10 @@ All are "assumptions ∧ ¬goal is UNSAT"; SAT yields a counterexample rendered 
   every row an obligation reads of the table of a relation it uses (any image but `new`, which is
   not stored yet when the policies read the table), the encoding asserts `rel(row.key,
   row.value)`; for a relation with a condition `p`, `rel(row.key, row.value) ⇔ T(p(row))`, exact
-  because the table holds each pair at most once.  When the key or the value column is nullable
+  because the table holds each pair at most once.  When the pair is unique only with the columns `p`
+  fixes (`c = const`), another row with the same pair may hold another value there, so the iff is
+  asserted for a row only where those columns have the fixed values (it is then the one row the fact
+  can come from), and elsewhere only `T(p(row)) → rel(row.key, row.value)`.  When the key or the value column is nullable
   the fact also needs both to be set: `rel(row.key, row.value) ⇔ ¬null(key) ∧ ¬null(value) [∧
   T(p(row))]` (a row with NULL in either is no pair; the subquery `key = k` never reads one, and a
   NULL value matches nothing), and the relation-visibility obligation reads only the rows whose

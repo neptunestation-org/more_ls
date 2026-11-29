@@ -305,6 +305,9 @@ union member the renderer does not cover.
   mutation `LENGTH_NULL_ZERO`; scenarios state a text's length; Lean known gap.
 - D124 (#116): `date` and `time` are ordered column types (integers, no constants, own type only); fixture
   `specs.date_time_spec`.
+- D125 (#115): a filtered relation's pair is unique with the columns its condition fixes (`model.fixed_columns`,
+  `pair_unique(.., fixed)`); its row axiom is the iff only on rows with those values (`relation_row_axioms`);
+  fixture `specs.role_keyed_spec`.
 - D104 (#95): import inlines plpgsql helpers of guards and one `return` (`lift.plpgsql_body`); the lifter reads
   `(c) is [not] true` only over a test never UNKNOWN (IS NULL, IS TRUE, or a folded constant); a call whose inlined
   body holds an unreadable part quotes it in its note (`Env.unread_bodies`).
