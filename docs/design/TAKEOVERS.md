@@ -103,6 +103,7 @@ project's rules; it was not established policy by policy, as step 5 now does.
 | slack-clone (11-25) | Supabase JWT, S, RBAC through a role claim and `authorize()` | 5, 13 | — / 0 | yes | 0 | 2 (#89 #90) | 1 (b3e95f4) | 1 repair round | 34 | deployed, drift none, 5 proved |
 | postgrest-starter-kit (11-25) | session settings (PostgREST claims, read through helper functions), S, views as the API | 2, 1 | 0 / 0 | yes | 1 (#91) | 1 (#92) | 1 (#93) | first try | 12 | deployed, drift none, 2 proved |
 | neutree (11-26) | plain PG with GoTrue's `auth.uid()` (read as the Supabase identity), L, Kubernetes-style composite columns, RBAC through plpgsql definer helpers | 31, 93 | 119 / 147 | yes, after one schema change (org units need a parent id and a depth), but for two NULL-element edge cases | 0 | 3 (#94 #95 #97; #100 #101 open) | 1 (#96) | not run | — | import only |
+| logto (11-29) | database roles (a login role per tenant, `current_user`), L, tenant isolation through the tenant table, cross-table CHECKs through plpgsql helpers | 79, 153 | 76 / 0 | yes; the cross-table CHECKs as inclusions, stricter (same tenant); not the trigger that fills `tenant_id` (#106) | 1 (#103) | 3 (#104 #105; #106 open) | 3 (#102 #107; #108 open) | not run yet | — | import and step 5 done |
 
 postgrest-starter-kit, the first row chosen by the program (empty identity cell, unexercised
 pattern), loaded unchanged as the superuser its Docker setup uses.  Its claims come through helper
@@ -198,6 +199,35 @@ permissions hold a NULL element is never a management role in neutree (`&&` igno
 data: the seed holds one role assignment and no teams, org units or service accounts.  Import still
 reads none of it: the helper is one SECURITY DEFINER call (#100).
 
+logto-io/logto, chosen for the empty database-roles cell at size L: each tenant connects as its own
+login role (`logto_tenant_logto_default`, `..._admin`, members of the group `logto_tenant_logto`), and
+every tenant table has a restrictive `tenant_id = (select id from tenants where db_user = current_user)`
+and a permissive `using (true)`.  Loaded unchanged with the official image's `npm run cli db seed --
+--swe` (v1.46.0) on postgres:17.  Baseline: 79 tables, 153 policies (three distinct expressions), 76
+opaque blocks, every one the tenant restriction: a column compared with a scalar subquery (#104).
+
+Step 5, by hand against the skeleton: `relation tenant_of = tenants(db_user, id)`, a restrictive
+`tenant_of(@role, tenant_id)` on every table with the column (a selector), the permissive `true` on
+all of them but `service_logs` (closed to tenants; selectors have no negation, #108, so a named
+list), the tenants row by `db_user = @role` for select, and its four-column read grant.  The twelve
+cross-table CHECKs (`check_role_type(role_id, 'User')`: the referenced role is of that type) are
+inclusions into filtered relations keyed by `(tenant_id, id)`, which is stricter than Logto's: its
+helpers are plpgsql invoker functions, so their subquery runs under the caller's RLS, and a role of
+another tenant is invisible, the comparison NULL, and the CHECK passes (the key is on `role_id`
+alone).  Deployed in a clone of the loaded database and compared as both tenant login roles: reads
+identical on 237 role and table pairs, writes on 318 of 322 probes, the four others the stricter
+rule (another tenant's role refused) and an error code.  Not stated: the `set_tenant_id` trigger,
+which fills a NULL `tenant_id` with the caller's tenant (#106); it stays foreign, enforcement is
+unchanged, and only a lower bound for an insert that leaves the column out cannot be proved.
+
+The hand-written spec could not deploy at first: generated names on 46-character tables ran past
+Postgres's 63 bytes and collided (#102; first thought to be a silent wrong answer, checked: every
+path fails loudly), and an inclusion named like the CHECK it replaces clashed with it, which
+preflight did not report (#107).  The wrong answer was in import: `tenants`'s `for all` policy was
+imported as `all`, so `before.mls` let a tenant write the tenant row that its grants refuse (#103).
+After the fixes import reads all 155 expressions with no opaque block, and `before.mls`, deployed in a
+clone, matches the live database on every read and write probed.
+
 An open question for a later takeover on plain PostgREST: the
 anonymous role there is `anonymous`, which the Supabase identity does not know is signed out
 (it knows `anon`), so the proofs would let it carry a user id.
@@ -227,10 +257,10 @@ fill one no row has filled.
 | Supabase JWT | rbac, nextbase, slack-clone | scarpar, aural-oss, basejump | chatbot-ui, midday, neutree (plain PG, import only) |
 | Trusted function | | graphile/starter | |
 | Session settings | postgrest-starter-kit | | |
-| Database roles | | | |
+| Database roles | | | logto |
 
 Patterns not yet exercised by any row: hierarchies, signed-out reads of public content at scale,
-the database-role identity, session settings read directly in policies (not through helpers).
+session settings read directly in policies (not through helpers).
 Exercised at import only: composite columns, plpgsql permission helpers (neutree).
 
 ## Choosing the next project

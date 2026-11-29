@@ -200,3 +200,29 @@ def test_an_inclusion_on_a_long_table_name_deploys_migrates_and_still_refuses(pg
         assert outcome(h.conn, (project, (2, u))) == "ok"
     finally:
         h.close()
+
+
+def test_preflight_names_an_object_the_deploy_would_collide_with(pg_dsn):
+    """#107 (Logto): the inclusion's trigger is a constraint trigger, which shares its namespace with
+    the table's constraints, so a CHECK of the same name (the one the rule replaces) fails the deploy;
+    so does a function of the inclusion's name.  Preflight names each, with the fix."""
+    from mls.compile.fk import incl_fn_name
+    from mls.pg.preflight import preflight
+
+    base, full = specs.filtered_inclusion_base_spec(), specs.filtered_inclusion_spec()
+    rule = next(r for r in full.rules if r.id == "I1")
+    h = Harness(base, compile_spec(base), pg_dsn, "mls_filtered_incl")
+    h.deploy()
+    h.conn.autocommit = True
+    try:
+        assert preflight(h.conn, full, base).errors == []
+        h.conn.execute(f'alter table projects add constraint "{rule.name}" check (lead_id is not null)')
+        h.conn.execute(f'create function "{incl_fn_name(rule)}"() returns trigger language plpgsql as '
+                       f'$f$ begin return null; end $f$')
+        errs = preflight(h.conn, full, base).errors
+        msgs = [e.message for e in errs]
+        assert any(f"trigger {rule.name} on projects" in m and "constraint" in m for m in msgs), msgs
+        assert any(incl_fn_name(rule) in m and "function" in m for m in msgs), msgs
+        assert all(e.path.startswith("$.rules[") for e in errs) and all(e.fix for e in errs), errs
+    finally:
+        h.close()

@@ -19,6 +19,7 @@ from mls.compile.check import check_def
 from mls.compile.fk import fk_def
 from mls.compile.objects import objects
 from mls.compile.sql import SqlCompiler, q, sql_type
+from mls.errors import MlsError
 from mls.identity import get_adapter
 from mls.spec.model import Spec
 
@@ -97,6 +98,41 @@ def _template_fk_cond(spec: Spec, cur, schema: str, c, live_cols) -> tuple[str |
     return f"t.{q(fk.column)} is not null and not {exists}", f"reference a missing {fk.parent} row via {fk.column}"
 
 
+def _name_clash_errors(cur, schema: str, new: Spec, n_obj, o_obj) -> list[MlsError]:
+    """#107: the functions and triggers the deploy creates (those the old spec has are already there)
+    are created by name, so one the database already holds fails the deploy: a function of the same
+    signature, or on the table a trigger, or for a constraint trigger a constraint, of the same name
+    (Postgres keeps constraint triggers among the constraints)."""
+    paths = {r.id: f"$.rules[{i}]" for i, r in enumerate(new.rules)}
+    out = []
+
+    def path(rid: str) -> str:
+        return paths.get(rid, paths.get(rid.split(".")[0], "$"))
+    for name, f in n_obj.functions.items():
+        if o_obj is not None and name in o_obj.functions:
+            continue
+        cur.execute("select to_regprocedure(%s) is not null", (f"{q(schema)}.{f.signature}",))
+        if cur.fetchone()[0]:
+            out.append(MlsError(path(f.rule_id), f"the deploy creates function {name}, and the schema already has a "
+                                f"function {f.signature}: the deploy would fail",
+                                fix="drop that function if the rule replaces it, or rename the rule"))
+    for (table, name), tg in n_obj.triggers.items():
+        if o_obj is not None and (table, name) in o_obj.triggers:
+            continue
+        constraint = tg.trigger_ddl.lstrip().lower().startswith("create constraint trigger")
+        cur.execute("""select exists (select 1 from pg_trigger where tgrelid = to_regclass(%(t)s) and tgname = %(n)s
+                                      and not tgisinternal),
+                              exists (select 1 from pg_constraint where conrelid = to_regclass(%(t)s) and conname = %(n)s)""",
+                    {"t": f"{q(schema)}.{q(table)}", "n": name})
+        has_trigger, has_constraint = cur.fetchone()
+        if has_trigger or (constraint and has_constraint):
+            what = "trigger" if has_trigger else "constraint (a constraint trigger shares their names)"
+            out.append(MlsError(path(tg.rule_id), f"the deploy creates trigger {name} on {table}, and the table "
+                                f"already has a {what} named {name}: the deploy would fail",
+                                fix=f"drop that {what.split(' ')[0]} if the rule replaces it, or rename the rule"))
+    return out
+
+
 def preflight(conn: psycopg.Connection, new: Spec, old: Spec | None = None, schema: str = "public",
               samples: int = 5) -> PreflightResult:
     sc = SqlCompiler(new, get_adapter(new))
@@ -108,12 +144,17 @@ def preflight(conn: psycopg.Connection, new: Spec, old: Spec | None = None, sche
         with conn.cursor() as cur:
             cur.execute("set transaction read only")
             from mls.pg.catalog import all_foreign_keys, before_update_triggers
-            from mls.spec.check import fk_action_errors, fk_cycle_errors, guard_order_errors
+            from mls.spec.check import (
+                fk_action_errors,
+                fk_cycle_errors,
+                guard_order_errors,
+            )
             from mls.spec.fkcycle import database_fks
 
             fks = all_foreign_keys(conn, schema)
             errors = (fk_cycle_errors(new, database_fks(fks, new)) + fk_action_errors(new, fks)
-                      + guard_order_errors(new, before_update_triggers(conn, schema)))
+                      + guard_order_errors(new, before_update_triggers(conn, schema))
+                      + _name_clash_errors(cur, schema, new, n_obj, o_obj))
             cur.execute(psql.SQL("set local search_path to {}, pg_catalog").format(psql.Identifier(schema)))
             live_cols: dict[str, dict[str, str] | None] = {t: _live_columns(cur, schema, t) for t in new.tables}
             for t, cols in live_cols.items():

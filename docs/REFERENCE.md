@@ -1349,8 +1349,12 @@ Counts existing rows that would violate the new (or, with `--old`, the new and c
 constraints, with up to `--samples` (default 5) sample rows each, in a READ ONLY transaction on
 `--schema` (default `public`).  Prints each violation as `<rule> on <table>: <n> row(s) <what>`
 with samples, then `pre-flight: OK ...` or the count of violation groups and errors.  An error
-is an inclusion that closes a cycle with the database's own foreign keys (§11.3), printed with
-its path and fix.  JSON: `{"ok", "notes", "errors": [...], "violations": [{"rule", "table",
+is an inclusion that closes a cycle with the database's own foreign keys (§11.3), or a function or
+trigger the deploy (with `--old`, the migration) creates under a name the database already holds: a
+function of the same signature, or on the table a trigger, or a constraint for a constraint
+trigger (an inclusion into a relation with a condition; Postgres keeps constraint triggers among
+the constraints, so its name cannot be that of the CHECK it replaces), printed with its path and
+fix.  JSON: `{"ok", "notes", "errors": [...], "violations": [{"rule", "table",
 "what", "count", "samples", "sql"}]}`.  Exit 1 if any.
 
 ### `mls drift SPEC --dsn DSN [--schema NAME] [--json]`

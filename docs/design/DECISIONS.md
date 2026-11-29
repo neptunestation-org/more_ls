@@ -2495,3 +2495,15 @@ fragment's negation rule).**
   Logto's helper body then reads another table through a scalar subquery, which a CHECK cannot
   hold, so those CHECKs stay listed, now with that reason; by hand each is an inclusion into a
   filtered relation (stricter: same tenant, and it follows the referenced row).
+
+
+**D120. Preflight names an object the deploy would collide with (#107).**
+
+- *Context:* on Logto, an inclusion named like the CHECK it replaces failed the deploy: its constraint
+  trigger shares the table's constraint names.  Preflight said OK.
+- *Decision:* preflight's errors include every function and trigger the deploy (with `--old`, the
+  migration) creates whose name the database already holds: a function of the same signature, a
+  trigger of the same name on the table, or, for a constraint trigger, a constraint of that name.
+  The fix names both ways out (drop the object the rule replaces, or rename the rule).
+- *Tests:* `test_filtered_inclusion.py` (a CHECK and a function of the inclusion's names).
+
