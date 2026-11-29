@@ -2446,3 +2446,22 @@ fragment's negation rule).**
 - *Tests:* `tests/compile/test_names.py` (every fixture with its tables and relations renamed to 60
   characters: every created name fits and stays distinct); `test_filtered_inclusion.py` deploys,
   drifts and migrates an inclusion on a 60-character table, which failed before.
+
+
+**D117. Import narrows a policy to the commands its role can run (#103).**
+
+- *Context:* Logto's `tenants` policy is `for all`, and the tenant role holds only `select` on four
+  columns.  MLS derives a role's privileges from its policies, so the imported `all` policy granted
+  insert, update and delete: `before.mls`, its proofs and the diff described a database that lets a
+  tenant rewrite or delete its tenant row, which today's refuses.  A wrong answer (class A).  Import
+  already dropped a grant with no permissive policy; this is the converse.
+- *Decision:* the catalog read records, per table, the commands each role can run
+  (`has_any_column_privilege` for select, insert and update, `has_table_privilege` for delete: its own
+  grants, inherited roles' and PUBLIC's).  After the policies are read, a permissive policy keeps only
+  those commands: one left is that command's policy, several are one rule per command (named with the
+  command), none is no rule; each with a note.  A restrictive policy grants nothing and is kept.  A
+  split policy's predicates follow Postgres: select and delete read USING, insert WITH CHECK (USING
+  when it has none), update both.
+- *Tests:* `test_adopt.py` (a `for all` policy with select only, with select and insert, with
+  nothing, and with select through an inherited role); the import fixtures that created policies
+  without grants now grant what their policies need (those policies allowed nothing before).

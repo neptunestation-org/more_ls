@@ -292,6 +292,8 @@ union member the renderer does not cover.
   it one opaque block) and refuses it elsewhere (`_has_union`); a union set helper inlines arm by arm.
 - D116 (#102): every generated name goes through `sqltext.pg_name` (63 bytes: 54 + `_` + 8 hex of sha1 when
   longer); import compares with the bounded name; `tests/compile/test_names.py` renames every fixture long.
+- D117 (#103): import keeps a permissive policy only for the commands its role can run (`t["can"]` from
+  `has_any_column_privilege`/`has_table_privilege`; `adopt.narrow_to_privileges`: one command, a rule per command, or none).
 - D104 (#95): import inlines plpgsql helpers of guards and one `return` (`lift.plpgsql_body`); the lifter reads
   `(c) is [not] true` only over a test never UNKNOWN (IS NULL, IS TRUE, or a folded constant); a call whose inlined
   body holds an unreadable part quotes it in its note (`Env.unread_bodies`).

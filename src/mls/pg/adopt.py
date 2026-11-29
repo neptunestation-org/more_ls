@@ -300,6 +300,14 @@ def _read(conn: psycopg.Connection, schema: str) -> dict[str, Any]:
                            from pg_attribute a, aclexplode(a.attacl) x
                            where a.attrelid = %s and a.attnum > 0 and not a.attisdropped""", (oid,))
             t["acl"] += [(r[1].strip('"'), r[2].lower(), r[0]) for r in cur.fetchall()]
+            # #103: the commands each role can run on the table, its own grants, the roles it inherits
+            # and PUBLIC counted (a column grant is enough for select, insert and update)
+            cur.execute("""select r.rolname, has_any_column_privilege(r.oid, %(t)s, 'SELECT'),
+                                  has_any_column_privilege(r.oid, %(t)s, 'INSERT'),
+                                  has_any_column_privilege(r.oid, %(t)s, 'UPDATE'), has_table_privilege(r.oid, %(t)s, 'DELETE')
+                           from pg_roles r where r.rolname !~ '^pg_'""", {"t": oid})
+            t["can"] = {r[0]: {c for c, ok in zip(("select", "insert", "update", "delete"), r[1:]) if ok}
+                        for r in cur.fetchall()}
             cat["tables"][name] = t
     oids = {t["oid"]: name for name, t in cat["tables"].items()}
     for t in cat["tables"].values():
@@ -1162,6 +1170,40 @@ def import_schema(conn: psycopg.Connection, schema: str = "public", roles: list[
             notes.append(f"policy {p['name']} on {x['table']}, {'with check' if which == 'check' else 'using'}: its "
                          f"subquery over {rel} runs as the caller, and the policies on that table hide some of the "
                          f"rows it reads (the relation would claim them): read as an opaque block")
+    def narrow_to_privileges(rules: list[dict]) -> bool:
+        """#103: the spec derives a role's privileges from its policies, so a permissive policy keeps only
+        the commands the role can run on the table today: `for all` with only select granted is a select
+        policy, with two commands two rules, and a policy for no command it can run is not imported."""
+        every = ("select", "insert", "update", "delete")
+        out, changed = [], False
+        for r in rules:
+            if r.get("kind") != "policy" or r["mode"] != "permissive":
+                out.append(r)
+                continue
+            can = cat["tables"][r["table"]]["can"].get(r["role"], set())
+            cmds = every if r["command"] == "all" else (r["command"],)
+            kept = [c for c in cmds if c in can]
+            if len(kept) == len(cmds):
+                out.append(r)
+                continue
+            changed = True
+            if not kept:
+                notes.append(f"policy {r['name']} on {r['table']} is for {r['command']}, and {r['role']} has no privilege "
+                             f"for it on the table: not imported (today it allows nothing)")
+                continue
+            notes.append(f"policy {r['name']} on {r['table']} is for all commands, but {r['role']} holds only "
+                         f"{', '.join(kept)} on the table: imported for {'it' if len(kept) == 1 else 'those'} only "
+                         f"(the spec grants what its policies allow)")
+            using, check = r.get("using"), r.get("check", r.get("using"))
+            for c in kept:
+                part = {"select": {"using": using}, "delete": {"using": using}, "insert": {"check": check},
+                        "update": {"using": using, "check": check}}[c]
+                out.append({**{k: v for k, v in r.items() if k not in ("id", "using", "check")},
+                            "name": r["name"] if len(kept) == 1 else suffixed(r["name"], c), "command": c,
+                            **{k: v for k, v in part.items() if v is not None}})
+        rules[:] = out
+        return changed
+
     def drop_unused_chains(checked: Spec) -> Spec:
         """A chain no rule or opaque block reads any more is not proposed: one read only by a subquery
         read again as opaque, or only by a hop's visibility policy (a prefix of a longer chain, #101)."""
@@ -1173,7 +1215,8 @@ def import_schema(conn: psycopg.Connection, schema: str = "public", roles: list[
             notes[:] = [n for n in notes if not n.startswith(f"relation {c} proposed: ")]
         return finish(rules) if unused else checked
 
-    if hidden:
+    narrowed = narrow_to_privileges(rules)
+    if hidden or narrowed:
         checked = drop_unused_chains(finish(rules))
     from mls.compile.sql import SqlCompiler
     from mls.identity import get_adapter

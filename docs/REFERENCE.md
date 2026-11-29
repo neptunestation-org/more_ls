@@ -1434,7 +1434,7 @@ triggers, other foreign keys, a CHECK the lifter cannot read or that is `NOT VAL
 over nullable columns written without `IS TRUE` (it passes on NULL where a check rule rejects;
 a column tested only by `IS [NOT] NULL` does not count, and on a `NOT NULL` boolean column
 `b IS TRUE` / `b IS FALSE` is read as `b = true` / `b = false`),
-grants with no permissive policy, policies for no app role, policies whose names are not
+grants with no permissive policy, permissive policies for a command the role cannot run on the table (the spec grants what its policies allow, so a policy keeps only the commands the role holds a privilege for, its own, a role's it inherits or PUBLIC's: `for all` with only `select` granted is imported as a select policy, with two commands as one rule per command), policies for no app role, policies whose names are not
 identifiers (the rule gets the identifier; a deploy renames the policy).  Notes prefixed
 `lint:` name hand-written shapes a deploy improves on (a bare `auth.uid()` evaluated per row,
 a correlated `EXISTS`).  The spec goes to stdout or `--out` (terse when the file name ends in

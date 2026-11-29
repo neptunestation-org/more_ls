@@ -353,6 +353,7 @@ create policy member_read on tickets for select to app using (
   team_id = any (array(select team_id from team_members
                        where user_id = (select nullif(current_setting('app.uid', true), '')::bigint))));
 create policy vip_read on tickets for select to app using ('vip' = any (labels));
+grant select on team_members, tickets to app;
 """
 BIG = 2**40 + 7
 
@@ -516,6 +517,8 @@ create policy member_read on tickets for select to app using (is_member(team_id)
 create policy admin_edit on tickets for update to app using (has_role(team_id, array['admin']));
 create policy v_read on tickets for select to app using (level < 0 or is_member_v(team_id));
 create policy w_read on tickets for select to app using (level < -1 or is_member_w(team_id));
+grant select on members to app;
+grant select, update on tickets to app;
 """
 
 
@@ -571,6 +574,7 @@ alter table tickets enable row level security;
 create function has_role(t bigint, r member_role) returns boolean language plpgsql stable as $f$
   begin return exists (select 1 from members where team_id = t and role = r); end $f$;
 create policy owner_read on tickets for select to app using (has_role(team_id, 'owner'::member_role));
+grant select on tickets to app;
 """
 
 
@@ -672,6 +676,7 @@ alter table profiles enable row level security;
 create policy mates_read on profiles for select to app using (
   exists (select 1 from members a join members b on b.team_id = a.team_id
           where a.user_id = nullif(current_setting('app.uid', true), '')::bigint and b.user_id = profiles.user_id));
+grant select on members, tickets, notes, pages, profiles to app;
 """
 
 
@@ -730,6 +735,7 @@ create policy team_read on members for select to app using (
 create function may_read(d bigint) returns boolean language plpgsql stable as $f$
   declare n bigint; begin n := d; return n > 0; end $f$;
 create policy doc_read on docs for select to app using (may_read(id));
+grant select on members, docs to app;
 """
 
 
@@ -1141,6 +1147,40 @@ def test_a_policy_with_no_expression_imports_as_granting_nothing(brownfield):
     check_spec(Spec.model_validate(res.spec))
 
 
+def test_a_policy_for_all_commands_is_narrowed_to_the_privileges_the_role_holds(brownfield):
+    """#103 (Logto): MLS derives a role's privileges from its policies, so a `for all` policy imported
+    as `all` would grant writes the role cannot do today.  Each permissive policy keeps only the
+    commands the role can run (its own grants, a role it inherits, PUBLIC): select only becomes a
+    select policy, two commands two rules, none no rule, each with a note."""
+    with brownfield.transaction(force_rollback=True):
+        brownfield.execute("""
+            create table vault (id int primary key, owner uuid);
+            create table ledger (id int primary key, owner uuid);
+            create table sealed (id int primary key, owner uuid);
+            create table shared (id int primary key, owner uuid);
+            create role mls_readers nologin;
+            grant mls_readers to authenticated;
+            do $$ declare t text; begin
+              foreach t in array array['vault', 'ledger', 'sealed', 'shared'] loop
+                execute format('alter table %I enable row level security', t);
+                execute format('revoke all on %I from authenticated, anon, public', t);
+                execute format('create policy %I on %I to authenticated using (owner = auth.uid())', t || '_own', t);
+              end loop; end $$;
+            grant select (id, owner) on vault to authenticated;
+            grant select, insert on ledger to authenticated;
+            grant select on shared to mls_readers;""")
+        res = import_schema(brownfield)
+    rules = [r for r in res.spec["rules"] if r["kind"] == "policy" and r.get("role") == "authenticated"]
+    by_table = {t: sorted(r["command"] for r in rules if r["table"] == t) for t in ("vault", "ledger", "sealed", "shared")}
+    assert by_table == {"vault": ["select"], "ledger": ["insert", "select"], "sealed": [], "shared": ["select"]}, \
+        by_table
+    ledger = {r["command"]: r for r in rules if r["table"] == "ledger"}
+    assert "check" not in ledger["select"] and ledger["insert"]["check"] == ledger["select"]["using"], ledger
+    assert any("policy vault_own on vault" in n and "only select" in n for n in res.notes), res.notes
+    assert any("policy sealed_own on sealed" in n and "no privilege" in n for n in res.notes), res.notes
+    check_spec(Spec.model_validate(res.spec))
+
+
 def test_a_policy_reading_auth_role_imports_per_role(brownfield):
     """#86 (nextbase): `author_id = auth.uid() or auth.role() = 'service_role'` to public.  Supabase's
     auth.role() is the caller's role, so each role's rule reads the test as a constant: the owner
@@ -1151,7 +1191,7 @@ def test_a_policy_reading_auth_role_imports_per_role(brownfield):
               select nullif(current_setting('request.jwt.claim.role', true), '')::text $f$;
             create table posts (id int primary key, author_id uuid, published boolean not null);
             alter table posts enable row level security;
-            grant select on posts to authenticated, anon;
+            grant select, update on posts to authenticated, anon;
             create policy posts_read on posts for select using (
               published or (auth.uid() = author_id) or (auth.role() = 'service_role'::text));
             create policy posts_signed_in on posts for update using (auth.role() = 'authenticated');""")
