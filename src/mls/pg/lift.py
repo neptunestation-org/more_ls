@@ -504,7 +504,7 @@ class Parser:
                 if len(parts) == 1 and parts[0].lower() in _SPECIAL_FORMS:
                     args = self.special_form(parts[0].lower())
                 else:
-                    args = [] if self.is_op(")") else self.expr_list()
+                    args = [] if self.is_op(")") else self.call_args()
                 self.expect_op(")")
                 return self.span(Func(".".join(parts), args), start)
             if len(parts) > 2:
@@ -513,6 +513,20 @@ class Parser:
                 return self.span(Col(parts[0], parts[1]), start)
             return self.span(Col(None, parts[0]), start)
         raise Unreadable(f"unexpected {t.text!r} at {t.pos}")
+
+    def call_args(self) -> list[Node]:
+        """A call's arguments; #105: `VARIADIC <array>` passes the array as the variadic parameter
+        itself, so its last argument is the array."""
+        args = []
+        while True:
+            if self.is_kw("variadic"):
+                self.take()
+                args.append(self.expr())
+                return args
+            args.append(self.expr())
+            if not self.is_op(","):
+                return args
+            self.take()
 
     def special_form(self, name: str) -> list[Node]:
         """The arguments of a SQL-standard special form as the deparser prints it (#45): `TRIM(BOTH
@@ -2009,7 +2023,8 @@ def inline_functions(text: str, table: str, columns: set[str], functions: dict[s
                     start = j + 1
                 j += 1
             args.append(text[start:j - 1])
-            args = [a.strip() for a in args if a.strip() or f["params"]]
+            # #105: `VARIADIC ARRAY[..]` passes the array as the parameter itself
+            args = [re.sub(r"^\s*variadic\s+", "", a, flags=re.IGNORECASE).strip() for a in args if a.strip() or f["params"]]
             # #64: a shorter call takes the defaults of the parameters it leaves out
             missing = (f.get("defaults") or [None] * len(f["params"]))[len(args):]
             if len(args) < len(f["params"]) and all(d is not None for d in missing):

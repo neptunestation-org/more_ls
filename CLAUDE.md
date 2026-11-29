@@ -296,6 +296,7 @@ union member the renderer does not cover.
   `has_any_column_privilege`/`has_table_privilege`; `adopt.narrow_to_privileges`: one command, a rule per command, or none).
 - D118 (#104): `col = (select v from R where k = <key>)` lifts as `R(k, v)` only in a policy, outside a NOT, k alone
   unique (`Lifter.scalar_member`).
+- D119 (#105): `VARIADIC <array>` is a call's last argument (`Parser.call_args`, the inliner drops the keyword).
 - D104 (#95): import inlines plpgsql helpers of guards and one `return` (`lift.plpgsql_body`); the lifter reads
   `(c) is [not] true` only over a test never UNKNOWN (IS NULL, IS TRUE, or a folded constant); a call whose inlined
   body holds an unreadable part quotes it in its note (`Env.unread_bodies`).

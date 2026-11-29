@@ -1084,3 +1084,16 @@ def test_a_scalar_subquery_stays_opaque_where_no_row_would_differ(text, scope, r
     r, _ = do(text, env=logto_env(), table="roles", scope=scope)
     assert r.kind in ("opaque", "partial") and "member" not in json.dumps(r.pred), r.pred
     assert any(reason in x for x in r.reasons), r.reasons
+
+
+def test_a_variadic_argument_is_the_array_it_passes():
+    """#105 (Logto): `f(x, VARIADIC ARRAY[..])` passes the array as the variadic parameter itself,
+    so it parses as the plain call, and a helper inlines with the array in the parameter's place."""
+    tree = parse("check_type(level, VARIADIC ARRAY[1, 2])")
+    assert tree.name == "check_type" and [type(a).__name__ for a in tree.args] == ["Col", "ArrayLit"]
+    assert [x.text for x in tree.args[1].items] == ["1", "2"]
+    helpers = {"level_in": {"params": ["l", "allowed"], "expr": function_body("select l = any(allowed)")}}
+    env = env_of()
+    sql = inline_functions("level_in(level, VARIADIC ARRAY[2, 3])", "docs", set(env.tables["docs"]), helpers, [])
+    r, _ = do(sql, env=env)
+    assert r.kind == "lifted" and r.pred == {"in": [{"col": "level"}, [{"const": 2}, {"const": 3}]]}, (sql, r.reasons)

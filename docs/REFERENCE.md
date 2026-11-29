@@ -1515,7 +1515,7 @@ not true` is in the fragment only where `c` is never UNKNOWN (an `is null` test,
 the arguments are in place: `user_uuid is null` with `auth.uid()` passed); a declaration, an
 assignment or any other statement keeps the call opaque.  When a helper's body holds a part the
 lifter cannot read, the note on the call quotes that part.  A call that leaves out arguments takes their
-declared defaults.  Once the arguments are in place, what they leave constant is folded:
+declared defaults, and `VARIADIC <array>` passes the array as the variadic parameter itself.  Once the arguments are in place, what they leave constant is folded:
 `'owner' is null` is false and `null is null` true, and an `and` or `or` drops or is decided by its
 constant parts.  So is a test of a context value: the identity adapter takes it as always set, so
 `(select auth.uid()) is not null` reads as true and `is null` as false, with a `lint:` note saying

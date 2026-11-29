@@ -2484,3 +2484,14 @@ fragment's negation rule).**
   column, as it already was outside one; not a citext column (the cast makes it case-sensitive).
 - *Tests:* `tests/pg/test_lift.py` (Logto's deparse lifts; under NOT, in a CHECK, on a key that is not
   unique it does not).
+
+
+**D119. A VARIADIC argument is the array it passes (#105).**
+
+- *Context:* six of Logto's CHECKs call `check_application_type(application_id, VARIADIC
+  ARRAY[..])`, and the parser stopped at `VARIADIC`.
+- *Decision:* the parser reads `VARIADIC <expr>` as a call's last argument, and the helper inliner
+  drops the keyword: `VARIADIC ARRAY[..]` passes the array as the variadic parameter itself.
+  Logto's helper body then reads another table through a scalar subquery, which a CHECK cannot
+  hold, so those CHECKs stay listed, now with that reason; by hand each is an inclusion into a
+  filtered relation (stricter: same tenant, and it follows the referenced row).
