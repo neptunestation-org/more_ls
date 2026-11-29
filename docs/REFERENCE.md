@@ -1188,6 +1188,11 @@ All names are deterministic functions of the spec, so `mls drift` can match them
 | adopted-table constraint comparison (dropped in the same block) | `mls_probe` |
 | internal role | `mls_internal` (NOLOGIN, NOBYPASSRLS, NOINHERIT; owns the helpers) |
 
+A generated name longer than Postgres's 63 bytes keeps its first 54 bytes, then `_` and the first
+8 hex digits of the whole name's sha1 (`mls_incl_<table>_<name>_target` on a long table name), so
+two long names that start alike stay two objects; a rule's own `name` is at most 63 characters and
+is used as written.
+
 Policy-set replacement, on every `adopted` table, first in the policies section: a `do`
 block that drops every policy on the table, by name read from `pg_policy` when the script runs,
 and raises the notice `MLS drops policy <name> on <table>: the spec does not declare it` for

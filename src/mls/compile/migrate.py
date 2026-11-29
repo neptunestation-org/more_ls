@@ -39,6 +39,7 @@ from mls.compile.objects import GrantObj, Objects, objects
 from mls.compile.sql import q
 from mls.errors import CompileError, MlsError
 from mls.spec.model import Spec
+from mls.sqltext import pg_name
 
 # statement kind -> lock mode held on the affected table until the end of the transaction
 # (None: no lock on a user table outlives the statement; GRANT/REVOKE only update catalog rows)
@@ -257,7 +258,7 @@ def migrate(old: Spec, new: Spec, allow_destructive: bool = False,
             cons.add(f"alter table {q(c.table)} add constraint {q(c.name)} {c.definition}",
                      f"add {c.kind} not valid", c.table, c.rule_id)
             continue
-        tmp = c.name + NEW_SUFFIX if prev is not None else c.name
+        tmp = pg_name(c.name + NEW_SUFFIX) if prev is not None else c.name
         cons.add(f"alter table {q(c.table)} add constraint {q(tmp)} {c.definition} not valid",
                  f"add {c.kind} not valid", c.table, c.rule_id)
         if Mutation.MIGRATE_SKIP_VALIDATE not in mutations:

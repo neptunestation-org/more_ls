@@ -2424,3 +2424,25 @@ fragment's negation rule).**
   helper and an EXISTS over a union on PG 15–18 and checks the import against the catalog.
 - *Not done:* a set-returning helper of rows used as a FROM item (`exists (select 1 from f(x) r
   where ..)`, neutree's shape) and arms from CTEs; neutree stays opaque as measured.
+
+
+**D116. Generated names are bounded to 63 bytes (#102).**
+
+- *Context:* Logto's table names run to 46 characters.  The compiler built names by concatenation
+  (`mls_incl_<table>_<name>_target`, `mls_rel_<relation>_h<i>_<role>_<n>`, ...) and Postgres cuts an
+  identifier at 63 bytes, so an inclusion's two functions became one name and the deploy failed
+  (`DuplicateFunction`); on a 46-character table no rule name could fit.  First filed as a wrong
+  answer: a migration's `create or replace` of both functions would let one body replace the other.
+  Checked: both cannot exist without a deploy that fails first, and a migration adding them fails
+  the same way, so every path stops loudly (class C).
+- *Decision:* `sqltext.pg_name` bounds every name the compiler generates: unchanged up to 63 bytes,
+  else the first 54 bytes, `_` and 8 hex digits of the whole name's sha1.  Deterministic, so the
+  compiler, drift and migrate agree; a rule's own name (at most 63, checked) is never changed.
+- *Import:* the lifter compares a trigger's function with the bounded name it recomputes, so a
+  transition or inclusion on a long table still reads back; an inclusion's target trigger is
+  recognized by its shape and MLS's prefix (a bounded name cannot be split back).  A long
+  implicit-relation policy or column-guard trigger name, once hashed, no longer names its relation
+  or rule, so import reads such a policy as the rule it is, not as the compiler's.
+- *Tests:* `tests/compile/test_names.py` (every fixture with its tables and relations renamed to 60
+  characters: every created name fits and stays distinct); `test_filtered_inclusion.py` deploys,
+  drifts and migrates an inclusion on a 60-character table, which failed before.

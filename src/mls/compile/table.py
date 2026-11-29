@@ -2,16 +2,16 @@
 from __future__ import annotations
 
 from mls.compile.sql import column_ddl, const_sql, q
-from mls.sqltext import col as field_sql
+from mls.sqltext import col as field_sql, pg_name
 from mls.spec.model import Spec, Table, pair_unique
 
 
 def pk_name(table: str) -> str:
-    return f"{table}_pkey"
+    return pg_name(f"{table}_pkey")
 
 
 def unique_name(table: str, cols: list[str]) -> str:
-    return f"{table}_{'_'.join(cols)}_key".replace(".", "_")  # #97: a field `c.f` names it as c_f
+    return pg_name(f"{table}_{'_'.join(cols)}_key".replace(".", "_"))  # #97: a field `c.f` names it as c_f
 
 
 def implied_keys(spec: Spec) -> dict[str, dict[str, tuple[str, str]]]:
@@ -30,7 +30,7 @@ def implied_keys(spec: Spec) -> dict[str, dict[str, tuple[str, str]]]:
         pair = (rel.key, rel.value)
         if any(frozenset(k) == frozenset(pair) for k in keys) or not pair_unique(keys, *pair):
             continue
-        out.setdefault(rel.table, {})[f"mls_key_{rel.table}_{rel.key}_{rel.value}"] = pair
+        out.setdefault(rel.table, {})[pg_name(f"mls_key_{rel.table}_{rel.key}_{rel.value}")] = pair
     return out
 
 

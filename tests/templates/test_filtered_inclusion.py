@@ -149,3 +149,54 @@ def test_preflight_reads_the_rows_the_triggers_would_refuse_and_drift_is_clean(p
         assert d.ok, [str(i) for i in d.items]
     finally:
         h.close()
+
+
+LONG = "projects_with_a_name_long_enough_to_overflow_generated_names"  # 60 characters
+
+
+def _long(spec, condition: str = "a"):
+    """#102: the fixture with `projects` renamed to LONG, the lead's role `condition`: the
+    inclusion's two functions, `mls_incl_<table>_<name>` and `..._target`, are over 63 bytes."""
+    from mls.spec import check_spec
+    from mls.spec.model import Spec
+
+    d = spec.model_dump(mode="json", by_alias=True, exclude_none=True)
+
+    def walk(v):
+        if isinstance(v, str):
+            return LONG if v == "projects" else v
+        if isinstance(v, list):
+            return [walk(x) for x in v]
+        if isinstance(v, dict):
+            return {(LONG if k == "projects" else k): walk(x) for k, x in v.items()}
+        return v
+    d = walk(d)
+    d["relations"]["lead_of"]["where"] = {"cmp": [{"col": "role"}, "=", {"const": condition}]}
+    return check_spec(Spec.model_validate(d))
+
+
+def test_an_inclusion_on_a_long_table_name_deploys_migrates_and_still_refuses(pg_dsn):
+    """#102: Postgres cuts names at 63 bytes, so the inclusion's two functions were one name and the
+    deploy failed (`DuplicateFunction`).  Bounded names keep them two objects: the deploy and drift
+    agree, a migration changing both functions applies, and a project naming a member who is no
+    lead under the new condition is refused."""
+    from mls.compile.migrate import migrate
+    from mls.pg.apply import apply_migration
+    from mls.pg.drift import drift
+
+    v1, v2 = _long(specs.filtered_inclusion_spec()), _long(specs.filtered_inclusion_spec(), "b")
+    h = Harness(v1, compile_spec(v1), pg_dsn, "mls_long_incl")
+    h.deploy()
+    h.conn.autocommit = True
+    u = h.adapter.harness_user_values(1)[0]
+    project = PROJECT.replace("projects", f'"{LONG}"')
+    try:
+        assert drift(h.conn, v1, compile_spec(v1)).ok
+        apply_migration(h.conn, migrate(v1, v2, allow_destructive=True))
+        assert drift(h.conn, v2, compile_spec(v2)).ok
+        h.conn.execute(LEAD, (u, "a"))
+        assert outcome(h.conn, (project, (1, u))) == "refused"  # 'a' leads no more
+        h.conn.execute("update team_members set role = 'b'")
+        assert outcome(h.conn, (project, (2, u))) == "ok"
+    finally:
+        h.close()

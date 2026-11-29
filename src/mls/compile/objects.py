@@ -36,6 +36,7 @@ from mls.compile.transition import transition_fn_ddl, transition_fn_name, transi
 from mls.identity import get_adapter
 from mls.props.effective import all_policies, all_transitions
 from mls.spec.model import Spec
+from mls.sqltext import pg_name
 
 
 @dataclass(frozen=True)
@@ -175,20 +176,20 @@ def objects(spec: Spec, mutations: frozenset[Mutation] = frozenset()) -> Objects
         rid = f"hierarchy:{name}"
         rel = spec.relations[h.members]
         if Mutation.HIERARCHY_NO_DEPTH_CHECK not in mutations:
-            o.constraints[(h.table, f"mls_h_{name}_depth_max")] = ConstraintObj(
-                h.table, f"mls_h_{name}_depth_max", "check", depth_check_def(h), rid)
-        o.constraints[(h.table, f"mls_h_{name}_parent")] = ConstraintObj(
-            h.table, f"mls_h_{name}_parent", "fk", parent_fk_def(h), rid)
-        o.constraints[(rel.table, f"mls_h_{name}_member")] = ConstraintObj(
-            rel.table, f"mls_h_{name}_member", "fk", member_fk_def(spec, h), rid)
+            o.constraints[(h.table, pg_name(f"mls_h_{name}_depth_max"))] = ConstraintObj(
+                h.table, pg_name(f"mls_h_{name}_depth_max"), "check", depth_check_def(h), rid)
+        o.constraints[(h.table, pg_name(f"mls_h_{name}_parent"))] = ConstraintObj(
+            h.table, pg_name(f"mls_h_{name}_parent"), "fk", parent_fk_def(h), rid)
+        o.constraints[(rel.table, pg_name(f"mls_h_{name}_member"))] = ConstraintObj(
+            rel.table, pg_name(f"mls_h_{name}_member"), "fk", member_fk_def(spec, h), rid)
         dfn, rfn = depth_fn_name(name), reach_fn_name(name)
         o.functions[dfn] = FunctionObj(dfn, f"{q(dfn)}()", depth_fn_ddl(spec, name), INTERNAL_ROLE, (), rid)
         o.triggers[(h.table, dfn)] = TriggerObj(h.table, dfn, dfn, depth_trigger_ddl(spec, name), rid)
         o.functions[rfn] = FunctionObj(rfn, reach_fn_sig(spec, name), reach_fn_ddl(spec, name, mutations),
                                        INTERNAL_ROLE, tuple(spec.roles), rid)
     for r in spec.cardinalities():
-        o.constraints[(r.table, f"mls_card_{r.name}_parent")] = ConstraintObj(
-            r.table, f"mls_card_{r.name}_parent", "fk", card_parent_fk_def(spec, r), r.id)
+        o.constraints[(r.table, pg_name(f"mls_card_{r.name}_parent"))] = ConstraintObj(
+            r.table, pg_name(f"mls_card_{r.name}_parent"), "fk", card_parent_fk_def(spec, r), r.id)
         if r.max is not None:
             fn = card_fn_name(r)
             o.functions[fn] = FunctionObj(fn, f"{q(fn)}()", card_fn_ddl(spec, r, mutations), INTERNAL_ROLE, (), r.id)

@@ -15,10 +15,11 @@ from mls.compile.sql import SqlCompiler, elements_sql, q
 from mls.identity.base import SQL_TYPE
 from mls.spec.chain import condition, levels, value_type
 from mls.spec.model import Spec
+from mls.sqltext import pg_name
 
 
 def lookup_fn_name(relation: str) -> str:
-    return f"mls_lookup_{relation}"
+    return pg_name(f"mls_lookup_{relation}")
 
 
 def _types(spec: Spec, relation: str) -> tuple[str | None, str]:

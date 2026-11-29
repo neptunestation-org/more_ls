@@ -20,3 +20,18 @@ def target(name: str) -> str:
     """#94: a column as an INSERT's column list and an UPDATE's SET name it: a field is `"c"."f"`."""
     c, dot, f = name.partition(".")
     return f"{q(c)}.{q(f)}" if dot else q(c)
+
+
+NAME_BYTES = 63  # Postgres cuts an identifier at NAMEDATALEN - 1 bytes
+
+
+def pg_name(name: str) -> str:
+    """#102: a name the compiler generates, as it is created: unchanged when it fits Postgres's 63
+    bytes, else its first 54 bytes, `_` and 8 hex digits of the whole name's sha1, so that two long
+    names sharing a prefix stay two objects (Postgres would cut both to the same 63 bytes)."""
+    raw = name.encode()
+    if len(raw) <= NAME_BYTES:
+        return name
+    import hashlib
+
+    return raw[:54].decode(errors="ignore") + "_" + hashlib.sha1(raw).hexdigest()[:8]

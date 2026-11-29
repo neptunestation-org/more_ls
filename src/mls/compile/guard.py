@@ -12,10 +12,11 @@ from pydantic import TypeAdapter
 from mls.compile.mutations import Mutation
 from mls.compile.sql import SqlCompiler, const_sql, q
 from mls.spec.model import ColumnRule, Pred, Spec
+from mls.sqltext import pg_name
 
 
 def guard_fn_name(r: ColumnRule) -> str:
-    return f"mls_cg_{r.table}_{r.name}"
+    return pg_name(f"mls_cg_{r.table}_{r.name}")
 
 
 def guard_trigger_name(r: ColumnRule, mutations: frozenset[Mutation] = frozenset()) -> str:
@@ -23,7 +24,7 @@ def guard_trigger_name(r: ColumnRule, mutations: frozenset[Mutation] = frozenset
     and a trigger of the table's own that rewrites the row (an `updated_at` stamp) must come after
     the guard, or the guard sees a column the caller did not change.  `0` sorts before letters and
     `_`, so before any ordinary trigger name; `check --dsn` refuses one that still sorts first."""
-    return f"zz_mls_cg_{r.name}" if Mutation.GUARD_SORTS_LAST in mutations else f"0_mls_cg_{r.name}"
+    return pg_name(f"zz_mls_cg_{r.name}" if Mutation.GUARD_SORTS_LAST in mutations else f"0_mls_cg_{r.name}")
 
 
 def on_old(p: Pred) -> Pred:

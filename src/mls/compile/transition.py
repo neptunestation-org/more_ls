@@ -4,10 +4,11 @@ from __future__ import annotations
 from mls.compile.mutations import Mutation
 from mls.compile.sql import SqlCompiler, q
 from mls.spec.model import TransitionRule
+from mls.sqltext import pg_name
 
 
 def transition_fn_name(r: TransitionRule) -> str:
-    return f"mls_tr_{r.table}_{r.name}"
+    return pg_name(f"mls_tr_{r.table}_{r.name}")
 
 
 def transition_fn_ddl(r: TransitionRule, sc: SqlCompiler, replace: bool = False) -> str:

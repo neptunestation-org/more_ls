@@ -11,6 +11,7 @@ from mls.spec.model import (
     And, CheckRule, Cmp, InclusionRule, InGroup, IsNull, Lit, Member, MemberBody, NewRef, Not, OldRef,
     Or, PolicyRule, Pred, Spec, ColRef, TransitionRule,
 )
+from mls.sqltext import pg_name
 
 Which = str  # "using" | "check"
 
@@ -82,7 +83,7 @@ def _implicit_policies(spec: Spec) -> list[PolicyRule]:
                     using = Cmp(cmp=(ColRef(col=lv[0].key), "=", m.key))
                     out.append(PolicyRule(
                         id=f"implicit:{base}:{role}:{n}",
-                        name=f"mls_rel_{base}_{role}_{n}",
+                        name=pg_name(f"mls_rel_{base}_{role}_{n}"),
                         table=lv[0].table, kind="policy", role=role, command="select",
                         mode="permissive",
                         using=using if cond is None else And(**{"and": [using, cond]})))
@@ -101,7 +102,7 @@ def _implicit_policies(spec: Spec) -> list[PolicyRule]:
         using = Member(member=MemberBody(relation=prev, key=key, value=ColRef(col=col)))
         out.append(PolicyRule(
             id=f"implicit:hop:{rname}:{i}:{role}:{n}",
-            name=f"mls_rel_{rname}_h{i}_{role}_{n}",
+            name=pg_name(f"mls_rel_{rname}_h{i}_{role}_{n}"),
             table=table, kind="policy", role=role, command="select", mode="permissive",
             # #101: its own policy for a hop with a condition, as a base relation's (D61)
             using=using if cond is None else And(**{"and": [using, cond]})))
@@ -164,7 +165,7 @@ def implicit_transitions(spec: Spec) -> list[TransitionRule]:
     out = []
     for name, h in spec.hierarchies.items():
         out.append(TransitionRule(
-            id=f"implicit:hierarchy:{name}", kind="transition", name=f"mls_h_{name}_parent_immutable",
+            id=f"implicit:hierarchy:{name}", kind="transition", name=pg_name(f"mls_h_{name}_parent_immutable"),
             table=h.table,
             predicate=Or.model_construct(or_=[
                 And.model_construct(and_=[IsNull(is_null=OldRef(old=h.parent)), IsNull(is_null=NewRef(new=h.parent))]),
@@ -245,11 +246,11 @@ def simple_fks(spec: Spec) -> list[SimpleFk]:
     out = []
     for name, h in spec.hierarchies.items():
         rel = spec.relations[h.members]
-        out.append(SimpleFk(h.table, h.parent, h.table, h.id, f"mls_h_{name}_parent"))
-        out.append(SimpleFk(rel.table, rel.value, h.table, h.id, f"mls_h_{name}_member"))
+        out.append(SimpleFk(h.table, h.parent, h.table, h.id, pg_name(f"mls_h_{name}_parent")))
+        out.append(SimpleFk(rel.table, rel.value, h.table, h.id, pg_name(f"mls_h_{name}_member")))
     for c in spec.cardinalities():
         out.append(SimpleFk(c.table, c.group, c.parent, spec.tables[c.parent].primary_key[0],
-                            f"mls_card_{c.name}_parent"))
+                            pg_name(f"mls_card_{c.name}_parent")))
     return out
 
 

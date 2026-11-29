@@ -28,6 +28,7 @@ from mls.compile.internal import function_owner_ddl
 from mls.compile.mutations import Mutation
 from mls.compile.sql import SqlCompiler, q
 from mls.spec.model import InclusionRule, Relation, Spec
+from mls.sqltext import pg_name
 
 
 def is_filtered(spec: Spec, r: InclusionRule) -> bool:
@@ -54,15 +55,15 @@ def fk_ddl(r: InclusionRule, sc: SqlCompiler) -> str:
 
 
 def incl_fn_name(r: InclusionRule) -> str:
-    return f"mls_incl_{r.table}_{r.name}"
+    return pg_name(f"mls_incl_{r.table}_{r.name}")
 
 
 def incl_target_fn_name(r: InclusionRule) -> str:
-    return f"mls_incl_{r.table}_{r.name}_target"
+    return pg_name(f"mls_incl_{r.table}_{r.name}_target")
 
 
 def incl_target_trigger_name(r: InclusionRule) -> str:
-    return f"{r.name}_target"
+    return pg_name(f"{r.name}_target")
 
 
 def _cond(sc: SqlCompiler, rel: Relation, old: bool = False) -> str:

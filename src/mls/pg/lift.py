@@ -30,6 +30,7 @@ from typing import Any, Callable
 
 from pydantic import TypeAdapter
 
+from mls.sqltext import pg_name
 from mls.spec.model import ARRAY_TYPES, CONTEXT_NOW, INT_RANGE, MAX_HOPS, ColType, Pred, Spec, pair_unique
 
 PG_TO_MLS: dict[str, ColType] = {"integer": "int", "bigint": "bigint", "text": "text", "boolean": "bool",
@@ -2066,7 +2067,7 @@ def transition_expr(trigger_def: str, function: str, body: str) -> str | None:
     template's `if not ((p) is true) then raise`.  None for any other trigger: a hand-written
     trigger is never read (D34)."""
     m = TRANSITION_TRIGGER.match(trigger_def.strip())
-    if m is None or m.group(3) != function or m.group(3) != f"mls_tr_{m.group(2)}_{m.group(1)}":
+    if m is None or m.group(3) != function or m.group(3) != pg_name(f"mls_tr_{m.group(2)}_{m.group(1)}"):
         return None
     b = TRANSITION_BODY.match(body)
     return b.group(1) if b else None
@@ -2105,10 +2106,10 @@ def inclusion_parts(trigger_def: str, function: str, body: str) -> InclusionText
     d = trigger_def.strip()
     m = INCLUSION_TARGET_TRIGGER.match(d)
     if m is not None:
-        return "target" if m.group(3) == function == f"mls_incl_{m.group(1)}" and m.group(1).endswith("_target") \
-            else None
+        # #102: its names may be bounded (a hash in place of the end), so the shape and MLS's prefix say it
+        return "target" if m.group(3) == function and function.startswith("mls_incl_") else None
     m = INCLUSION_TRIGGER.match(d)
-    if m is None or m.group(5) != function or function != f"mls_incl_{m.group(4)}_{m.group(1)}":
+    if m is None or m.group(5) != function or function != pg_name(f"mls_incl_{m.group(4)}_{m.group(1)}"):
         return None
     b = INCLUSION_BODY.match(body)
     if b is None or (b.group(1), b.group(2)) != (m.group(2), m.group(3)):
@@ -2142,7 +2143,7 @@ def guard_parts(trigger_def: str, function: str, body: str) -> GuardText | None:
     when the condition, read of the old row, is true.  None for any other trigger (a hand-written
     one is never read)."""
     m = GUARD_TRIGGER.match(trigger_def.strip())
-    if m is None or m.group(4) != function or function != f"mls_cg_{m.group(2)}_{m.group(1)}":
+    if m is None or m.group(4) != function or function != pg_name(f"mls_cg_{m.group(2)}_{m.group(1)}"):
         return None
     b = GUARD_BODY.match(body)
     if b is None:

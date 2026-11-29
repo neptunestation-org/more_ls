@@ -24,10 +24,11 @@ from mls.compile.mutations import Mutation
 from mls.compile.guard import on_old
 from mls.compile.sql import SqlCompiler, q
 from mls.spec.model import CardinalityRule, Pred, Spec
+from mls.sqltext import pg_name
 
 
 def card_fn_name(r: CardinalityRule) -> str:
-    return f"mls_card_{r.table}_{r.name}"
+    return pg_name(f"mls_card_{r.table}_{r.name}")
 
 
 def parent_fk_def(spec: Spec, r: CardinalityRule) -> str:
@@ -105,7 +106,7 @@ def card_trigger_ddl(r: CardinalityRule) -> str:
 
 
 def card_min_fn_name(r: CardinalityRule) -> str:
-    return f"mls_card_{r.table}_{r.name}_min"
+    return pg_name(f"mls_card_{r.table}_{r.name}_min")
 
 
 def card_min_fn_ddl(spec: Spec, r: CardinalityRule, mutations: frozenset[Mutation] = frozenset(),
@@ -137,7 +138,7 @@ def card_min_fn_ddl(spec: Spec, r: CardinalityRule, mutations: frozenset[Mutatio
 
 
 def card_min_trigger_name(r: CardinalityRule) -> str:
-    return f"{r.name}_min"
+    return pg_name(f"{r.name}_min")
 
 
 def card_min_trigger_ddl(r: CardinalityRule) -> str:

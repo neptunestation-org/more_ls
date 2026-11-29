@@ -290,6 +290,8 @@ union member the renderer does not cover.
 - D115 (#100): the parser reads `A UNION [ALL] B` (`Select.union`, every arm); the lifter reads it only as the whole
   subquery of `in`, `= any (array(..))` or `exists` (`lift._union_arms`: the or of the arms, one unreadable arm keeps
   it one opaque block) and refuses it elsewhere (`_has_union`); a union set helper inlines arm by arm.
+- D116 (#102): every generated name goes through `sqltext.pg_name` (63 bytes: 54 + `_` + 8 hex of sha1 when
+  longer); import compares with the bounded name; `tests/compile/test_names.py` renames every fixture long.
 - D104 (#95): import inlines plpgsql helpers of guards and one `return` (`lift.plpgsql_body`); the lifter reads
   `(c) is [not] true` only over a test never UNKNOWN (IS NULL, IS TRUE, or a folded constant); a call whose inlined
   body holds an unreadable part quotes it in its note (`Env.unread_bodies`).

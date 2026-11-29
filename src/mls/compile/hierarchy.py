@@ -22,14 +22,15 @@ from mls.compile.mutations import Mutation
 from mls.compile.sql import SqlCompiler, q
 from mls.identity.base import SQL_TYPE
 from mls.spec.model import Hierarchy, Spec
+from mls.sqltext import pg_name
 
 
 def reach_fn_name(h: str) -> str:
-    return f"mls_reach_{h}"
+    return pg_name(f"mls_reach_{h}")
 
 
 def depth_fn_name(h: str) -> str:
-    return f"mls_h_{h}_depth"
+    return pg_name(f"mls_h_{h}_depth")
 
 
 def reach_fn_sig(spec: Spec, name: str) -> str:

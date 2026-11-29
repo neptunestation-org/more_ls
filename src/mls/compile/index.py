@@ -8,6 +8,7 @@ from mls.spec.chain import levels
 from mls.spec.model import (
     And, ColRef, Cmp, InGroup, Member, NowBetween, Or, Pred, Spec, Not, IsNull,
 )
+from mls.sqltext import pg_name
 
 
 def _groups(p: Pred) -> list[list[str]]:
@@ -108,7 +109,7 @@ def index_specs(spec: Spec) -> list[tuple[str, str, tuple[str, ...]]]:
                 continue
             if any(tuple(u)[:len(cols)] == cols for u in t.unique):
                 continue
-            out.append((f"mls_ix_{table}_{'_'.join(cols)}".replace(".", "_"), table, cols))
+            out.append((pg_name(f"mls_ix_{table}_{'_'.join(cols)}".replace(".", "_")), table, cols))
     return out
 
 

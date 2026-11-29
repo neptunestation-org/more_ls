@@ -12,6 +12,7 @@ from mls.compile.sql import q
 from mls.spec.chain import levels
 from mls.spec.model import PolicyRule, Lit, Spec
 from mls.spec.recursion import routed
+from mls.sqltext import pg_name
 
 INTERNAL_ROLE = "mls_internal"
 
@@ -87,7 +88,7 @@ def internal_policies(spec: Spec) -> list[PolicyRule]:
     out = []
     for table, privs in sorted(internal_reads(spec).items()):
         cmd = "all" if "update" in privs else "select"
-        out.append(PolicyRule(id=f"implicit:internal:{table}", kind="policy", name=f"mls_internal_{table}",
+        out.append(PolicyRule(id=f"implicit:internal:{table}", kind="policy", name=pg_name(f"mls_internal_{table}"),
                               table=table, role=INTERNAL_ROLE, command=cmd, mode="permissive",
                               using=Lit(lit=True), check=Lit(lit=True) if cmd == "all" else None))
     return out
