@@ -147,6 +147,7 @@ project's rules; it was not established policy by policy, as step 5 now does.
 | neutree (11-26) | chosen | plain PG with GoTrue's `auth.uid()` (read as the Supabase identity), L, Kubernetes-style composite columns, RBAC through plpgsql definer helpers | 31, 93 | 119 / 147 | yes, after one schema change (org units need a parent id and a depth), but for two NULL-element edge cases | — | — | 0 | 3 (#94 #95 #97; #100 #101 open) | 1 (#96) | not run | — | import only |
 | logto (11-29) | chosen | database roles (a login role per tenant, `current_user`), L, tenant isolation through the tenant table, cross-table CHECKs through plpgsql helpers | 79, 153 | 76 / 0 | yes; the cross-table CHECKs as inclusions, stricter (same tenant); not the trigger that fills `tenant_id` (#106) | 0 (#106 open) | 168 / 244 | 1 (#103) | 3 (#104 #105; #106 open) | 3 (#102 #107; #108 open) | run 2, first try (run 1: 1 repair round, two ambiguous sentences) | 396 | deployed in a clone, drift none, 79 proved |
 | tokenqube (11-29) | drawn 2 | Supabase JWT, L, owners, DM rooms with two member columns, marketplace parties, guilds, friends both ways; migrations incomplete (51 of 2,024 statements never load) | 175, 352 | 29 / — (import not fixed) | partly: all but a pattern owned through a non-unique pair, a two-column CHECK and two length CHECKs; `call_signals` after a schema change (its polymorphic `room_id`) | 2 (#112 #113), 1 declined (#114) | 438 / 442 | 1 (#110) | 1 (#111) | 0 | not run (step 6 skipped) | — | steps 2–5 |
+| dinevibe (11-29) | drawn 3 | Supabase JWT, S, owners of venues and restaurants, customers and owners of chat conversations; `profiles` never created (9 of 87 statements never load, among them every admin policy) | 12, 39 | 1 / — (import not fixed) | yes, as is (the one opaque block reads two member columns, and as loaded never passes: no select policy on `chat_conversations` loaded) | 0 | 47 / 47 | 0 | 0 (#111 items 1 and 3 again) | 0 | not run (step 6 skipped) | — | steps 2–5 |
 
 Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 
@@ -154,7 +155,7 @@ Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 |---|---|---|---|
 | 1 | Nasalciuc/BBC-AI-Chatbot-Admin-Panel (760ad7f) | 2 | ineligible under the amended rule: 13 policies, all `to service_role using (true)` |
 | 2 | ThaCheesyMen/tokenqube (e7abeba) | 3 | taken over (rule 1 as amended: 1,973 of 2,024 statements load) |
-| 3 | Akshat19244/dinevibe-flavor-find (1e80d1e) | 17 | to re-run under rule 1 as amended (its policies read `profiles`, which no migration creates) |
+| 3 | Akshat19244/dinevibe-flavor-find (1e80d1e) | 17 | taken over (rule 1 as amended: 78 of 87 statements load) |
 | 4 | carosellagiuliano-max/ClaudeDesktop (be067f4) | 2 | to re-run under rule 1 as amended (840 of 898 statements load) |
 
 postgrest-starter-kit, the first row chosen by the program (empty identity cell, unexercised
