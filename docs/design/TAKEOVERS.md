@@ -331,17 +331,23 @@ Exercised at import only: composite columns, plpgsql permission helpers (neutree
 
 ## Drawing a project
 
-The frame is the population drawn from, built once and kept as `docs/design/takeover-frame.tsv`
-(repository, the commit at build time, policies counted, size), with the date, the queries and the
-seed in its header.  Rebuilding it starts a new frame; draws from different frames are not pooled.
+The population is the public GitHub repositories with SQL files containing `create policy` (code
+search, `"create policy" language:SQL`: some 930,000 files on 2026-11-29; forks only where search
+indexes them, when they have more stars than their parent).  Search returns at most 1000 results
+per query, so the population is never listed: `docs/design/takeover_draw.py SEED k` draws the k-th
+project, every repository equally likely.  It picks a matching file uniformly (an index into all
+matches, then halves of the size range, counted, down to a slice search can page through), and keeps
+its repository with probability one over the repository's matching files, so a project with many
+migration files is not favoured.  GitHub's counts are estimates, which skews the pick slightly; the
+log of every try (`--log`) is kept with the row.
 
-- **Population**: public GitHub repositories whose SQL files contain `create policy` (code search,
-  `"create policy" language:SQL`, partitioned by file size so no query passes the search's result
-  limit), not forks, with at least five policies counted in their SQL, and one row per project
-  (a template's copies count once, as the template).
-- **Order**: by sha256 of the seed and the repository name.  The seed is fixed when the frame is
-  built and never changed, so the order cannot be steered.
-- **Draw**: the next repository in order that this log has not run or skipped.
+- **Seed**: `6e1c86900d8e979c8dac6dc21122d538f9a383d0`, the commit that fixed this protocol, chosen before any draw.  It is never
+  changed; a new seed starts a new series, and draws from two series are not pooled.
+- **Eligible**: at least five `create policy` statements in the repository's SQL and policies on at
+  least three tables (counted in a shallow clone at the commit drawn).  An ineligible draw is logged
+  as such and the next k is drawn; eligibility is part of the population, not a skip.
+- **The claim** is about this population, which is mostly small projects; the log states the size
+  mix (S, M, L) of the draws it pools.
 
 A drawn project is skipped only for a reason fixed in advance, and the skip is logged (draw number,
 repository, reason) under the log's table, since dropping the hard ones would bias the share
