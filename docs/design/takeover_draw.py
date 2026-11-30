@@ -36,7 +36,7 @@ def search(q: str, page: int = 1, per_page: int = 1) -> dict:
         if r.returncode == 0:
             return json.loads(r.stdout)
         out = (r.stdout + r.stderr).lower()
-        if "rate limit" in out:
+        if "rate limit" in out or "http 429" in out:  # the secondary limit says "try again in Ns (HTTP 429)"
             time.sleep(60)
             continue
         # code search now and then fails a query it answers on the next try (HTTP 5xx)

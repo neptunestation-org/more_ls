@@ -156,6 +156,7 @@ project's rules; it was not established policy by policy, as step 5 now does.
 | toy-shopBD (11-29) | drawn 11 | Supabase JWT, M, a toy shop: customers' own carts, orders, reviews and returns, public catalogue, an admin role in the token's `app_metadata` read through a definer helper; 174 of 183 statements load (the rest need `storage`) | 36, 60 | 44 / 7 (import not fixed: an admin test inside an EXISTS over a NOT NULL foreign key) | after one language change: 44 policies read the nested claim | 1 (#120) | 53 / 97 (97 / 97 after it) | 0 | 0 (#111: the `or` inside an EXISTS) | 0 | not run (step 6 skipped) | — | steps 2–5 |
 | tripflow-cr (11-29) | drawn 14 | Supabase JWT, S, a travel booking app: tourists' own bookings, rentals and itineraries, providers' own listings, providers reading bookings of their activities through the provider table; 82 of 89 statements load (the rest repeat policies or seed rows the keys refuse) | 11, 22 | 1 / — (import not fixed: an IN over a join) | yes, as is (the providers' path is a composed relation; `num_nonnulls(a, b, c) = 1` an `or` of IS NULL tests) | 0 | 31 / 31 | 0 | 0 (#111: an IN over a join) | 0 | not run (step 6 skipped) | — | steps 2–5 |
 | jarvis-operator (11-29) | drawn 15 | Supabase JWT, S, a sales CRM: owners' own rows, workspaces read by their members and managed by their owner (policies written by a `%I` loop); all 136 statements load | 22, 36 | 0 / — | yes, as is | 0 | 36 / 36 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
+| mirabile-career-roadmap (11-29) | drawn 16 | Supabase JWT, S, a career-roadmap app: own chat sessions and their messages, events, profiles; the first migration's `create table roadmaps` has a typo, so the roadmap tables and their 32 policies never load (30 of 76 statements load) | 5, 14 | 0 / — | yes, as is | 0 | 15 / 15 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
 
 Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 
@@ -176,12 +177,13 @@ Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 | 13 | ayankonji/chis (d6f8f12) | 1 | ineligible: 7 policies, all `true` |
 | 14 | JosueChaves01/tripflow-cr (68ffa10) | 3 | taken over (rule 1 as amended: 82 of 89 statements load; 18 eligible policies on 10 tables) |
 | 15 | arfanana/jarvis-operator (9e5043c) | 6 | taken over (all 136 statements load; 32 eligible policies on 16 tables) |
+| 16 | Mirabiles/mirabile-career-roadmap (3784fed) | 4 | taken over (rule 1 as amended: 30 of 76 statements load; 14 eligible policies on 5 tables) |
 
-Language closure after draw 15: **n = 2** (draws 14 and 15 needed no language change; draws 12
-and 13 were ineligible; draw 11 needed one, nested token claims), so the bound on the next drawn
-project needing one is 1 − 0.05^(1/2) = 78%.  Pooled share over the drawn takeovers, with the
-language as each found it: 873 / 970 (90.0%: 438 / 442, 47 / 47, 83 / 125, 41 / 41, 37 / 37, 33 / 40,
-74 / 74, 53 / 97, 31 / 31, 36 / 36).
+Language closure after draw 16: **n = 3** (draws 14, 15 and 16 needed no language change; draws
+12 and 13 were ineligible; draw 11 needed one, nested token claims), so the bound on the next drawn
+project needing one is 1 − 0.05^(1/3) = 63%.  Pooled share over the drawn takeovers, with the
+language as each found it: 888 / 985 (90.2%: 438 / 442, 47 / 47, 83 / 125, 41 / 41, 37 / 37, 33 / 40,
+74 / 74, 53 / 97, 31 / 31, 36 / 36, 15 / 15).
 
 postgrest-starter-kit, the first row chosen by the program (empty identity cell, unexercised
 pattern), loaded unchanged as the superuser its Docker setup uses.  Its claims come through helper
