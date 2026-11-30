@@ -191,9 +191,10 @@ Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 | 21 | 1806prabh-jpg/prabhjot-portfolio (14fff76) | 6 | ineligible: 4 policies, all `true`, on 1 table |
 | 22 | Sabari-Vijayan/smartplace (913fe02) | 11 | ineligible: 3 policies, on 1 table |
 | 23 | backupfadlan-afk/V.6-BKPOS (d234ff5) | 6 | taken over (rule 1 as amended: 163 of 238 statements load; 10 eligible policies on 4 tables) |
+| 24 | AbhiramDhanvi/arceus-digital-hub (3ab7af2) | 26 | ineligible: 8 conditional policies, on 2 tables |
 
-Language closure after draw 23: **n = 5** (draws 14 to 17 and 23 needed no language change;
-draws 12, 13 and 18 to 22 were ineligible; draw 11 needed one, nested token claims), so the bound on
+Language closure after draw 24: **n = 5** (draws 14 to 17 and 23 needed no language change;
+draws 12, 13 and 18 to 22 and 24 were ineligible; draw 11 needed one, nested token claims), so the bound on
 the next drawn project needing one is 1 − 0.05^(1/5) = 45%.  Pooled share over the drawn takeovers,
 with the language as each found it: 998 / 1,095 (91.1%: 438 / 442, 47 / 47, 83 / 125, 41 / 41,
 37 / 37, 33 / 40, 86 / 86, 53 / 97, 31 / 31, 36 / 36, 15 / 15, 66 / 66, 32 / 32).  Draws 9 to 16 had
