@@ -454,6 +454,35 @@ def role_claim_spec() -> Spec:
     return make(parse(ROLE_CLAIM).model_dump(mode="json", by_alias=True, exclude_none=True))
 
 
+NESTED_CLAIM = """mls 0.1
+identity supabase { uid: auth.uid uuid; app_role: jwt.claims.app_metadata.role text optional }
+roles authenticated
+
+table products owned {
+  id bigint not null,
+  owner_id uuid not null,
+  hidden bool not null;
+  primary_key (id)
+}
+
+rules {
+  R1 policy products_read on products: authenticated select permissive using hidden = false or @app_role = 'admin'
+  R2 policy products_own on products: authenticated select permissive using owner_id = @uid
+  R3 policy products_admin_write on products: authenticated update permissive using @app_role = 'admin' check @app_role = 'admin'
+}
+"""
+
+
+def nested_claim_spec() -> Spec:
+    """#120 (the toy shop's `is_admin()`): the admin role is the claim under `app_metadata`, read as
+    `auth.jwt() -> 'app_metadata' ->> 'role'`.  The harness writes it nested (or leaves it out); a
+    policy that reads the path as one top-level claim's name never sees it, and the differential
+    shows the hidden rows the admin then loses."""
+    from mls.spec.syntax import parse
+
+    return make(parse(NESTED_CLAIM).model_dump(mode="json", by_alias=True, exclude_none=True))
+
+
 GRANTS = """mls 0.1
 identity supabase { uid: auth.uid uuid; user_role: jwt.claims.user_role enum app_role optional }
 roles authenticated

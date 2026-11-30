@@ -1145,3 +1145,30 @@ def test_numeric_columns_and_their_checks_lift():
     for text, want in (("(valor > (0)::numeric)", {"const": 0}), ("(valor >= 12.50)", {"const": "12.50"})):
         r, _ = do(text, scope="check", env=env)
         assert r.kind == "lifted" and r.pred["cmp"][2] == want, (text, r.reasons)
+
+
+ADMIN = "COALESCE(((auth.jwt() -> 'app_metadata'::text) ->> 'role'::text) = 'admin'::text, false)"
+
+
+def test_a_nested_claim_lifts_and_coalesce_false_is_the_test_in_a_policy():
+    """#120 (the toy shop's `is_admin()`): `auth.jwt() -> 'app_metadata' ->> 'role'` is the claim path
+    `app_metadata.role`; `coalesce(p, false)` is p in a policy (both deny on UNKNOWN), and only outside
+    a NOT (there `not coalesce(p, false)` passes a row where `not p` is UNKNOWN)."""
+    env = env_of()
+    env.context["app_metadata_role"] = ("jwt.claims.app_metadata.role", "text")
+    r, _ = do(ADMIN, env=env)
+    assert r.kind == "lifted", r.reasons
+    assert r.pred == {"cmp": [{"ctx": "app_metadata_role"}, "=", {"const": "admin"}]}
+    r, _ = do(f"(NOT {ADMIN})", env=env)
+    assert r.kind != "lifted"
+    r, _ = do(f"({ADMIN} OR (level = 1))", env=env)
+    assert r.kind == "lifted", r.reasons
+
+
+def test_import_finds_a_nested_claim_in_the_deparsed_text():
+    """#120: the claim scan reads the path of `((auth.jwt() -> 'app_metadata'::text) ->> 'role'::text)`."""
+    from mls.pg.adopt import JWT_CLAIM
+
+    text = "COALESCE((((auth.jwt() -> 'app_metadata'::text) ->> 'role'::text) = 'admin'::text), false)"
+    assert [(o.count("->"), last) for o, last, _ in JWT_CLAIM.findall(text)] == [(1, "role")]
+    assert [last for _, last, _ in JWT_CLAIM.findall("((auth.jwt() ->> 'clearance'::text))::integer")] == ["clearance"]

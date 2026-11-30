@@ -2638,3 +2638,22 @@ fragment's negation rule).**
   `test_check.py`, `test_lift.py`; fixture `specs.numeric_spec`, mutation `NUMERIC_CONST_TRUNCATED`
   (a decimal constant without its places), caught on PG 15-18.
 
+
+**D129. Nested JWT claims (#120).**
+
+- *Context:* takeover draw 11 (a toy shop) gates 44 of its 60 policies on `app_private.is_admin()`,
+  whose body is `coalesce((auth.jwt() -> 'app_metadata' ->> 'role') = 'admin', false)`.  The Supabase
+  identity read only top-level claims, and `app_metadata` is where Supabase keeps the claims only the
+  server sets, so a role there is the platform's usual shape.
+- *Decision:* a claim source is a dotted path of names, `jwt.claims.app_metadata.role`, compiled as
+  `auth.jwt() -> 'app_metadata' ->> 'role'`.  A step is a name (letters, digits, `_`), so a path never
+  needs quoting in the SQL it compiles to; a claim whose name holds a dot or another character is
+  refused.  The proofs are unchanged: a context value is a context value whatever its path.  The lifter
+  reads the path, and reads `coalesce(p, false)` as `p` in a policy outside a NOT (a policy passes a
+  row only on TRUE, so FALSE and UNKNOWN deny alike; under a NOT they differ, and the text stays
+  unread).  Import declares a nested claim optional: a token whose object lacks the claim gives NULL.
+- *Tests:* `test_check.py` (paths of names), `test_lift.py` (the path, `coalesce` inside and outside a
+  NOT, the import's claim scan); fixture `specs.nested_claim_spec`, mutation `CLAIM_PATH_FLATTENED` (the
+  path read as one top-level claim's name), caught on PG 15-18.  The harness draws a text context value
+  from the constants it is compared with, so an admin caller is drawn.
+

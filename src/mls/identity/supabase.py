@@ -14,6 +14,14 @@ from mls.spec.model import Spec
 ANON_KEY_CLAIMS = frozenset({"iss", "ref", "role", "iat", "exp"})
 
 
+def claim_sql(path: str, flatten: bool = False) -> str:
+    """#120: the claim at a dotted path, as text: `auth.jwt() -> 'app_metadata' ->> 'role'`.  The checker
+    admits only names as its steps, so none needs quoting.  `flatten` is the mutation that reads the
+    whole path as one top-level claim's name."""
+    *outer, last = [path] if flatten else path.split(".")
+    return "auth.jwt()" + "".join(f" -> '{k}'" for k in outer) + f" ->> '{last}'"
+
+
 class SupabaseAdapter(Adapter):
     name = "supabase"
     platform_roles = ("anon", "authenticated", "service_role")
@@ -49,8 +57,7 @@ class SupabaseAdapter(Adapter):
     def _ctx_sql(self, name: str, source: str, sql_type: str) -> str:
         if source == "auth.uid":
             return "(select auth.uid())"
-        claim = source[len("jwt.claims."):]
-        return f"(select (auth.jwt() ->> '{claim}')::{sql_type})"
+        return f"(select ({claim_sql(source[len('jwt.claims.'):])})::{sql_type})"
 
     def user_context_name(self) -> str | None:
         for n, cv in self.spec.identity.context.items():
@@ -83,8 +90,12 @@ class SupabaseAdapter(Adapter):
                 continue
             if cv.source == "auth.uid":
                 claims["sub"] = str(ctx[n])
-            else:
-                claims[cv.source[len("jwt.claims."):]] = ctx[n]
+            else:  # #120: a nested claim is an object in the token
+                *outer, last = cv.source[len("jwt.claims."):].split(".")
+                at = claims
+                for k in outer:
+                    at = at.setdefault(k, {})
+                at[last] = ctx[n]
         j = json.dumps(claims).replace("'", "''")
         return [f"select set_config('request.jwt.claims', '{j}', true)", f"set local role {q(role)}"]
 

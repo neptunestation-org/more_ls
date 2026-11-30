@@ -1039,6 +1039,15 @@ class Lifter:
                 return {"not": self.part(other, not negated)}
         if isinstance(node, Not):
             return {"not": self.part(node.x, not negated)}
+        if isinstance(node, Func) and node.name == "coalesce" and len(node.args) == 2 \
+                and isinstance(node.args[1], Bool) and not node.args[1].value:
+            # #120: `coalesce(p, false)` is FALSE where p is UNKNOWN; a policy passes a row only on
+            # TRUE, so outside a NOT it is p (under one, `not coalesce(p, false)` passes where `not p`
+            # does not)
+            if self.scope != "policy" or negated:
+                raise Unreadable("`coalesce(p, false)` is read as p only in a policy, outside a NOT (it is FALSE "
+                                 "where p is UNKNOWN)")
+            return self.part(node.args[0], negated)
         if (arms := _union_arms(node)) is not None:
             # #100: a value is in a UNION [ALL] when it is in one arm, and an EXISTS over one holds
             # when one arm has a row: the or of the arms, each read whole (one unreadable arm keeps
@@ -1746,11 +1755,8 @@ class Lifter:
         if a == "supabase":
             if isinstance(node, Func) and node.name == "auth.uid" and not node.args:
                 return "auth.uid", cast or "uuid"
-            if isinstance(node, BinOp) and node.op == "->>" and isinstance(node.l, Func) and node.l.name == "auth.jwt" \
-                    and not node.l.args:
-                claim = node.r.x if isinstance(node.r, Cast) and node.r.type == "text" else node.r
-                if isinstance(claim, Str):
-                    return f"jwt.claims.{claim.value}", cast
+            if isinstance(node, BinOp) and node.op == "->>" and (path := _claim_path(node)) is not None:
+                return f"jwt.claims.{path}", cast  # #120: a nested claim, `auth.jwt() -> 'a' ->> 'b'`, too
             return None
         if a == "session_setting":
             inner = node
@@ -2251,6 +2257,20 @@ def scan_columns(sql: str, cols: dict[str, Any]) -> set[str]:
     return {c for c in cols if re.search(r'(?<![\w."])"?' + re.escape(c) + r'"?(?![\w"])', sql)}
 
 
+def _claim_path(node: Node) -> str | None:
+    """#120: the dotted claim path of `auth.jwt() -> 'a' -> .. ->> 'z'`, or None."""
+    steps = []
+    while isinstance(node, BinOp) and node.op in ("->", "->>") and (node.op == "->>") == (not steps):
+        k = node.r.x if isinstance(node.r, Cast) and node.r.type == "text" else node.r
+        if not isinstance(k, Str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", k.value):
+            return None
+        steps.insert(0, k.value)
+        node = node.l
+    if isinstance(node, Func) and node.name == "auth.jwt" and not node.args and steps:
+        return ".".join(steps)
+    return None
+
+
 def context_markers(env: Env) -> dict[str, re.Pattern]:
     """What a text must contain to read each context value (the opaque signature scan)."""
     out: dict[str, re.Pattern] = {}
@@ -2258,7 +2278,9 @@ def context_markers(env: Env) -> dict[str, re.Pattern]:
         if source == "auth.uid":
             out[n] = re.compile(r"auth\.uid\(\)")
         elif source.startswith("jwt.claims."):
-            out[n] = re.compile(r"auth\.jwt\(\)\s*->>\s*'" + re.escape(source[len("jwt.claims."):]) + "'")
+            *outer, last = source[len("jwt.claims."):].split(".")
+            out[n] = re.compile(r"auth\.jwt\(\)" + "".join(r"\s*\)*\s*->\s*'" + re.escape(k) + r"'(?:::text)?"
+                                                         for k in outer) + r"\s*\)*\s*->>\s*'" + re.escape(last) + "'")
         elif source.startswith("app."):
             out[n] = re.compile(r"current_setting\('" + re.escape(source) + "'")
         elif source == "current_user":

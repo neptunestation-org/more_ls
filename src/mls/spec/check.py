@@ -36,6 +36,7 @@ IDENT = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
 # quoted wherever MLS emits it (`compile/sql.py:q`).  ASCII letters, digits and underscores, at most
 # 63 bytes: no `$` (it could close the compiler's `$mls$` quoting), so no name needs escaping inside
 # a literal, a `raise` message or a quoted identifier (D58)
+CLAIM_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")  # #120: one step of a claim path
 CATALOG_IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,62}$")
 CATALOG_IDENT_FIX = ("letters of either case, digits and underscores, starting with a letter or an underscore, "
                      "at most 63 characters (rename it, or leave the table out of the spec)")
@@ -705,8 +706,10 @@ class Checker:
                         self.err(path + ".type", "auth.uid is a uuid", "set type to \"uuid\"")
                 elif cv.source.startswith("jwt.claims."):
                     claim = cv.source[len("jwt.claims."):]
-                    if not claim:
-                        self.err(path + ".source", "empty claim name")
+                    if not all(CLAIM_NAME.match(x) for x in claim.split(".")):  # #120: a path of names
+                        self.err(path + ".source", f"'{claim}' is not a claim path: names (letters, digits, _) "
+                                                   f"separated by dots",
+                                 "write jwt.claims.<name>, or jwt.claims.<object>.<name> for a nested claim")
                 else:
                     self.err(path + ".source", f"unknown supabase source '{cv.source}'",
                              "use 'auth.uid' or 'jwt.claims.<name>'")

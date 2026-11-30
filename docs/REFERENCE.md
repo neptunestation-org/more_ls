@@ -185,6 +185,7 @@ adapter maps each source to SQL and declares the trust assumption the proof repo
 |---|---|---|---|---|
 | `supabase` | `auth.uid` | `(select auth.uid())` | must be `uuid` | clients reach the database only through Supabase's API layer, which verifies the JWT before setting `request.jwt.claims` |
 | `supabase` | `jwt.claims.<claim>` | `(select (auth.jwt() ->> '<claim>')::<type>)` | any | same |
+| `supabase` | `jwt.claims.<object>.<claim>` | `(select (auth.jwt() -> '<object>' ->> '<claim>')::<type>)`: a nested claim, such as `app_metadata.role`; each step a name (letters, digits, `_`) | any | same; `mls import` declares it optional, since a token whose object lacks the claim gives NULL |
 | `pg_roles` | `current_user` | `(select current_user::text)` | must be `text` | none |
 | `session_setting` | `app.<name>` | `(select nullif(current_setting('app.<name>', true), '')::<type>)` | any | clients cannot execute `SET` on `app.*`; the setting is established by a trusted path (a pooler, a `SET LOCAL` inside a `SECURITY DEFINER` entry point, or the application's connection layer) that no untrusted client reaches |
 | `trusted_function` | `<schema>.<function>`, with `md5` | `(select <schema>.<function>())` | any | the functions return the current user's values, established by a trusted path that no untrusted client can change |

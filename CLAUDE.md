@@ -313,6 +313,11 @@ union member the renderer does not cover.
   `tvl._scale_numeric`, two columns must share a scale (`check._numeric_ok`); import `lift.numeric_parts`,
   `check --dsn` compares precision and scale; harness pools around the rules' numbers (`harness.numeric_constants`);
   fixture `specs.numeric_spec`, mutation `NUMERIC_CONST_TRUNCATED`; Lean known gap.
+- D129 (#120): a Supabase claim source is a dotted path (`jwt.claims.app_metadata.role`, steps `check.CLAIM_NAME`),
+  compiled `supabase.claim_sql` (`auth.jwt() -> 'a' ->> 'b'`), written nested by the harness (a text context value is
+  drawn from the constants it is compared with, `harness.ctx_text_constants`); the lifter reads the path
+  (`lift._claim_path`) and `coalesce(p, false)` as p in a policy outside a NOT; import declares a nested claim
+  optional; fixture `specs.nested_claim_spec`, mutation `CLAIM_PATH_FLATTENED`.
 - D104 (#95): import inlines plpgsql helpers of guards and one `return` (`lift.plpgsql_body`); the lifter reads
   `(c) is [not] true` only over a test never UNKNOWN (IS NULL, IS TRUE, or a folded constant); a call whose inlined
   body holds an unreadable part quotes it in its note (`Env.unread_bodies`).

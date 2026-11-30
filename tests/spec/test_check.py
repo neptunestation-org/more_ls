@@ -1314,3 +1314,15 @@ def test_numeric_columns_compare_with_their_own_scale_and_decimal_constants():
     d["tables"]["docs"]["columns"]["bad"] = {"type": "numeric", "nullable": True}
     with pytest.raises(ValidationError, match="needs its precision and scale"):
         Spec.model_validate(d)
+
+
+def test_a_claim_source_is_a_path_of_names():
+    """#120: `jwt.claims.app_metadata.role` reads a nested claim; every step of the path is a name."""
+    d = base()
+    d["identity"] = {"adapter": "supabase", "context": {
+        "uid": {"source": "auth.uid", "type": "uuid"},
+        "clearance": {"source": "jwt.claims.app_metadata.clearance", "type": "int"}}}
+    assert [e for e in errors(d) if "claim" in e.message] == []
+    for bad in ("jwt.claims.app_metadata..x", "jwt.claims.it's"):  # no terse spelling: the JSON checker's
+        d["identity"]["context"]["clearance"]["source"] = bad
+        assert any("claim" in e.message for e in Checker(Spec.model_validate(d)).run()), bad

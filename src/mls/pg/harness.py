@@ -122,6 +122,10 @@ class ValueGen:
             step = Decimal(1).scaleb(-s)
             pool = {Decimal(x) for x in (-1, 0, 1, 2)} | {c + d for c in consts for d in (-step, 0, step)}
             self.numerics[s] = sorted(v.quantize(step) for v in pool)
+        # #120: the constants a text context value is compared with (`@app_role = 'admin'`): a caller
+        # holds one of them or another string, and columns may hold them too
+        self.ctx_texts = sorted(ctx_text_constants(spec))
+        self.texts += sorted(set(self.ctx_texts) - set(self.texts))
         # #112: texts one short of, at and one past every length a rule compares with
         self.texts += sorted({"x" * k for n in length_constants(spec) for k in (n - 1, n, n + 1) if k >= 0}
                              - set(self.texts), key=len)
@@ -238,6 +242,8 @@ class ValueGen:
             elif name == self.user_ctx:
                 ctx[name] = self.outsider if self.outsider is not None and self.rnd.random() < 0.3 \
                     else self.rnd.choice(self.users)
+            elif cv.type == "text" and self.ctx_texts:
+                ctx[name] = self.rnd.choice([*self.ctx_texts, self.texts[0]])  # #120
             else:
                 ctx[name] = self.value(cv.type, False, enum=cv.enum)  # #89: an enum value draws a label
         return ctx
@@ -304,6 +310,33 @@ def string_constants(spec: Spec) -> set[str]:
     def walk(x: Any) -> None:
         if isinstance(x, Const) and isinstance(x.const, str) and not isinstance(x.const, bool):
             found.add(x.const)
+        elif isinstance(x, BaseModel):
+            for f in type(x).model_fields:
+                walk(getattr(x, f))
+        elif isinstance(x, (list, tuple)):
+            for v in x:
+                walk(v)
+
+    walk(spec.rules)
+    walk(spec.properties)
+    return found
+
+
+def ctx_text_constants(spec: Spec) -> set[str]:
+    """The strings a rule or property compares a text context value with (#120)."""
+    from pydantic import BaseModel
+
+    from mls.spec.model import Cmp, Const, CtxRef
+
+    text_ctx = {n for n, cv in spec.identity.context.items() if cv.type == "text"}
+    found: set[str] = set()
+
+    def walk(x: Any) -> None:
+        if isinstance(x, Cmp):
+            l, _, r = x.cmp
+            for a, b in ((l, r), (r, l)):
+                if isinstance(a, CtxRef) and a.ctx in text_ctx and isinstance(b, Const) and isinstance(b.const, str):
+                    found.add(b.const)
         elif isinstance(x, BaseModel):
             for f in type(x).model_fields:
                 walk(getattr(x, f))

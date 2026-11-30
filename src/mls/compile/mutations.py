@@ -25,6 +25,7 @@ class Mutation(str, Enum):
     IN_DROP_LAST = "in_drop_last"                    # IN list without its last constant
     LENGTH_NULL_ZERO = "length_null_zero"            # #112: char_length of a NULL text as 0, not NULL
     NUMERIC_CONST_TRUNCATED = "numeric_const_truncated"  # #117: a decimal constant without its decimal places
+    CLAIM_PATH_FLATTENED = "claim_path_flattened"    # #120: a nested claim read as one top-level claim's name
     HAS_NULL_ELEMENT_FALSE = "has_null_element_false"  # a label test reads a NULL element as no match (FALSE)
     CITEXT_AS_TEXT = "citext_as_text"                # compare a citext column as text (case-sensitive)
     REPLACE_KEEPS_FOREIGN = "replace_keeps_foreign"  # drop only the declared names on an adopted table

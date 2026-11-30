@@ -58,7 +58,8 @@ MARKERS = {"supabase": re.compile(r"\bauth\.(uid|jwt)\(\)"),
            "session_setting": re.compile(r"current_setting\('app\."),
            "pg_roles": re.compile(r"\bcurrent_user\b|\bsession_user\b")}
 # the deparser writes the claim name as 'name'::text and the cast of the whole as ((...))::integer
-JWT_CLAIM = re.compile(r"auth\.jwt\(\)\s*->>\s*'([A-Za-z_][A-Za-z0-9_]*)'(?:::text)?\s*\)*\s*"
+JWT_CLAIM = re.compile(r"auth\.jwt\(\)((?:\s*\)*\s*->\s*'[A-Za-z_][A-Za-z0-9_]*'(?:::text)?)*)"  # #120: a nested claim's steps
+                       r"\s*\)*\s*->>\s*'([A-Za-z_][A-Za-z0-9_]*)'(?:::text)?\s*\)*\s*"
                        r"(?:::((?:[a-z_][a-z0-9_]*\.)?(?:\"[^\"]+\"|[a-z_][a-z0-9_ ]*)))?")  # #89: an enum type too
 # bare `current_setting('app.x', true)::t` and the compiler's `(NULLIF(current_setting('app.x'::text, true), ''::text))::t`
 APP_SETTING = re.compile(r"current_setting\('app\.([a-z_][a-z0-9_]*)'(?:::text)?[^)]*\)(?:,\s*''(?:::text)?\))?"
@@ -376,7 +377,8 @@ def import_schema(conn: psycopg.Connection, schema: str = "public", roles: list[
         if any("auth.uid()" in e for e in texts) or user_fks:
             context["uid"] = {"source": "auth.uid", "type": "uuid"}
         for e in texts:
-            for claim, cast in JWT_CLAIM.findall(e):
+            for outer, last, cast in JWT_CLAIM.findall(e):
+                claim = ".".join([*re.findall(r"'([A-Za-z0-9_]+)'", outer), last])
                 name = ident(claim)
                 cast = (cast or "").strip()
                 enum = cast.rsplit(".", 1)[-1].strip('"')
@@ -396,6 +398,10 @@ def import_schema(conn: psycopg.Connection, schema: str = "public", roles: list[
                                      f"declared as text")
                 if name not in context:
                     context[name] = {"source": f"jwt.claims.{claim}", "type": ty}
+                    if "." in claim:  # #120: a nested claim, filled per user (`app_metadata.role`)
+                        context[name]["optional"] = True
+                        notes.append(f"identity: claim '{claim}' is nested: declared optional (a token whose "
+                                     f"'{claim.split('.')[0]}' has no '{claim.rsplit('.', 1)[1]}' gives NULL)")
     elif adapter == "trusted_function":
         for (nsp, fname), f in sorted((k, cat["identity_functions"][k]) for k in called):
             # #75: a function may return NULL (no current user), so its value is optional

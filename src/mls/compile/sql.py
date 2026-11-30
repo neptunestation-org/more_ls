@@ -62,7 +62,13 @@ class SqlCompiler:
         if isinstance(t, NewRef):
             return self.column(t.new, table, "new")
         if isinstance(t, CtxRef):
-            return self.adapter.ctx_sql(t.ctx)
+            sql = self.adapter.ctx_sql(t.ctx)
+            source = self.spec.identity.context[t.ctx].source if t.ctx in self.spec.identity.context else ""
+            if Mutation.CLAIM_PATH_FLATTENED in self.mutations and source.startswith("jwt.claims."):
+                from mls.identity.supabase import claim_sql  # the path read as one top-level claim's name
+                path = source[len("jwt.claims."):]
+                sql = sql.replace(claim_sql(path), claim_sql(path, flatten=True))
+            return sql
         if isinstance(t, Const):
             if Mutation.NUMERIC_CONST_TRUNCATED in self.mutations and type_hint == "numeric" \
                     and isinstance(t.const, str):

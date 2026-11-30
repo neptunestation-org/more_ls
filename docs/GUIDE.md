@@ -1397,7 +1397,8 @@ authenticated the session.  Use this when every user is a database role, or when
 pooler sets the role per request with `SET ROLE`.
 
 **`supabase`.**  `auth.uid` is the user id (`(select auth.uid())`, type `uuid`) and
-`jwt.claims.<name>` is a JWT claim (`(select (auth.jwt() ->> 'name')::type)`).  The trust
+`jwt.claims.<name>` is a JWT claim (`(select (auth.jwt() ->> 'name')::type)`), and
+`jwt.claims.app_metadata.role` a nested one (`auth.jwt() -> 'app_metadata' ->> 'role'`).  The trust
 assumption, stated in every proof report, is that clients reach the database only through
 Supabase's API layer, which verifies the JWT.  A direct connection as `authenticated` with a
 forged claim is outside the model.
