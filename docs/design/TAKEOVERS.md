@@ -153,6 +153,7 @@ project's rules; it was not established policy by policy, as step 5 now does.
 | electoapp (11-29) | drawn 7 | Supabase JWT, M, an election-campaign app: signed-in users, own rows, roles read from the user's actor row; ten unnumbered scripts (loaded by name, retried: 211 of 232 statements load, 20 failures read a column no script creates) | 15, 27 | 0 / — | yes, as is | 0 | 37 / 37 | 0 | 0 (#111 item 1 again) | 0 | not run (step 6 skipped) | — | steps 2–5 |
 | mango-money-whisper (11-29) | drawn 8 | Supabase JWT, S, a personal finance app: own transactions, categories, goals and schedules, money in `numeric(10,2)`; all 110 statements of its five migrations load | 7, 25 | 0 / — | after one language change (4 CHECKs on the money columns); not a CHECK against a timestamp's date nor two regular-expression CHECKs (both declined) | 1 (#117), 2 declined (#118 #119) | 33 / 40 (38 / 40 after it) | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
 | Egie-Ecommerce (11-29) | drawn 9 | Supabase JWT, M, a shop's compliance and security back office: own rows (requests, objections, likes, profiles), public reference tables, admin tables that read columns no script creates; 27 unnumbered scripts (loaded by name, retried: 458 of 636 statements load; the rest need those columns, tables of failed scripts, `pg_cron` or `storage`) | 35, 33 | 0 / — | yes, as is | 0 | 74 / 74 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
+| toy-shopBD (11-29) | drawn 11 | Supabase JWT, M, a toy shop: customers' own carts, orders, reviews and returns, public catalogue, an admin role in the token's `app_metadata` read through a definer helper; 174 of 183 statements load (the rest need `storage`) | 36, 60 | 44 / 7 (import not fixed: an admin test inside an EXISTS over a NOT NULL foreign key) | after one language change: 44 policies read the nested claim | 1 (#120) | 53 / 97 (97 / 97 after it) | 0 | 0 (#111: the `or` inside an EXISTS) | 0 | not run (step 6 skipped) | — | steps 2–5 |
 
 Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 
@@ -168,11 +169,12 @@ Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 | 8 | lucazolvr/mango-money-whisper (7212247) | 6 | taken over (all 110 statements load; 25 eligible policies on 7 tables) |
 | 9 | Cobs03/Egie-Ecommerce (a50e0fa) | 1 | taken over (rule 1 as amended: 458 of 636 statements load; 25 eligible policies on 12 tables) |
 | 10 | Fir3fliesss/xmas-invitations (d7d0cbc) | 1 | ineligible: 6 policies, all `true` |
+| 11 | saif0177/toy-shopBD (4b80ab6) | 6 | taken over (rule 1 as amended: 174 of 183 statements load; 51 eligible policies on 36 tables) |
 
-Language closure after draw 10: **n = 1** (draw 9 needed no language change, draw 10 was ineligible; draw 8 needed one,
-numeric columns), so the bound on the next drawn project needing one is 1 − 0.05^(1/1) = 95%.
-Pooled share over the drawn takeovers, with the language as each found it: 753 / 806 (93.4%:
-438 / 442, 47 / 47, 83 / 125, 41 / 41, 37 / 37, 33 / 40, 74 / 74).
+Language closure after draw 11: **n = 0** (draw 11 needed one language change, nested token
+claims; draw 10 was ineligible; draw 9 needed none), so the count starts again with draw 12.
+Pooled share over the drawn takeovers, with the language as each found it: 806 / 903 (89.3%:
+438 / 442, 47 / 47, 83 / 125, 41 / 41, 37 / 37, 33 / 40, 74 / 74, 53 / 97).
 
 postgrest-starter-kit, the first row chosen by the program (empty identity cell, unexercised
 pattern), loaded unchanged as the superuser its Docker setup uses.  Its claims come through helper
