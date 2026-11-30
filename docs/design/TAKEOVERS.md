@@ -101,7 +101,11 @@ objects it covers counted against the share.
    constraints, and the triggers that refuse a write or set a column from the caller's identity.
    Out of scope, and listed without being scored: plain foreign keys (an inclusion states one, and
    one left foreign weakens nothing), triggers that maintain data (timestamps, normalization,
-   derived columns, clean-up), and functions no policy, constraint or in-scope trigger reaches.
+   derived columns, clean-up), functions no policy, constraint or in-scope trigger reaches, and
+   policies on the platform's own tables (Supabase's `storage.objects` and `storage.buckets`): the
+   row counts them, but they measure the platform's file service, not the project's schema.
+   (Amended after draw 17, the first draw to find this unstated: draws 2 and 3 had imported
+   `public` alone, and draws 9 to 16 had loaded without the `storage` tables.)
    A pattern applied to every table weighs by every table: it is what the project enforces.  Fixes made during this takeover do not raise its share; they show as L.
 6. **Takeover**: requirements, `mls generate` (record attempts and repair rounds), approval, prove,
    diff, check, preflight, compile, deploy, drift, status.  Record the outcome.
@@ -152,11 +156,12 @@ project's rules; it was not established policy by policy, as step 5 now does.
 | Gear-Guard (11-29) | drawn 6 | Supabase JWT, S, signed-in users and own rows; scripts that rebuild the schema twice (the second, for another identity provider, with only `true` policies), so what stays in force is the first script's tables beside the rebuilt ones | 11, 35 | 0 / — | yes, as is | 0 | 41 / 41 | 0 | 0 (#111 item 1 again) | 0 | not run (step 6 skipped) | — | steps 2–5 |
 | electoapp (11-29) | drawn 7 | Supabase JWT, M, an election-campaign app: signed-in users, own rows, roles read from the user's actor row; ten unnumbered scripts (loaded by name, retried: 211 of 232 statements load, 20 failures read a column no script creates) | 15, 27 | 0 / — | yes, as is | 0 | 37 / 37 | 0 | 0 (#111 item 1 again) | 0 | not run (step 6 skipped) | — | steps 2–5 |
 | mango-money-whisper (11-29) | drawn 8 | Supabase JWT, S, a personal finance app: own transactions, categories, goals and schedules, money in `numeric(10,2)`; all 110 statements of its five migrations load | 7, 25 | 0 / — | after one language change (4 CHECKs on the money columns); not a CHECK against a timestamp's date nor two regular-expression CHECKs (both declined) | 1 (#117), 2 declined (#118 #119) | 33 / 40 (38 / 40 after it) | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
-| Egie-Ecommerce (11-29) | drawn 9 | Supabase JWT, M, a shop's compliance and security back office: own rows (requests, objections, likes, profiles), public reference tables, admin tables that read columns no script creates; 27 unnumbered scripts (loaded by name, retried: 458 of 636 statements load; the rest need those columns, tables of failed scripts, `pg_cron` or `storage`) | 35, 33 | 0 / — | yes, as is | 0 | 74 / 74 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
-| toy-shopBD (11-29) | drawn 11 | Supabase JWT, M, a toy shop: customers' own carts, orders, reviews and returns, public catalogue, an admin role in the token's `app_metadata` read through a definer helper; 174 of 183 statements load (the rest need `storage`) | 36, 60 | 44 / 7 (import not fixed: an admin test inside an EXISTS over a NOT NULL foreign key) | after one language change: 44 policies read the nested claim | 1 (#120) | 53 / 97 (97 / 97 after it) | 0 | 0 (#111: the `or` inside an EXISTS) | 0 | not run (step 6 skipped) | — | steps 2–5 |
+| Egie-Ecommerce (11-29) | drawn 9 | Supabase JWT, M, a shop's compliance and security back office: own rows (requests, objections, likes, profiles), public reference tables, admin tables that read columns no script creates, breach notices read by the users a jsonb list names; 27 unnumbered scripts (loaded by name, retried: 550 of 636 statements load; the rest need those columns, tables of failed scripts or `pg_cron`; re-run after draw 17 with the stock `extensions` and `storage`, which the first load lacked: 458 loaded then, 33 policies, 74 / 74) | 45, 45 | 2 / — (import not fixed: jsonb containment) | yes, after a schema change (`data_breach_incidents.affected_users`, a jsonb list of user ids or `"all"`, as a table of affected users and a flag) | 0 | 86 / 86 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
+| toy-shopBD (11-29) | drawn 11 | Supabase JWT, M, a toy shop: customers' own carts, orders, reviews and returns, public catalogue, an admin role in the token's `app_metadata` read through a definer helper; all 183 statements load (on the stock `storage`, which the first load lacked; its 8 policies on `storage.objects` are listed, not scored) | 36, 60 | 44 / 7 (import not fixed: an admin test inside an EXISTS over a NOT NULL foreign key) | after one language change: 44 policies read the nested claim | 1 (#120) | 53 / 97 (97 / 97 after it) | 0 | 0 (#111: the `or` inside an EXISTS) | 0 | not run (step 6 skipped) | — | steps 2–5 |
 | tripflow-cr (11-29) | drawn 14 | Supabase JWT, S, a travel booking app: tourists' own bookings, rentals and itineraries, providers' own listings, providers reading bookings of their activities through the provider table; 82 of 89 statements load (the rest repeat policies or seed rows the keys refuse) | 11, 22 | 1 / — (import not fixed: an IN over a join) | yes, as is (the providers' path is a composed relation; `num_nonnulls(a, b, c) = 1` an `or` of IS NULL tests) | 0 | 31 / 31 | 0 | 0 (#111: an IN over a join) | 0 | not run (step 6 skipped) | — | steps 2–5 |
 | jarvis-operator (11-29) | drawn 15 | Supabase JWT, S, a sales CRM: owners' own rows, workspaces read by their members and managed by their owner (policies written by a `%I` loop); all 136 statements load | 22, 36 | 0 / — | yes, as is | 0 | 36 / 36 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
-| mirabile-career-roadmap (11-29) | drawn 16 | Supabase JWT, S, a career-roadmap app: own chat sessions and their messages, events, profiles; the first migration's `create table roadmaps` has a typo, so the roadmap tables and their 32 policies never load (30 of 76 statements load) | 5, 14 | 0 / — | yes, as is | 0 | 15 / 15 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
+| mirabile-career-roadmap (11-29) | drawn 16 | Supabase JWT, S, a career-roadmap app: own chat sessions and their messages, events, profiles; the first migration's `create table roadmaps` has a typo, so the roadmap tables and their 32 policies never load (35 of 76 statements load; 4 policies on `storage.objects`, listed, not scored) | 5, 14 | 0 / — | yes, as is | 0 | 15 / 15 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
+| SabaiApply (11-29) | drawn 17 | Supabase JWT, M, a university-admissions app: students' own profiles, applications and portfolios; faculty admins and university admins (a role enum in `profiles`, read directly and through plpgsql definer helpers) reading the records of their programs' applicants; invites; six unnumbered scripts (loaded by name: 273 of 277 statements load, the 4 others re-create the invites table an earlier script made); 5 policies on `storage.objects`, listed, not scored | 18, 66 | 13 / — (import not fixed: an enum `= any (array[..])` inside an EXISTS; applicants through a join over a non-unique pair) | yes, as is (the applicants chain steps through `applications(id, student_id)`, since a student applies to a program once per round) | 0 | 66 / 66 | 0 | 0 (#111) | 0 | not run (step 6 skipped) | — | steps 2–5 |
 
 Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 
@@ -170,20 +175,23 @@ Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 | 6 | devp7477/Gear-Guard (6abcd22) | 3 | taken over (rule 1 as amended: all 201 statements load; 6 eligible policies on 3 tables stay in force) |
 | 7 | jlozanodelgado/electoapp (6c94ae5) | 3 | taken over (rule 1 as amended: 211 of 232 statements load; 17 eligible policies on 14 tables) |
 | 8 | lucazolvr/mango-money-whisper (7212247) | 6 | taken over (all 110 statements load; 25 eligible policies on 7 tables) |
-| 9 | Cobs03/Egie-Ecommerce (a50e0fa) | 1 | taken over (rule 1 as amended: 458 of 636 statements load; 25 eligible policies on 12 tables) |
+| 9 | Cobs03/Egie-Ecommerce (a50e0fa) | 1 | taken over (rule 1 as amended: 550 of 636 statements load; 37 eligible policies on 19 tables) |
 | 10 | Fir3fliesss/xmas-invitations (d7d0cbc) | 1 | ineligible: 6 policies, all `true` |
-| 11 | saif0177/toy-shopBD (4b80ab6) | 6 | taken over (rule 1 as amended: 174 of 183 statements load; 51 eligible policies on 36 tables) |
+| 11 | saif0177/toy-shopBD (4b80ab6) | 6 | taken over (all 183 statements load; 51 eligible policies on 36 tables) |
 | 12 | Xhenzouu/lead-intel-engine (252897e) | 6 | ineligible: 1 policy, `true` |
 | 13 | ayankonji/chis (d6f8f12) | 1 | ineligible: 7 policies, all `true` |
 | 14 | JosueChaves01/tripflow-cr (68ffa10) | 3 | taken over (rule 1 as amended: 82 of 89 statements load; 18 eligible policies on 10 tables) |
 | 15 | arfanana/jarvis-operator (9e5043c) | 6 | taken over (all 136 statements load; 32 eligible policies on 16 tables) |
-| 16 | Mirabiles/mirabile-career-roadmap (3784fed) | 4 | taken over (rule 1 as amended: 30 of 76 statements load; 14 eligible policies on 5 tables) |
+| 16 | Mirabiles/mirabile-career-roadmap (3784fed) | 4 | taken over (rule 1 as amended: 35 of 76 statements load; 14 eligible policies on 5 tables) |
+| 17 | NikitaKuydin08/SabaiApply (e9051ed) | 13 | taken over (rule 1 as amended: 273 of 277 statements load; 65 eligible policies on 18 tables) |
 
-Language closure after draw 16: **n = 3** (draws 14, 15 and 16 needed no language change; draws
+Language closure after draw 17: **n = 4** (draws 14 to 17 needed no language change; draws
 12 and 13 were ineligible; draw 11 needed one, nested token claims), so the bound on the next drawn
-project needing one is 1 − 0.05^(1/3) = 63%.  Pooled share over the drawn takeovers, with the
-language as each found it: 888 / 985 (90.2%: 438 / 442, 47 / 47, 83 / 125, 41 / 41, 37 / 37, 33 / 40,
-74 / 74, 53 / 97, 31 / 31, 36 / 36, 15 / 15).
+project needing one is 1 − 0.05^(1/4) = 53%.  Pooled share over the drawn takeovers, with the
+language as each found it: 966 / 1,063 (90.9%: 438 / 442, 47 / 47, 83 / 125, 41 / 41, 37 / 37, 33 / 40,
+86 / 86, 53 / 97, 31 / 31, 36 / 36, 15 / 15, 66 / 66).  Draws 9 to 16 had been loaded without the
+stock image's `extensions` and `storage`; re-run with them, only Egie-Ecommerce's schema changed
+(12 more policies load), and its row is the re-run's.
 
 postgrest-starter-kit, the first row chosen by the program (empty identity cell, unexercised
 pattern), loaded unchanged as the superuser its Docker setup uses.  Its claims come through helper
