@@ -72,6 +72,7 @@ table out of the spec.  MLS's own names (relation, hierarchy, opaque and context
 | `date` | `date` | `= <> < <= > >=` with another `date` | no date constants |
 | `time` | `time` (without time zone) | `= <> < <= > >=` with another `time` | no time constants |
 | `uuid` | `uuid` | `= <> < <= > >=` (by bytes, as Postgres orders uuids) | constants are canonical UUID strings |
+| `numeric` | `numeric(p, s)` | `= <> < <= > >=` with a `numeric` of the same scale, an integer or a decimal | JSON `{"type": "numeric", "precision": 10, "scale": 2}`, terse `numeric(10, 2)`; a decimal constant is a string (`{"const": "12.50"}`, terse `'12.50'`) of at most s places; an unconstrained `numeric` is not modelled; not a context value |
 | `enum` | the declared enum type | `= <>`, `in` | adopted tables only; constants are the type's labels |
 | `text[]` | `text[]` | `has` only | adopted tables only; an adopted `varchar[]` column is `text[]` |
 | `enum[]` | an array of the declared enum type | `has` only | adopted tables only; labels are the type's |
@@ -1086,7 +1087,7 @@ grammar:
     roles      := 'roles' NAME (',' NAME)*
     table      := 'table' NAME MODE '{' [column (',' column)* [';']] [option (';' option)*] '}'
     enum       := 'enum' NAME '(' STRING (',' STRING)* ')'        (a Postgres enum type and its labels, in order)
-    column     := NAME TYPE ['composite' NAME] ['not null'] ['default' (term | 'fresh')]  (a bare column is nullable; TYPE 'enum' NAME
+    column     := NAME TYPE ['(' precision ',' scale ')'] ['composite' NAME] ['not null'] ['default' (term | 'fresh')]  (a bare column is nullable; TYPE 'enum' NAME
                                                                    for an enum, 'text[]' or 'enum[]' NAME for an array; a field of a
                                                                    composite column is named "c.f" and names its composite type)
     option     := 'primary_key' '(' names ')' | 'unique' '(' names ')' | 'tags' '(' names ')'

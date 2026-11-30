@@ -15,6 +15,7 @@ STATIC_NON_LEAKPROOF = {
     "timestamp": [],
     "date": [],
     "time": [],
+    "numeric": [],
     "int": [],
     "bigint": [],
     "bool": [],
@@ -23,7 +24,7 @@ STATIC_NON_LEAKPROOF = {
     "text[]": ["&&", "<", "<=", "<>", "<@", "=", ">", ">=", "@>"],  # anyarray's (D88)
     "enum[]": ["&&", "<", "<=", "<>", "<@", "=", ">", ">=", "@>"],
 }
-PG_TYPE = {"int": "integer", "bigint": "bigint", "text": "text", "bool": "boolean", "timestamp": "timestamptz", "date": "date", "time": "time", "uuid": "uuid",
+PG_TYPE = {"int": "integer", "bigint": "bigint", "text": "text", "bool": "boolean", "timestamp": "timestamptz", "date": "date", "time": "time", "numeric": "numeric", "uuid": "uuid",
            "enum": "anyenum", "text[]": "anyarray", "enum[]": "anyarray", "citext": "citext"}
 
 

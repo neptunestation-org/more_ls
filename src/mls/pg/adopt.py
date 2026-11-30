@@ -46,7 +46,7 @@ from mls.errors import MlsError, SpecError
 from mls.pg.catalog import _strip_schema, bypass_paths, composite_fields_sql
 from mls.pg.lift import (
     CAST_TO_MLS, Env, Unreadable, hop_json, read_default, function_body, count_body, plpgsql_body, inline_functions, split_args, inline_lookups, restore_calls, lift, lookup_calls, nullable_columns, parse, strip_check, transition_expr, guard_parts, inclusion_parts,
-    mls_type,
+    mls_type, numeric_parts,
 )
 from mls.pg.lift import IsTrue as _IsTrue
 from mls.spec.chain import levels
@@ -476,6 +476,8 @@ def import_schema(conn: psycopg.Connection, schema: str = "public", roles: list[
                              f"spec (drift lists it as foreign)")
                 continue
             cols[c["name"]] = {"type": ty, "nullable": not c["notnull"]}
+            if ty == "numeric":  # #117
+                cols[c["name"]]["precision"], cols[c["name"]]["scale"] = numeric_parts(c["type"])
         modelled[name] = set(cols)
         adopt = (name not in observe) if discard else t["rls"]
         tb: dict[str, Any] = {"columns": cols, "mode": "adopted" if adopt else "observed"}
@@ -561,6 +563,8 @@ def import_schema(conn: psycopg.Connection, schema: str = "public", roles: list[
                                       for t, tb in spec_tables.items()},
               composite_cols={t: {c: col["composite"] for c, col in tb["columns"].items() if "composite" in col}
                               for t, tb in spec_tables.items()},
+              numeric_cols={t: {c: (col["precision"], col["scale"]) for c, col in tb["columns"].items()
+                                if col["type"] == "numeric"} for t, tb in spec_tables.items()},
               governed=set(governed), roles=list(roles), builtins=cat.get("builtins", frozenset()),
               keys={t: [frozenset(k) for k in key_sets(t)] for t in spec_tables})
 
@@ -1374,6 +1378,11 @@ def verify_adopted(conn: psycopg.Connection, spec: Spec, schema: str = "public")
                                                                    f"catalog, declared {col.type}",
                                        f"declare it as {mls_type(lc['type']) or 'a type MLS does not model'}",
                                        "check"))
+            elif col.type == "numeric" and numeric_parts(lc["type"]) != (col.precision, col.scale):
+                p, sc = numeric_parts(lc["type"])  # #117: the encoding scales by the declared scale
+                errors.append(MlsError(f"{path}.columns.{c}", f"column '{name}.{c}' is {lc['type']} in the "
+                                                              f"catalog, declared numeric({col.precision}, {col.scale})",
+                                       f"declare its precision {p} and scale {sc}", "check"))
     return errors + role_escalation_errors(conn, spec)
 
 

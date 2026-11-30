@@ -168,3 +168,24 @@ def test_a_length_is_never_negative_and_a_constant_has_its_length():
     is_ab = enc.T(v({"cmp": [{"col": "s"}, "=", {"const": "ab"}]}), "r", "t")
     two = enc.T(v({"cmp": [{"char_length": {"col": "s"}}, "=", {"const": 2}]}), "r", "t")
     assert solve([is_ab, *enc.side_conditions], two).proved
+
+
+def test_numeric_values_compare_exactly_at_their_scale():
+    """#117: a numeric(10, 2) column holds hundredths, a constant is scaled to the column's scale:
+    whatever order the constants are met in, 2.00 > 1.00, 1 = 1.00, and nothing lies strictly
+    between 1.49 and 1.50."""
+    from pydantic import TypeAdapter
+
+    from mls.logic.solve import solve
+    from mls.spec.model import Column, Pred
+
+    spec = TSPEC.model_copy(deep=True)
+    spec.tables["t"].columns["m"] = Column.model_validate(
+        {"type": "numeric", "precision": 10, "scale": 2, "nullable": True})
+    v = lambda p: TypeAdapter(Pred).validate_python(p)  # noqa: E731
+    cmp = lambda op, c: enc.T(v({"cmp": [{"col": "m"}, op, {"const": c}]}), "r", "t")  # noqa: E731
+    enc = Encoder(spec)
+    assert solve([cmp("=", "2.00")], cmp(">", "1.00")).proved
+    assert solve([cmp("=", 1)], cmp("=", "1.00")).proved and solve([cmp("=", "1.00")], cmp("=", 1)).proved
+    assert solve([cmp(">", "1.49"), cmp("<", "1.50")], FALSE).proved
+    assert solve([cmp(">", "1.49")], cmp(">=", "1.5")).proved

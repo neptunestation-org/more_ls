@@ -230,10 +230,10 @@ def test_the_renderer_covers_the_whole_model():
 def test_every_column_type_is_a_word_of_the_grammar():
     """A type added to ColType without a terse word fails here (D53 added bigint)."""
     from mls.spec.model import ColType
-    from mls.spec.syntax import TYPES, parse
+    from mls.spec.syntax import COL_TYPES, parse
 
-    # an array type is its element's word and `[]` (D88)
-    assert set(typing.get_args(ColType)) == set(TYPES) | {"text[]", "enum[]"}
+    # an array type is its element's word and `[]` (D88); numeric is a column's only (#117)
+    assert set(typing.get_args(ColType)) == set(COL_TYPES) | {"text[]", "enum[]"}
     text = ("mls 0.1\n\nidentity session_setting { uid: app.uid bigint }\nroles app\n\n"
             "table t owned {\n  id bigint not null,\n  n int;\n  primary_key (id)\n}\n\n"
             "rules {\n  R1 check big on t: id <> 3000000000 and n <= 2147483647\n}\n\nproperties {\n}\n")

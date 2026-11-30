@@ -34,7 +34,7 @@ from typing import Annotated, Any, Literal, Union
 from pydantic import BaseModel, ConfigDict, Discriminator, Field, Tag, model_validator
 
 ColType = Literal["int", "bigint", "text", "bool", "timestamp", "date", "time", "uuid", "enum", "text[]", "enum[]",
-                  "citext"]
+                  "citext", "numeric"]
 ARRAY_TYPES = ("text[]", "enum[]")  # D88: tested only by `has` with a constant label, compared with nothing
 # D53: the integer types differ only in range (the fragment has no arithmetic), so they compare
 # with each other and share the SMT sort; the range bounds constants
@@ -251,6 +251,24 @@ class Column(Strict):
     # #94: a field of a composite-type column (adopted tables): the column is named `c.f` (`c` the
     # table's column, `f` the field) and this is the composite type's name
     composite: str | None = None
+    # #117: a `numeric` column's precision and scale (`numeric(10, 2)`): values are encoded as
+    # integers scaled by 10^scale, so both are required, and only on a numeric column
+    precision: int | None = None
+    scale: int | None = None
+
+    @model_validator(mode="after")
+    def _numeric_shape(self) -> "Column":
+        if self.type == "numeric":
+            if self.precision is None or self.scale is None:
+                raise ValueError("a numeric column needs its precision and scale (numeric(10, 2) is "
+                                 "{\"precision\": 10, \"scale\": 2}); an unconstrained numeric has no fixed "
+                                 "scale and is not modelled")
+            if not (1 <= self.precision <= 1000 and 0 <= self.scale <= self.precision):
+                raise ValueError(f"numeric({self.precision}, {self.scale}): the precision must be 1 to 1000 "
+                                 f"and the scale 0 to the precision")
+        elif self.precision is not None or self.scale is not None:
+            raise ValueError("precision and scale are for numeric columns only")
+        return self
 
     @staticmethod
     def field_parts(name: str) -> tuple[str, str] | None:

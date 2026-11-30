@@ -23,6 +23,8 @@ def const_sql(value, type_: ColType | None) -> str:
     lit = "'" + value.replace("'", "''") + "'"
     if type_ == "uuid":
         return lit + "::uuid"
+    if type_ == "numeric":  # #117: a decimal constant
+        return lit + "::numeric"
     return lit
 
 
@@ -62,6 +64,9 @@ class SqlCompiler:
         if isinstance(t, CtxRef):
             return self.adapter.ctx_sql(t.ctx)
         if isinstance(t, Const):
+            if Mutation.NUMERIC_CONST_TRUNCATED in self.mutations and type_hint == "numeric" \
+                    and isinstance(t.const, str):
+                return const_sql(int(float(t.const)), type_hint)  # the decimal places dropped
             return const_sql(t.const, type_hint)
         if isinstance(t, Length):
             sql = f"char_length({self.term(t.char_length, table)})"
@@ -183,6 +188,8 @@ def sql_type(col) -> str:
     element's with `[]` (D88)."""
     if col.type in ("enum", "enum[]"):
         return q(col.enum) + ("[]" if col.type == "enum[]" else "")
+    if col.type == "numeric":  # #117
+        return f"numeric({col.precision}, {col.scale})"
     return "text[]" if col.type == "text[]" else SQL_TYPE[col.type]
 
 

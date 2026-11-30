@@ -10,7 +10,8 @@ how to write them, and `docs/design/DECISIONS.md` why each choice was made.
   text (compared for equality only in v1), enum labels (text from a fixed list, compared for
   equality only), booleans, timestamps, dates and times of day (each modeled as integers, ordered within its own type, with no constants), uuids (ordered as Postgres orders
   them, by their bytes: a uuid constant is encoded as its 128-bit value, so `<` between uuid columns,
-  context values and constants is exact), arrays of text or enum labels
+  context values and constants is exact), exact decimals (`numeric(p, s)`: the value times
+  10^s, an integer, so a constant of at most s decimal places compares exactly), arrays of text or enum labels
   (tested only for a constant label, §2), or NULL if the column is nullable.
   Context values are never NULL, except an `optional` one, which is NULL for a caller who lacks it
   (a visitor with no current user) and is then like a NULL column: comparisons with it are

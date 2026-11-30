@@ -39,7 +39,7 @@ IDENT = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
 CATALOG_IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,62}$")
 CATALOG_IDENT_FIX = ("letters of either case, digits and underscores, starting with a letter or an underscore, "
                      "at most 63 characters (rename it, or leave the table out of the spec)")
-ORDERED_TYPES = {"int", "bigint", "timestamp", "date", "time", "uuid"}  # #113: uuids in byte order; #116: date, time
+ORDERED_TYPES = {"int", "bigint", "timestamp", "date", "time", "uuid", "numeric"}  # #113: uuids in byte order; #116: date, time
 # D54: a bypass path as drift spells it (`pg/catalog.py:bypass_paths`)
 BYPASS_PATH = re.compile(r'view\s+[\w."$]+|function\s+[\w."$]+\s*\([^()]*\)')
 INLINED = re.compile(r'function\s+[\w."$]+\s*\([^()]*\)\s+md5\s+[0-9a-f]{32}')
@@ -274,6 +274,13 @@ class Checker:
             self.err(path, "timestamp constants are not supported in v1",
                      "compare with {\"ctx\": \"now\"} or use now_between")
             return False
+        if ty == "numeric":  # #117: an integer, or a decimal written as a string ("12.50")
+            if isinstance(v, bool) or not (isinstance(v, int) or (isinstance(v, str)
+                                                                   and re.fullmatch(r"-?\d+(\.\d+)?", v))):
+                self.err(path, f"a numeric column compares with a number, got {v!r}",
+                         "write an integer, or a decimal as a string: {\"const\": \"12.50\"}")
+                return False
+            return True
         if ty in ("date", "time"):  # #116: ordered like timestamp, and like it without constants
             self.err(path, f"{ty} constants are not supported", f"compare with another {ty} column of the row")
             return False
@@ -345,7 +352,7 @@ class Checker:
         if isinstance(l, Const) and not isinstance(r, Const):
             if not self.const_ok_for(l, rt, lpath):
                 return
-        if not comparable(lt, rt) and not ({lt, rt} == {"uuid", "text"}
+        if not comparable(lt, rt) and not ({lt, rt} in ({"uuid", "text"}, {"numeric", "int"}, {"numeric", "text"})
                                            and (isinstance(l, Const) or isinstance(r, Const))):
             self.err(path, f"type mismatch: {lt} {op} {rt}",
                      "compare values of the same type")
@@ -354,11 +361,36 @@ class Checker:
             ty = rt if isinstance(l, Const) else lt  # a constant takes the other side's type
         else:
             ty = lt
+        if ty == "numeric" and not self._numeric_ok(l, r, scope, path):
+            return
         if op not in ("=", "<>") and ty not in ORDERED_TYPES:
             self.err(path, f"operator {op} is not allowed on {ty} values "
                                     f"(v1 compares {ty} for equality only)", "use = or <>")
         self.const_ok_for(l, ty, lpath)
         self.const_ok_for(r, ty, rpath)
+
+    def _numeric_ok(self, l, r, scope: Scope, path: str) -> bool:
+        """#117: two numeric columns of one scale, or a numeric column and a constant of at most its
+        scale's decimal places (the encoding scales both sides to the column's scale)."""
+        cols = self.spec.tables[scope.table].columns if scope.table in self.spec.tables else {}
+
+        def scale(t):
+            name = t.col if isinstance(t, ColRef) else t.old if isinstance(t, OldRef) else \
+                t.new if isinstance(t, NewRef) else None
+            return cols[name].scale if name in cols and cols[name].type == "numeric" else None
+        ls, rs = scale(l), scale(r)
+        if ls is not None and rs is not None and ls != rs:
+            self.err(path, f"numeric columns of scale {ls} and {rs} compare at no one scale",
+                     "compare numeric columns of the same scale")
+            return False
+        s = ls if ls is not None else rs
+        for t in (l, r):
+            if isinstance(t, Const) and isinstance(t.const, str) and "." in t.const \
+                    and len(t.const.partition(".")[2]) > s:
+                self.err(path, f"the constant {t.const} has more decimal places than the column's scale ({s})",
+                         f"write it with at most {s} decimal places")
+                return False
+        return True
 
     def _has(self, p: Has, scope: Scope, path: str) -> None:
         """D88: a constant label among an array column's elements (an enum array's: one of its labels)."""
@@ -650,6 +682,9 @@ class Checker:
             if cv.type == "citext":
                 self.err(path + ".type", "a context value cannot be citext",
                          "declare it text; a citext column compares with constants only")
+            if cv.type == "numeric":  # #117: a numeric value is encoded at its column's scale
+                self.err(path + ".type", "a context value cannot be numeric",
+                         "declare it int or bigint, or compare a numeric column with constants")
             if cv.type in ARRAY_TYPES:
                 self.err(path + ".type", "a context value cannot be an array",
                          "test an array column with a constant label instead")
@@ -885,6 +920,12 @@ class Checker:
                          "use a default of the column's type")
             return
         v = d.const
+        if col.type == "numeric":  # #117: an integer, or a decimal string within the scale
+            if isinstance(v, bool) or not (isinstance(v, int) or (isinstance(v, str) and re.fullmatch(r"-?\d+(\.\d+)?", v)
+                                                                  and len(v.partition(".")[2]) <= col.scale)):
+                self.err(path, f"default {v!r} is not a numeric({col.precision}, {col.scale}) value",
+                         f"write an integer, or a decimal string of at most {col.scale} places")
+            return
         want = {"bool": bool, "int": int, "bigint": int}.get(col.type, str)
         if not isinstance(v, want) or (want is int and isinstance(v, bool)):
             self.err(path, f"default {v!r} is not a {col.type} value", "use a constant of the column's type")

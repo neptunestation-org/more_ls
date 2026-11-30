@@ -8,6 +8,8 @@ statement against the same loaded dataset.
 from __future__ import annotations
 
 import datetime as dt
+import re
+from decimal import Decimal
 import random
 from dataclasses import dataclass, field
 from typing import Any, Callable, Sequence
@@ -112,6 +114,14 @@ class ValueGen:
         # #101: and the constants a policy's memberships test, so that `R(@uid, 'c')` can hold
         self.texts = ["a", "b", "c", *sorted({str(m.value.const) for m in _caller_members(spec)
                                                if m.value is not None and isinstance(m.value.const, str)} - {"a", "b", "c"})]
+        # #117: per scale of a numeric column, a few values and one step either side of every number a
+        # rule compares with, so that a constant read at another scale shows
+        consts = numeric_constants(spec)
+        self.numerics = {}
+        for s in {c.scale for t in spec.tables.values() for c in t.columns.values() if c.type == "numeric"}:
+            step = Decimal(1).scaleb(-s)
+            pool = {Decimal(x) for x in (-1, 0, 1, 2)} | {c + d for c in consts for d in (-step, 0, step)}
+            self.numerics[s] = sorted(v.quantize(step) for v in pool)
         # #112: texts one short of, at and one past every length a rule compares with
         self.texts += sorted({"x" * k for n in length_constants(spec) for k in (n - 1, n, n + 1) if k >= 0}
                              - set(self.texts), key=len)
@@ -129,7 +139,8 @@ class ValueGen:
         self.array_labels = sorted(array_labels(spec))
         self.citexts = sorted({v for c in string_constants(spec) if c.isascii() for v in (c, c.lower(), c.upper())})
 
-    def value(self, type_: str, nullable: bool, null_p: float | None = None, enum: str | None = None) -> Any:
+    def value(self, type_: str, nullable: bool, null_p: float | None = None, enum: str | None = None,
+              scale: int | None = None) -> Any:
         if nullable and self.rnd.random() < (self.null_p if null_p is None else null_p):
             return None
         if type_ == "int":
@@ -148,6 +159,8 @@ class ValueGen:
             return self.rnd.random() < 0.5
         if type_ == "timestamp":
             return self.now + dt.timedelta(days=self.rnd.choice([-3, -2, -1, 1, 2, 3]))
+        if type_ == "numeric":  # #117: drawn at the column's scale (`value_of` passes it)
+            return self.rnd.choice(self.numerics.get(scale, [Decimal(0)]))
         if type_ == "date":  # #116: a few days, so that two columns are equal, before or after
             return dt.date(2026, 1, 1) + dt.timedelta(days=self.rnd.choice([0, 1, 2]))
         if type_ == "time":
@@ -168,7 +181,7 @@ class ValueGen:
         t = self.spec.tables[table]
         r = {c: (self.half_user(col.nullable) if (table, c) in self.sparse
                  else self.value("uuid", col.nullable) if (table, c) in self.user_cols
-                 else self.value(col.type, col.nullable, enum=col.enum)) for c, col in t.columns.items()}
+                 else self.value(col.type, col.nullable, enum=col.enum, scale=col.scale)) for c, col in t.columns.items()}
         if t.primary_key and len(t.primary_key) == 1 and t.columns[t.primary_key[0]].type in INT_RANGE:
             pk = t.primary_key[0]
             r[pk] = self.rnd.choice(self.ids if t.columns[pk].type == "int" else self.bigids)
@@ -277,7 +290,7 @@ def default_value(spec: Spec, col, ctx: dict) -> Any:
                                                              else _uuid.uuid4().int % 1_000_000_000)
     if hasattr(d, "ctx"):
         return ctx.get(d.ctx)
-    return d.const
+    return Decimal(str(d.const)) if col.type == "numeric" else d.const
 
 
 def string_constants(spec: Spec) -> set[str]:
@@ -291,6 +304,33 @@ def string_constants(spec: Spec) -> set[str]:
     def walk(x: Any) -> None:
         if isinstance(x, Const) and isinstance(x.const, str) and not isinstance(x.const, bool):
             found.add(x.const)
+        elif isinstance(x, BaseModel):
+            for f in type(x).model_fields:
+                walk(getattr(x, f))
+        elif isinstance(x, (list, tuple)):
+            for v in x:
+                walk(v)
+
+    walk(spec.rules)
+    walk(spec.properties)
+    return found
+
+
+def numeric_constants(spec: Spec) -> set[Decimal]:
+    """The numbers a rule or property compares a column with (#117: what numeric values are drawn around)."""
+    from pydantic import BaseModel
+
+    from mls.spec.model import Cmp, ColRef, Const
+
+    found: set[Decimal] = set()
+
+    def walk(x: Any) -> None:
+        if isinstance(x, Cmp):
+            l, _, r = x.cmp
+            for a, b in ((l, r), (r, l)):
+                if isinstance(a, ColRef) and isinstance(b, Const) and not isinstance(b.const, bool) \
+                        and re.fullmatch(r"-?\d+(\.\d+)?", str(b.const)):
+                    found.add(Decimal(str(b.const)))
         elif isinstance(x, BaseModel):
             for f in type(x).model_fields:
                 walk(getattr(x, f))
@@ -826,7 +866,7 @@ def _mutate(rnd: Chooser, gen: ValueGen, table: str, row: Row) -> Row:
     t = gen.spec.tables[table]
     for c, col in t.columns.items():
         if rnd.random() < 0.4:
-            new[c] = gen.value(col.type, col.nullable, enum=col.enum)
+            new[c] = gen.value(col.type, col.nullable, enum=col.enum, scale=col.scale)
     return new
 
 

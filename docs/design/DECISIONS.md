@@ -2595,3 +2595,46 @@ fragment's negation rule).**
   the fact), the template fixture `role_keyed_spec` (Postgres 15–18, mutation
   `RELATION_CONDITION_DROPPED`, users drawn with both roles in a salon).
 
+
+**D126. The date of a timestamp stays outside the fragment (#118, declined).**
+
+- *Context:* takeover draw 8 (a finance app) checks `data_limite >= (created_at)::date`, a date
+  column against a timestamp cast to a date.
+- *Decision:* declined.  The cast is a monotone function from timestamps to dates that depends on
+  the session's time zone; encoding it needs its own axioms (monotonicity, instantiated per pair of
+  uses) and a stated time zone, for one CHECK in one project.  The CHECK stays unexpressed and the
+  draw's share counts it; if later draws bring the shape again, the decision is revisited with
+  their counts.
+
+
+**D127. Regular expressions stay outside the fragment (#119, declined).**
+
+- *Context:* takeover draw 8 validates an email and a phone number with CHECKs that call SQL
+  functions matching regular expressions (`~`, `~*`).
+- *Decision:* declined.  Matching a regular expression is a string-theory question outside the
+  quantifier-free fragment the proofs stay in (linear integer arithmetic, uninterpreted functions);
+  admitting it would make decidability depend on the patterns.  Such a check is stated as an
+  explicit opaque block, which every proof report lists; the draw's share counts these CHECKs as
+  not expressible.
+
+
+**D128. Numeric columns, exact at their scale (#117).**
+
+- *Context:* takeover draw 8 (a finance app) keeps money in `numeric(10,2)` columns and checks
+  `valor > 0` on three of them and `valor_atual >= 0` on a fourth; draw 4 also keeps prices in
+  `numeric`.  MLS left the columns out, so the CHECKs were not expressible.
+- *Decision:* a column type `numeric` with a required precision and scale.  A value is encoded
+  as the integer value·10^s (Postgres stores it exactly at that scale), so obligations stay in
+  linear integer arithmetic and the order is exact.  Constants are integers or decimals written
+  as strings of at most s places; the encoder scales a constant by the scale of the column it is
+  compared with.  Two numeric columns compare only at one scale (so no rescaling of a column is
+  ever needed), and a context value cannot be numeric.  An unconstrained `numeric` has no fixed
+  scale and stays outside (a declared scale is what makes the encoding exact).  `check --dsn`
+  refuses a declared precision or scale the catalog does not have.
+- *Rejected:* reals (Postgres numerics are exact decimals, and nonlinear-free real arithmetic would
+  still mis-model rounding at the scale); a numeric as an unbounded integer with the scale
+  ignored (wrong for 1.49 < 1.5).
+- *Tests:* `test_tvl.py` (order at the scale, 1 = 1.00, nothing between 1.49 and 1.50),
+  `test_check.py`, `test_lift.py`; fixture `specs.numeric_spec`, mutation `NUMERIC_CONST_TRUNCATED`
+  (a decimal constant without its places), caught on PG 15-18.
+

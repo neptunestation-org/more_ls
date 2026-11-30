@@ -13,7 +13,7 @@ approval artifact (D10, D33).  The grammar:
     roles      := 'roles' NAME (',' NAME)*
     table      := 'table' NAME MODE '{' [column (',' column)* [';']] [option (';' option)*] '}'
     enum       := 'enum' NAME '(' STRING (',' STRING)* ')'        (a Postgres enum type and its labels, in order)
-    column     := NAME TYPE ['composite' NAME] ['not null'] ['default' (term | 'fresh')]  (a bare column is nullable; TYPE 'enum' NAME for an enum,
+    column     := NAME TYPE ['(' precision ',' scale ')'] ['composite' NAME] ['not null'] ['default' (term | 'fresh')]  (a bare column is nullable; TYPE 'enum' NAME for an enum,
                                                                    'text[]' or 'enum[]' NAME for an array; a field of a composite column
                                                                    is named "c.f" and names its composite type)
     option     := 'primary_key' '(' names ')' | 'unique' '(' names ')' | 'tags' '(' names ')'
@@ -80,7 +80,8 @@ RENDERED_FIELDS: dict[type, set[str]] = {
            "rules", "properties"},
     Identity: {"adapter", "context"}, ContextVar: {"source", "type", "enum", "md5", "optional",
                                                             "optional_for", "unset_for"},
-    Table: {"columns", "primary_key", "unique", "mode", "assume", "tags"}, Column: {"type", "nullable", "enum", "default", "composite"},
+    Table: {"columns", "primary_key", "unique", "mode", "assume", "tags"}, Column: {"type", "nullable", "enum", "default", "composite",
+                                                                                           "precision", "scale"},
     Relation: {"table", "key", "value", "where"}, ComposedRelation: {"of", "up", "through"},
     Hop: {"table", "key", "value", "where", "elements"},
     Hierarchy: {"table", "id", "parent", "depth", "max_depth", "members"},
@@ -343,7 +344,8 @@ def assumption(a) -> str:
 
 
 def table(name: str, t: Table) -> list[str]:
-    cols = [f"{ident(c)} {col.type}" + (f" {ident(col.enum)}" if col.enum is not None else "")
+    cols = [f"{ident(c)} {col.type}" + (f"({col.precision}, {col.scale})" if col.type == "numeric" else "")
+            + (f" {ident(col.enum)}" if col.enum is not None else "")
             + (f" composite {ident(col.composite)}" if col.composite is not None else "")
             + ("" if col.nullable else " not null")
             + ("" if col.default is None else " default " + ("fresh" if col.default == "fresh" else term(col.default)))

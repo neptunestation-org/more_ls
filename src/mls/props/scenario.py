@@ -6,6 +6,8 @@ from typing import Any
 
 from mls.logic.solve import Model
 from mls.logic.term import FALSE, TRUE, Sort
+from decimal import Decimal
+
 from mls.logic.tvl import ARRAY_HAS, ARRAY_HAS_NULL, TEXT_LENGTH, has_parent_fun, hop_exists_fun, hop_key_fun, parent_fun, rel_fun
 from mls.props.obligations import Obligation
 from mls.spec.model import ARRAY_TYPES, CONTEXT_NOW, MAX_HOPS, ComposedRelation, Spec
@@ -112,6 +114,8 @@ def render_scenario(spec: Spec, ob: Obligation, model: Model) -> Scenario:
                 if model.app(ARRAY_HAS_NULL, v):
                     elems.append("NULL")
                 values[col] = "{" + ", ".join(elems) + "}"
+            elif c.type == "numeric":  # #117: the integer is the value times 10^scale
+                values[col] = str(Decimal(v).scaleb(-c.scale))
             else:
                 universe.setdefault(c.type, set()).add(v)
                 values[col] = _render(spec, c.type, v, consts, now)

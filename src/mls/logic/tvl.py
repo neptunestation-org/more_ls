@@ -174,6 +174,18 @@ class Encoder:
             return Const(const=t.const.lower())
         return t
 
+    def _scale_numeric(self, t, other, table: str):
+        """#117: a constant compared with a numeric(p, s) column is its value times 10^s, an integer
+        (the checker admits at most s decimal places), as the column's values are."""
+        if not isinstance(t, Const) or isinstance(t.const, bool) or not isinstance(other, (ColRef, OldRef, NewRef)):
+            return t
+        name = other.col if isinstance(other, ColRef) else other.old if isinstance(other, OldRef) else other.new
+        col = self.spec.tables[table].columns.get(name)
+        if col is None or col.type != "numeric":
+            return t
+        from decimal import Decimal
+        return Const(const=int(Decimal(str(t.const)).scaleb(col.scale)))
+
     def const_id(self, value: str) -> int:
         if value not in self.consts:
             u = _uuid_value(value)
@@ -281,6 +293,7 @@ class Encoder:
         if isinstance(p, Cmp):
             l, op, r = p.cmp
             l, r = self._fold_citext(l, r, table), self._fold_citext(r, l, table)
+            l, r = self._scale_numeric(l, r, table), self._scale_numeric(r, l, table)
             self._note_const_types(l, r, table)
             (lv, ln), (rv, rn) = self.term(l, row, table), self.term(r, row, table)
             core = {"=": eq(lv, rv), "<>": not_(eq(lv, rv)), "<": lt(lv, rv), "<=": le(lv, rv),

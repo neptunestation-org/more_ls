@@ -1131,3 +1131,17 @@ def test_date_and_time_columns_and_their_order_lift():
                        ("(end_date >= start_date)", [{"col": "end_date"}, ">=", {"col": "start_date"}])):
         r, _ = do(text, scope="check", env=env)
         assert r.kind == "lifted" and r.pred == {"cmp": want}, (text, r.reasons)
+
+
+def test_numeric_columns_and_their_checks_lift():
+    """#117 (the finance app): `numeric(10,2)` is modelled with its precision and scale; a CHECK
+    against `(0)::numeric` or a decimal literal lifts."""
+    from mls.pg.lift import mls_type, numeric_parts
+
+    assert mls_type("numeric(10,2)") == "numeric" and numeric_parts("numeric(10,2)") == (10, 2)
+    assert mls_type("numeric") is None  # unconstrained: no fixed scale to encode at
+    env = env_of(valor=("numeric", False))
+    env.numeric_cols["docs"] = {"valor": (10, 2)}
+    for text, want in (("(valor > (0)::numeric)", {"const": 0}), ("(valor >= 12.50)", {"const": "12.50"})):
+        r, _ = do(text, scope="check", env=env)
+        assert r.kind == "lifted" and r.pred["cmp"][2] == want, (text, r.reasons)

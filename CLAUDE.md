@@ -308,6 +308,11 @@ union member the renderer does not cover.
 - D125 (#115): a filtered relation's pair is unique with the columns its condition fixes (`model.fixed_columns`,
   `pair_unique(.., fixed)`); its row axiom is the iff only on rows with those values (`relation_row_axioms`);
   fixture `specs.role_keyed_spec`.
+- D128 (#117): `numeric(p, s)` columns (`Column.precision`/`scale`, terse `numeric(10, 2)`; not a context value):
+  ordered, the value times 10^s an integer; a constant (int, or a decimal string of at most s places) is scaled in
+  `tvl._scale_numeric`, two columns must share a scale (`check._numeric_ok`); import `lift.numeric_parts`,
+  `check --dsn` compares precision and scale; harness pools around the rules' numbers (`harness.numeric_constants`);
+  fixture `specs.numeric_spec`, mutation `NUMERIC_CONST_TRUNCATED`; Lean known gap.
 - D104 (#95): import inlines plpgsql helpers of guards and one `return` (`lift.plpgsql_body`); the lifter reads
   `(c) is [not] true` only over a test never UNKNOWN (IS NULL, IS TRUE, or a folded constant); a call whose inlined
   body holds an unreadable part quotes it in its note (`Env.unread_bodies`).

@@ -24,6 +24,7 @@ TEMPLATES = ("tenant_isolation", "column_immutable", "monotone_in", "write_subse
 COMMANDS = ("select", "insert", "update", "delete", "all")
 MODES = ("permissive", "restrictive")
 TYPES = ("int", "bigint", "text", "bool", "timestamp", "date", "time", "uuid", "enum", "citext")
+COL_TYPES = (*TYPES, "numeric")  # #117: `numeric(p, s)`, a column's only
 TABLE_MODES = ("owned", "adopted", "observed")
 CMP_OPS = ("=", "<>", "<", "<=", ">", ">=")
 
@@ -352,7 +353,13 @@ class Parser:
         while not self.at("}") and not self.at(";") and not self.at_word(*options):
             c = self.name("a column name")
             self.mark(f"{self.path}.columns.{c}")
-            col = {"type": self.word(*TYPES), "nullable": True}
+            col = {"type": self.word(*COL_TYPES), "nullable": True}
+            if col["type"] == "numeric" and self.at("("):  # #117: numeric(precision, scale)
+                self.advance()
+                col["precision"] = self.integer()
+                self.eat(",")
+                col["scale"] = self.integer()
+                self.eat(")")
             if col["type"] in ("text", "enum") and self.at("["):  # D88: an array of text or of an enum
                 self.advance()
                 self.eat("]")
@@ -618,7 +625,7 @@ class Parser:
         self.eat("(")
         if w == "has_column":
             cols = [self.name("a column")]
-            if self.at_word(*TYPES):
+            if self.at_word(*COL_TYPES):
                 cols.append(self.advance().text)
             sel: dict[str, Any] = {"has_column": cols}
         elif w == "named":

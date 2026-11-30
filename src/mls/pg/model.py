@@ -12,6 +12,8 @@ from typing import Any
 from mls.props.effective import (
     effective, inclusion_pred, row_constraints, simple_fks, transition_constraints,
 )
+from decimal import Decimal
+
 from mls.spec.model import (
     CONTEXT_NOW, And, ColRef, ColumnRule, Const, CtxRef, Cmp, Has, InclusionRule, InGroup, IsNull, Length, Lit,
     Member, NewRef, Not, NowBetween, OldRef, OpaqueRef, Or, Pred, Spec,
@@ -126,6 +128,8 @@ def eval_pred(p: Pred, row: Row, ctx: dict[str, Any], db: Database,
         lv, rv = term(l), term(r)
         if lv is None or rv is None:
             return None
+        if isinstance(lv, Decimal) or isinstance(rv, Decimal):  # #117: a numeric value, a constant's decimal
+            lv, rv = (Decimal(str(x)) if not isinstance(x, bool) else x for x in (lv, rv))
         return {"=": lv == rv, "<>": lv != rv, "<": lv < rv, "<=": lv <= rv,
                 ">": lv > rv, ">=": lv >= rv}[op]
     if isinstance(p, Member):

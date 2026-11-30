@@ -1290,3 +1290,27 @@ def test_a_condition_that_admits_two_roles_does_not_make_the_pair_unique():
     bad = ROLE_KEYED.replace("where role = 'b'", "where role in ('a', 'b')")
     with pytest.raises(SpecError, match=r"\(user_id, salon_id\) is not unique in 'user_roles'"):
         check_spec(parse(bad))
+
+
+def test_numeric_columns_compare_with_their_own_scale_and_decimal_constants():
+    """#117: a numeric(p, s) column compares with a numeric column of the same scale and with an
+    integer or decimal constant of at most s places."""
+    d = base()
+    cols = d["tables"]["docs"]["columns"]
+    cols.update({"price": {"type": "numeric", "precision": 10, "scale": 2, "nullable": True},
+                 "cost": {"type": "numeric", "precision": 12, "scale": 2, "nullable": False},
+                 "rate": {"type": "numeric", "precision": 6, "scale": 4, "nullable": False}})
+    d["rules"].append({"id": "C9", "kind": "check", "name": "margin", "table": "docs",
+                       "predicate": {"and": [{"cmp": [{"col": "price"}, ">", {"const": 0}]},
+                                             {"cmp": [{"col": "price"}, ">=", {"col": "cost"}]},
+                                             {"cmp": [{"col": "rate"}, "<", {"const": "0.25"}]}]}})
+    assert errors(d) == []
+    d["rules"][-1]["predicate"] = {"cmp": [{"col": "price"}, ">", {"const": "0.001"}]}
+    assert any("more decimal places than" in e.message for e in errors(d))
+    d["rules"][-1]["predicate"] = {"cmp": [{"col": "price"}, ">", {"col": "rate"}]}
+    assert any("scale" in e.message for e in errors(d))
+    from pydantic import ValidationError
+
+    d["tables"]["docs"]["columns"]["bad"] = {"type": "numeric", "nullable": True}
+    with pytest.raises(ValidationError, match="needs its precision and scale"):
+        Spec.model_validate(d)

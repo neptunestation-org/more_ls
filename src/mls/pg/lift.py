@@ -40,10 +40,19 @@ CAST_TO_MLS: dict[str, ColType] = {"uuid": "uuid", "integer": "int", "int": "int
                                    "int8": "bigint", "text": "text", "character varying": "text", "varchar": "text",
                                    "boolean": "bool", "bool": "bool", "timestamptz": "timestamp",
                                    "timestamp with time zone": "timestamp", "citext": "citext", "date": "date",
-                                   "time": "time", "time without time zone": "time"}
+                                   "time": "time", "time without time zone": "time", "numeric": "numeric"}
 SQL_TYPE_OF: dict[ColType, str] = {"int": "integer", "bigint": "bigint", "text": "text", "bool": "boolean",
                                    "timestamp": "timestamptz", "date": "date", "time": "time", "uuid": "uuid",
                                    "citext": "citext"}
+
+
+NUMERIC = re.compile(r"^numeric\((\d+),(\d+)\)$")
+
+
+def numeric_parts(pg_type: str) -> tuple[int, int] | None:
+    """#117: (precision, scale) of a catalog `numeric(p,s)`; an unconstrained numeric has none."""
+    m = NUMERIC.match(pg_type)
+    return (int(m[1]), int(m[2])) if m else None
 
 
 def mls_type(pg_type: str) -> ColType | None:
@@ -55,6 +64,8 @@ def mls_type(pg_type: str) -> ColType | None:
         return "text"
     if pg_type.endswith(".citext"):  # #73: the extension's type, qualified when its schema is not on the path
         return "citext"
+    if numeric_parts(pg_type) is not None:
+        return "numeric"
     return PG_TO_MLS.get(pg_type)
 FLIP = {"=": "=", "<>": "<>", "<": ">", "<=": ">=", ">": "<", ">=": "<="}
 REACH_FN = re.compile(r"^mls_reach_([a-z_][a-z0-9_]*)$")
@@ -715,6 +726,8 @@ class Env:
     enum_cols: dict[str, dict[str, str]] = field(default_factory=dict)
     # #94: each field column's composite type (table -> `c.f` -> type name)
     composite_cols: dict[str, dict[str, str]] = field(default_factory=dict)
+    # #117: the (precision, scale) of each numeric column
+    numeric_cols: dict[str, dict[str, tuple[int, int]]] = field(default_factory=dict)
     # D61: the condition of each relation that has one (name -> its JSON predicate)
     conditions: dict[str, dict] = field(default_factory=dict)
     # #41: the memberships read from a subquery that runs as the caller (under the relation
@@ -758,6 +771,8 @@ class Env:
                               for t, tb in spec.tables.items()},
                    composite_cols={t: {c: col.composite for c, col in tb.columns.items() if col.composite}
                                    for t, tb in spec.tables.items()},
+                   numeric_cols={t: {c: (col.precision, col.scale) for c, col in tb.columns.items()
+                                     if col.type == "numeric"} for t, tb in spec.tables.items()},
                    conditions={n: r.where.model_dump(mode="json", by_alias=True, exclude_none=True)
                                for n, r in spec.base_relations().items() if r.where is not None})
 
@@ -784,7 +799,9 @@ class Env:
                  "tables": {t: {"columns": {c: {"type": ty, "nullable": nu,
                                                 **({"enum": self.enum_cols[t][c]} if ty in ("enum", "enum[]") else {}),
                                                 **({"composite": self.composite_cols[t][c]}
-                                                   if c in self.composite_cols.get(t, {}) else {})}
+                                                   if c in self.composite_cols.get(t, {}) else {}),
+                                                **(dict(zip(("precision", "scale"), self.numeric_cols[t][c]))
+                                                   if ty == "numeric" else {})}
                                             for c, (ty, nu) in cols.items()},
                                 "mode": "adopted" if t in self.governed else "observed"}
                             for t, cols in self.tables.items()},
@@ -1634,7 +1651,7 @@ class Lifter:
 
     def const(self, node: Node) -> tuple[dict, ColType | None]:
         if isinstance(node, Cast):
-            ty = CAST_TO_MLS.get(node.type)
+            ty = CAST_TO_MLS.get(node.type) or ("numeric" if numeric_parts(node.type) else None)
             if ty is None and node.type in self.env.enums:  # 'OWNER'::"MemberRole", a label (D59)
                 inner, _ = self.const(node.x)
                 if not isinstance(inner["const"], str):
@@ -1655,12 +1672,18 @@ class Lifter:
                 raise Unreadable(f"`{self.src(node)}` is not a boolean constant")
             if ty == "timestamp":
                 raise Unreadable("timestamp constants are not supported (compare with now)")
+            if ty == "numeric":  # #117: `(0)::numeric`, `'12.50'::numeric`
+                if isinstance(v, bool) or not (isinstance(v, int) or re.fullmatch(r"-?\d+(\.\d+)?", str(v))):
+                    raise Unreadable(f"`{self.src(node)}` is not a numeric constant")
+                return {"const": v}, "numeric"
             if not isinstance(v, str):
                 raise Unreadable(f"`{self.src(node)}` is not a {ty} constant")
             return {"const": v}, ty
         if isinstance(node, Str):
             return {"const": node.value}, "text"
         if isinstance(node, Num):
+            if re.fullmatch(r"-?\d+\.\d+", node.text):  # #117: a decimal, for a numeric column
+                return {"const": node.text}, "numeric"
             if not re.fullmatch(r"-?\d+", node.text):
                 raise Unreadable(f"{node.text} is not an integer")
             return {"const": int(node.text)}, "int"

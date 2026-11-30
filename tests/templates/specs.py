@@ -158,6 +158,22 @@ def length_spec() -> Spec:
     return make(d)
 
 
+def numeric_spec() -> Spec:
+    """#117 (the finance app's money columns): a check keeps a nullable numeric(10, 2) price above
+    1.50 and at least a NOT NULL cost of the same scale; a policy reads only documents priced below
+    2.01.  A constant read without its decimal places (1, 2) admits 1.01..1.50 and 2.00 and the
+    differential shows it."""
+    d = base()
+    d["tables"]["docs"]["columns"].update({
+        "price": {"type": "numeric", "precision": 10, "scale": 2, "nullable": True},
+        "cost": {"type": "numeric", "precision": 10, "scale": 2, "nullable": False}})
+    d["rules"].append({"id": "C1", "kind": "check", "name": "price_ok", "table": "docs",
+                       "predicate": {"and": [{"cmp": [{"col": "price"}, ">", {"const": "1.50"}]},
+                                             {"cmp": [{"col": "price"}, ">=", {"col": "cost"}]}]}})
+    d["rules"][0]["using"]["and"].append({"cmp": [{"col": "price"}, "<", {"const": "2.01"}]})
+    return make(d)
+
+
 def date_time_spec() -> Spec:
     """#116 (the salon app's opening hours and absences): checks that order two time columns and two
     nullable date columns; a NULL date makes the comparison UNKNOWN, which the check refuses."""

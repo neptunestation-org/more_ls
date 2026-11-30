@@ -8,7 +8,7 @@ from typing import Any
 from mls.spec.model import CONTEXT_NOW, Spec
 
 SQL_TYPE = {"int": "integer", "bigint": "bigint", "text": "text", "bool": "boolean", "timestamp": "timestamptz",
-            "date": "date", "time": "time", "uuid": "uuid", "citext": "citext"}
+            "date": "date", "time": "time", "uuid": "uuid", "citext": "citext", "numeric": "numeric"}
 
 
 def ctx_type_sql(cv) -> str:
