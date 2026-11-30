@@ -167,8 +167,9 @@ Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 | 7 | jlozanodelgado/electoapp (6c94ae5) | 3 | taken over (rule 1 as amended: 211 of 232 statements load; 17 eligible policies on 14 tables) |
 | 8 | lucazolvr/mango-money-whisper (7212247) | 6 | taken over (all 110 statements load; 25 eligible policies on 7 tables) |
 | 9 | Cobs03/Egie-Ecommerce (a50e0fa) | 1 | taken over (rule 1 as amended: 458 of 636 statements load; 25 eligible policies on 12 tables) |
+| 10 | Fir3fliesss/xmas-invitations (d7d0cbc) | 1 | ineligible: 6 policies, all `true` |
 
-Language closure after draw 9: **n = 1** (draw 9 needed no language change; draw 8 needed one,
+Language closure after draw 10: **n = 1** (draw 9 needed no language change, draw 10 was ineligible; draw 8 needed one,
 numeric columns), so the bound on the next drawn project needing one is 1 − 0.05^(1/1) = 95%.
 Pooled share over the drawn takeovers, with the language as each found it: 753 / 806 (93.4%:
 438 / 442, 47 / 47, 83 / 125, 41 / 41, 37 / 37, 33 / 40, 74 / 74).
