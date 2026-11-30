@@ -28,16 +28,23 @@ PAUSE = 6.5  # seconds between requests: 10 a minute
 
 
 def search(q: str, page: int = 1, per_page: int = 1) -> dict:
+    transient = 0
     while True:
         time.sleep(PAUSE)
         r = subprocess.run(["gh", "api", "-X", "GET", "search/code", "-f", f"q={q}", "-f", f"per_page={per_page}",
                             "-f", f"page={page}"], capture_output=True, text=True, check=False)
         if r.returncode == 0:
             return json.loads(r.stdout)
-        if "rate limit" in (r.stdout + r.stderr).lower():
+        out = (r.stdout + r.stderr).lower()
+        if "rate limit" in out:
             time.sleep(60)
             continue
-        raise RuntimeError(r.stderr.strip() or r.stdout.strip())
+        # code search now and then fails a query it answers on the next try (HTTP 5xx)
+        if transient < 3 and "http 5" in out:
+            transient += 1
+            time.sleep(30)
+            continue
+        raise RuntimeError(f"{q!r}: {r.stderr.strip() or r.stdout.strip()}")
 
 
 class Counter:
@@ -48,7 +55,7 @@ class Counter:
 
     def __call__(self, lo: int, hi: int) -> int:
         if (lo, hi) not in self.cache:
-            size = str(lo) if lo == hi else f"{lo}..{hi}"
+            size = f"{lo}..{hi}"  # a bare `size:N` no longer parses; `N..N` means the same
             self.cache[(lo, hi)] = search(f"{QUERY} size:{size}")["total_count"]
         return self.cache[(lo, hi)]
 
@@ -69,7 +76,7 @@ def pick_file(rng: random.Random, count: Counter, log) -> dict | None:
     if i >= min(n, 1000):
         log({"miss": [lo, hi], "index": i, "count": n})
         return None
-    size = str(lo) if lo == hi else f"{lo}..{hi}"
+    size = f"{lo}..{hi}"
     items = search(f"{QUERY} size:{size}", page=i // PAGE + 1, per_page=PAGE)["items"]
     if i % PAGE >= len(items):
         log({"miss": [lo, hi], "index": i, "page_items": len(items)})
