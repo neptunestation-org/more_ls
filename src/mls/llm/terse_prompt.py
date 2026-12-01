@@ -15,6 +15,9 @@ triggers, grants).  You never write SQL.
 ## Terms
 - name                       a column of the row (in transitions: old.name / new.name)
 - @name                      a context value of the current user (declared in identity)
+- char_length(c)             the number of characters of the text column c (an int)
+- lower(c)                   the text column c in lower case, compared by = <> or in with lower-case ASCII
+                             constants only: lower(role) in ('admin', 'owner')
 - 3 | -1 | 'x' | true        a constant (no timestamp constants; a '' inside a string doubles the quote;
                              an enum column's constant is one of the labels of its type's enum line,
                              compared by = <> or in)

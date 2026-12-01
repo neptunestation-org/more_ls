@@ -153,5 +153,10 @@
     "draw": 71,
     "repo": "uvpraveenkumar0-cmd/vision-coders",
     "commit": "75be116d8ebb882d1e0a4a2b76de42d2cc6c2aa0"
+  },
+  "draw73_thix_id.mls": {
+    "draw": 73,
+    "repo": "sonathixgroup-ai/THIX-ID",
+    "commit": "f1aed84a6ddf33bb8b0e4e12c75f2169e62d34f4"
   }
 }

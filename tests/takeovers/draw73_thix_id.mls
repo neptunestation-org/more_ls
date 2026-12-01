@@ -1,0 +1,563 @@
+mls 0.1
+comment 'takeover draw 73: sonathixgroup-ai/THIX-ID at f1aed84, hand spec of what loads'
+
+identity supabase { uid: auth.uid uuid unset for anon; sub: jwt.claims.sub text unset for anon }
+roles anon, authenticated
+
+enum thix_enterprise_role ('super_enterprise_admin', 'ceo', 'hr_director', 'recruiter', 'compliance_officer', 'security_officer', 'finance_manager', 'department_manager', 'moderator', 'auditor')
+
+table call_history adopted {
+  id uuid not null default fresh,
+  chat_id uuid,
+  kind text not null default 'audio',
+  status text not null default 'ongoing',
+  caller_id uuid not null,
+  receiver_id uuid not null,
+  started_at timestamp not null default @now,
+  ended_at timestamp,
+  duration_seconds int not null default 0,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table contacts_urgence adopted {
+  id bigint not null default fresh,
+  user_id uuid not null,
+  sort_index int not null default 0,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table experiences adopted {
+  id bigint not null default fresh,
+  user_id uuid not null,
+  sort_index int not null default 0,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table formations adopted {
+  id bigint not null default fresh,
+  user_id uuid not null,
+  sort_index int not null default 0,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table geo_cities adopted {
+  id text not null,
+  province_id text not null,
+  name text not null,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  unique (province_id, name);
+  assume ('rls not_forced')
+}
+
+table geo_communes adopted {
+  id text not null,
+  city_id text not null,
+  name text not null,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  unique (city_id, name);
+  assume ('rls not_forced')
+}
+
+table geo_countries adopted {
+  id text not null,
+  name text not null,
+  iso2 text,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table geo_provinces adopted {
+  id text not null,
+  country_id text not null,
+  name text not null,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  unique (country_id, name);
+  assume ('rls not_forced')
+}
+
+table geo_territories adopted {
+  id text not null,
+  province_id text not null,
+  name text not null,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  unique (province_id, name);
+  assume ('rls not_forced')
+}
+
+table thix_access_requests adopted {
+  id uuid not null default fresh,
+  requester_id text not null,
+  target_user_id text not null,
+  status text not null default 'pending',
+  message text,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  unique (requester_id, target_user_id);
+  assume ('rls not_forced')
+}
+
+table thix_admin_memberships adopted {
+  user_id uuid not null,
+  role text not null,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (user_id);
+  assume ('rls not_forced')
+}
+
+table thix_chat_chats observed {
+  id uuid not null,
+  type text not null,
+  direct_key text,
+  participants text[] not null,
+  last_message text not null,
+  last_message_at timestamp,
+  created_at timestamp not null,
+  updated_at timestamp not null,
+  title text,
+  created_by uuid,
+  avatar_url text;
+  primary_key (id);
+  unique (direct_key)
+}
+
+table thix_chat_messages observed {
+  id uuid not null,
+  chat_id uuid not null,
+  type text not null,
+  sender_id text not null,
+  sender_thix_id text,
+  sender_name text,
+  text text not null,
+  sticker text,
+  file_name text,
+  file_ext text,
+  file_size bigint,
+  download_url text,
+  storage_path text,
+  meeting_title text,
+  meeting_scheduled_at timestamp,
+  meeting_duration_min int,
+  meeting_location text,
+  meeting_note text,
+  call_kind text,
+  call_status text,
+  call_accepted_at timestamp,
+  call_declined_at timestamp,
+  created_at timestamp not null,
+  updated_at timestamp not null;
+  primary_key (id)
+}
+
+table thix_chat_reads observed {
+  chat_id uuid not null,
+  user_id text not null,
+  read_at timestamp not null;
+  primary_key (chat_id, user_id)
+}
+
+table thix_chat_typing adopted {
+  chat_id uuid not null,
+  user_id uuid not null,
+  is_typing bool not null default false,
+  updated_at timestamp not null default @now;
+  primary_key (chat_id, user_id);
+  assume ('rls not_forced')
+}
+
+table thix_emergency_admins adopted {
+  id uuid not null default fresh,
+  phone text not null,
+  active bool not null default true,
+  priority int not null default 100,
+  note text,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table thix_emergency_alerts adopted {
+  id uuid not null default fresh,
+  user_id text not null,
+  profile_thix_id text,
+  type text not null,
+  severity text not null default 'high',
+  is_critical bool not null default false,
+  silent_mode bool not null default false,
+  status text not null default 'active',
+  title text,
+  "description" text,
+  last_location_at timestamp,
+  audio_path text,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table thix_emergency_audit_logs adopted {
+  id uuid not null default fresh,
+  actor_user_id text,
+  action text not null,
+  entity_type text not null,
+  entity_id text,
+  created_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table thix_emergency_evidence adopted {
+  id uuid not null default fresh,
+  alert_id uuid not null,
+  kind text not null,
+  storage_path text not null,
+  mime_type text,
+  file_name text,
+  file_size_bytes bigint,
+  created_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table thix_emergency_locations adopted {
+  id uuid not null default fresh,
+  alert_id uuid not null,
+  captured_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table thix_enterprise_activity adopted {
+  id uuid not null default fresh,
+  company_id uuid not null,
+  type text not null,
+  title text not null,
+  subtitle text not null default '',
+  severity text not null default 'info',
+  actor_user_id uuid,
+  created_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table thix_enterprise_attendance_events adopted {
+  id uuid not null default fresh,
+  company_id uuid not null,
+  user_id uuid not null,
+  method text not null default 'qr',
+  day_key text not null,
+  created_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table thix_enterprise_companies adopted {
+  id uuid not null default fresh,
+  slug text not null,
+  legal_name text not null,
+  trust_score int not null default 50,
+  compliance_status text not null default 'OK',
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  unique (slug);
+  assume ('rls not_forced')
+}
+
+table thix_enterprise_delegations adopted {
+  id uuid not null default fresh,
+  company_id uuid not null,
+  granted_by uuid not null,
+  granted_to uuid not null,
+  scope text not null,
+  starts_at timestamp not null default @now,
+  ends_at timestamp,
+  status text not null default 'active',
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table thix_enterprise_memberships adopted {
+  id uuid not null default fresh,
+  company_id uuid not null,
+  user_id uuid not null,
+  role enum thix_enterprise_role not null,
+  employee_verified bool not null default false,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  unique (company_id, user_id);
+  assume ('rls not_forced')
+}
+
+table thix_enterprise_security_alerts adopted {
+  id uuid not null default fresh,
+  company_id uuid not null,
+  type text not null,
+  status text not null default 'open',
+  title text not null,
+  "description" text not null default '',
+  risk_score int not null default 0,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table thix_enterprise_sessions adopted {
+  id uuid not null default fresh,
+  company_id uuid not null,
+  user_id uuid not null,
+  device_fingerprint text not null,
+  user_agent text,
+  risk_score int not null default 0,
+  created_at timestamp not null default @now,
+  last_seen_at timestamp not null default @now,
+  expires_at timestamp not null;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table thix_enterprise_vault_files adopted {
+  id uuid not null default fresh,
+  company_id uuid not null,
+  uploaded_by uuid,
+  category text not null,
+  title text not null,
+  storage_bucket text not null default 'enterprise_vault',
+  storage_path text not null,
+  mime_type text,
+  size_bytes bigint,
+  sha256 text,
+  encrypted_key text,
+  integrity_verified bool not null default false,
+  expires_at timestamp,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table thix_enterprise_verification_requests adopted {
+  id uuid not null default fresh,
+  company_id uuid not null,
+  requested_by uuid,
+  target_thix_id text,
+  status text not null default 'pending',
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table thix_notifications adopted {
+  id uuid not null default fresh,
+  user_id uuid not null,
+  type text not null default 'generic',
+  title text not null,
+  body text not null default '',
+  "read" bool not null default false,
+  created_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table thix_payments observed {
+  id bigint not null,
+  user_id text not null,
+  tx_ref text not null,
+  method text,
+  currency text,
+  status text not null,
+  created_at timestamp not null;
+  primary_key (id)
+}
+
+table thix_presence adopted {
+  user_id uuid not null,
+  is_online bool not null default false,
+  last_seen_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (user_id);
+  assume ('rls not_forced')
+}
+
+table thix_profiles observed {
+  user_id text not null,
+  thix_id text not null,
+  display_name text not null,
+  photo_url text,
+  bio text,
+  occupation text,
+  country_or_origin text,
+  thix_chat text,
+  languages text[] not null,
+  created_at timestamp not null,
+  updated_at timestamp not null,
+  is_active bool not null,
+  registration_status text,
+  activated_at timestamp;
+  primary_key (user_id)
+}
+
+table thix_public_profiles observed {
+  user_id text not null,
+  thix_id text not null,
+  display_name text not null,
+  photo_url text,
+  bio text,
+  occupation text,
+  country_or_origin text,
+  thix_chat text,
+  languages text[] not null,
+  created_at timestamp not null,
+  updated_at timestamp not null;
+  primary_key (user_id)
+}
+
+table thix_safety_ads observed {
+  id uuid not null,
+  title text not null,
+  body text,
+  cta_label text,
+  cta_url text,
+  sponsor_name text,
+  priority int not null,
+  active bool not null,
+  starts_at timestamp,
+  ends_at timestamp,
+  created_at timestamp not null,
+  updated_at timestamp not null;
+  primary_key (id)
+}
+
+table thix_status_updates observed {
+  id uuid not null,
+  uid text not null,
+  display_name text,
+  thix_id text,
+  text text,
+  created_at timestamp not null,
+  expires_at timestamp not null,
+  status_type text not null,
+  media_url text,
+  media_mime text,
+  media_name text,
+  media_size bigint;
+  primary_key (id)
+}
+
+relation thix_admin_memberships_by_role = thix_admin_memberships(user_id) where lower(role) in ('admin', 'super admin', 'super_admin', 'superadmin')
+relation thix_enterprise_memberships = thix_enterprise_memberships(user_id, company_id)
+
+
+relation my_alerts = thix_emergency_alerts(user_id, id)
+
+rules {
+  R1 policy call_history_insert_caller on call_history: authenticated insert permissive check caller_id = @uid
+  R2 policy call_history_select_participants on call_history: authenticated select permissive using caller_id = @uid or receiver_id = @uid
+  R3 policy call_history_update_participants on call_history: authenticated update permissive using caller_id = @uid or receiver_id = @uid
+  R4 policy contacts_urgence_select_auth on contacts_urgence: authenticated select permissive using true
+  R5 policy contacts_urgence_write_own on contacts_urgence: authenticated all permissive using user_id = @uid
+  R6 policy experiences_admin_update on experiences: authenticated update permissive using thix_admin_memberships_by_role(@uid)
+  R7 policy experiences_select_auth on experiences: authenticated select permissive using true
+  R8 policy experiences_write_own on experiences: authenticated all permissive using user_id = @uid
+  R9 policy formations_admin_update on formations: authenticated update permissive using thix_admin_memberships_by_role(@uid)
+  R10 policy formations_select_auth on formations: authenticated select permissive using true
+  R11 policy formations_write_own on formations: authenticated all permissive using user_id = @uid
+  R12 policy geo_cities_read on geo_cities: anon select permissive using true
+  R13 policy geo_cities_read_authenticated on geo_cities: authenticated select permissive using true
+  R14 policy geo_communes_read on geo_communes: anon select permissive using true
+  R15 policy geo_communes_read_authenticated on geo_communes: authenticated select permissive using true
+  R16 policy geo_countries_read on geo_countries: anon select permissive using true
+  R17 policy geo_countries_read_authenticated on geo_countries: authenticated select permissive using true
+  R18 policy geo_provinces_read on geo_provinces: anon select permissive using true
+  R19 policy geo_provinces_read_authenticated on geo_provinces: authenticated select permissive using true
+  R20 policy geo_territories_read on geo_territories: anon select permissive using true
+  R21 policy geo_territories_read_authenticated on geo_territories: authenticated select permissive using true
+  R22 policy thix_access_requests_insert_own on thix_access_requests: authenticated insert permissive check requester_id = @sub
+  R23 policy thix_access_requests_select_requester on thix_access_requests: authenticated select permissive using requester_id = @sub
+  R24 policy thix_access_requests_select_target on thix_access_requests: authenticated select permissive using target_user_id = @sub
+  R25 policy thix_access_requests_update_target on thix_access_requests: authenticated update permissive using target_user_id = @sub
+  R26 check thix_access_requests_status_check on thix_access_requests: status in ('pending', 'approved', 'rejected')
+  R27 policy admin_memberships_select_own on thix_admin_memberships: authenticated select permissive using user_id = @uid
+  R28 policy typing_select_participants on thix_chat_typing: authenticated select permissive using true
+  R29 policy typing_update_self on thix_chat_typing: authenticated update permissive using user_id = @uid
+  R30 policy typing_upsert_self on thix_chat_typing: authenticated insert permissive check user_id = @uid
+  R31 policy admins_select_authenticated on thix_emergency_admins: authenticated select permissive using true
+  R32 policy alerts_insert_own on thix_emergency_alerts: authenticated insert permissive check user_id = @sub
+  R33 policy alerts_select_own on thix_emergency_alerts: authenticated select permissive using user_id = @sub
+  R34 policy alerts_update_own on thix_emergency_alerts: authenticated update permissive using user_id = @sub
+  R35 policy audit_insert_authenticated on thix_emergency_audit_logs: authenticated insert permissive check true
+  R36 policy audit_select_own on thix_emergency_audit_logs: authenticated select permissive using actor_user_id = @sub
+  R37 policy evidence_insert_via_alert on thix_emergency_evidence: authenticated insert permissive check my_alerts(@sub, alert_id)
+  R38 policy evidence_select_via_alert on thix_emergency_evidence: authenticated select permissive using my_alerts(@sub, alert_id)
+  R39 policy locations_insert_via_alert on thix_emergency_locations: authenticated insert permissive check my_alerts(@sub, alert_id)
+  R40 policy locations_select_via_alert on thix_emergency_locations: authenticated select permissive using my_alerts(@sub, alert_id)
+  R41 policy enterprise_activity_insert on thix_enterprise_activity: anon insert permissive check thix_enterprise_memberships(@uid, company_id)
+  R42 policy enterprise_activity_insert_authenticated on thix_enterprise_activity: authenticated insert permissive check thix_enterprise_memberships(@uid, company_id)
+  R43 policy enterprise_activity_select on thix_enterprise_activity: anon select permissive using thix_enterprise_memberships(@uid, company_id)
+  R44 policy enterprise_activity_select_authenticated on thix_enterprise_activity: authenticated select permissive using thix_enterprise_memberships(@uid, company_id)
+  R45 policy enterprise_attendance_insert on thix_enterprise_attendance_events: anon insert permissive check thix_enterprise_memberships(@uid, company_id) and user_id = @uid
+  R46 policy enterprise_attendance_insert_authenticated on thix_enterprise_attendance_events: authenticated insert permissive check thix_enterprise_memberships(@uid, company_id) and user_id = @uid
+  R47 policy enterprise_attendance_select on thix_enterprise_attendance_events: anon select permissive using thix_enterprise_memberships(@uid, company_id)
+  R48 policy enterprise_attendance_select_authenticated on thix_enterprise_attendance_events: authenticated select permissive using thix_enterprise_memberships(@uid, company_id)
+  R49 policy enterprise_companies_select on thix_enterprise_companies: anon select permissive using thix_enterprise_memberships(@uid, id)
+  R50 policy enterprise_companies_select_authenticated on thix_enterprise_companies: authenticated select permissive using thix_enterprise_memberships(@uid, id)
+  R51 policy enterprise_delegations_insert on thix_enterprise_delegations: anon insert permissive check thix_enterprise_memberships(@uid, company_id) and granted_by = @uid
+  R52 policy enterprise_delegations_insert_authenticated on thix_enterprise_delegations: authenticated insert permissive check thix_enterprise_memberships(@uid, company_id) and granted_by = @uid
+  R53 policy enterprise_delegations_select on thix_enterprise_delegations: anon select permissive using thix_enterprise_memberships(@uid, company_id)
+  R54 policy enterprise_delegations_select_authenticated on thix_enterprise_delegations: authenticated select permissive using thix_enterprise_memberships(@uid, company_id)
+  R55 policy enterprise_memberships_select on thix_enterprise_memberships: anon select permissive using thix_enterprise_memberships(@uid, company_id)
+  R56 policy enterprise_memberships_select_authenticated on thix_enterprise_memberships: authenticated select permissive using thix_enterprise_memberships(@uid, company_id)
+  R57 policy enterprise_alerts_select on thix_enterprise_security_alerts: anon select permissive using thix_enterprise_memberships(@uid, company_id)
+  R58 policy enterprise_alerts_select_authenticated on thix_enterprise_security_alerts: authenticated select permissive using thix_enterprise_memberships(@uid, company_id)
+  R59 policy enterprise_sessions_select on thix_enterprise_sessions: anon select permissive using user_id = @uid
+  R60 policy enterprise_sessions_select_authenticated on thix_enterprise_sessions: authenticated select permissive using user_id = @uid
+  R61 policy enterprise_vault_insert on thix_enterprise_vault_files: anon insert permissive check thix_enterprise_memberships(@uid, company_id) and uploaded_by = @uid
+  R62 policy enterprise_vault_insert_authenticated on thix_enterprise_vault_files: authenticated insert permissive check thix_enterprise_memberships(@uid, company_id) and uploaded_by = @uid
+  R63 policy enterprise_vault_select on thix_enterprise_vault_files: anon select permissive using thix_enterprise_memberships(@uid, company_id)
+  R64 policy enterprise_vault_select_authenticated on thix_enterprise_vault_files: authenticated select permissive using thix_enterprise_memberships(@uid, company_id)
+  R65 policy enterprise_verifreq_insert on thix_enterprise_verification_requests: anon insert permissive check thix_enterprise_memberships(@uid, company_id) and requested_by = @uid
+  R66 policy enterprise_verifreq_insert_authenticated on thix_enterprise_verification_requests: authenticated insert permissive check thix_enterprise_memberships(@uid, company_id) and requested_by = @uid
+  R67 policy enterprise_verifreq_select on thix_enterprise_verification_requests: anon select permissive using thix_enterprise_memberships(@uid, company_id)
+  R68 policy enterprise_verifreq_select_authenticated on thix_enterprise_verification_requests: authenticated select permissive using thix_enterprise_memberships(@uid, company_id)
+  R69 policy thix_notifications_insert_authenticated on thix_notifications: anon insert permissive check not @uid is null
+  R70 policy thix_notifications_insert_authenticated_authenticated on thix_notifications: authenticated insert permissive check not @uid is null
+  R71 policy thix_notifications_select_own on thix_notifications: anon select permissive using user_id = @uid
+  R72 policy thix_notifications_select_own_authenticated on thix_notifications: authenticated select permissive using user_id = @uid
+  R73 policy thix_notifications_update_own on thix_notifications: anon update permissive using user_id = @uid
+  R74 policy thix_notifications_update_own_authenticated on thix_notifications: authenticated update permissive using user_id = @uid
+  R75 policy presence_select_authenticated on thix_presence: authenticated select permissive using true
+  R76 policy presence_update_self on thix_presence: authenticated update permissive using user_id = @uid
+  R77 policy presence_upsert_self on thix_presence: authenticated insert permissive check user_id = @uid
+}
+
+properties {
+}

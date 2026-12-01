@@ -28,7 +28,7 @@ from mls.spec.model import (
     MAX_HOPS, ComposedRelation, Relation,
     CONTEXT_NOW, And, BypassAssumed, CardinalityRule, CheckRule, ColRef, ColType, ColumnRule, Cmp, Const, CtxRef,
     INT_RANGE, In, AlwaysOnUpdate, ChangesOnly, Custom, InclusionRule, InGroup, InvariantPreserved, IsNull, Lit, Member, MonotoneIn, MustAllow, NewRef, Not,
-    RoleSeparation, ARRAY_TYPES, Has, Length,
+    RoleSeparation, ARRAY_TYPES, Has, Length, Lower,
     NowBetween, OldRef, OpaqueRef, Or, OwnerAssumed, PathAssumed, InlinedAssumed, DelegateAssumed, DELEGATION, PolicyRule, RlsAssumed, Spec, TenantIsolation,
     ColumnImmutable, WriteSubsetRead, LeastPrivilege, TransitionRule, comparable, fixed_columns, pair_unique,
 )
@@ -209,6 +209,22 @@ class Checker:
                          "name a text column, or compare the column itself")
                 return None
             return "int"
+        if isinstance(term, Lower):  # #135: a text column's value in lower case
+            arg = term.lower
+            if not isinstance(arg, (ColRef, OldRef, NewRef)):
+                self.err(path + ".lower", "lower applies to a text column",
+                         "name a text column: {\"lower\": {\"col\": c}}")
+                return None
+            ty = self.term_type(arg, scope, path + ".lower")
+            if ty is None:
+                return None
+            if ty != "text":
+                name = arg.col if isinstance(arg, ColRef) else arg.old if isinstance(arg, OldRef) else arg.new
+                self.err(path, f"lower applies to a text column; '{name}' is {ty}",
+                         "a citext column already compares ignoring case: compare the column itself" if ty == "citext"
+                         else "name a text column, or compare the column itself")
+                return None
+            return "text"
         if isinstance(term, (OldRef, NewRef)):
             if not scope.old_new:
                 self.err(path, f"old/new references are only allowed in transition predicates, in an "
@@ -313,7 +329,7 @@ class Checker:
         rt = self.term_type(r, scope, rpath)
         if scope.is_policy:
             # sargable shape: column op (ctx | const), or (ctx|const) op (ctx|const)
-            lhs_ok = isinstance(l, (ColRef, Length, CtxRef, Const))
+            lhs_ok = isinstance(l, (ColRef, Length, Lower, CtxRef, Const))
             rhs_ok = isinstance(r, (CtxRef, Const))
             if not (lhs_ok and rhs_ok):
                 self.err(path, "comparisons in policies must be  column op (context | "
@@ -327,6 +343,21 @@ class Checker:
         if lt in ARRAY_TYPES or rt in ARRAY_TYPES:  # D88
             self.err(path, f"an array column is tested only by has: type mismatch {lt} {op} {rt}",
                      "test a constant label among its elements: {\"has\": [{\"col\": name}, {\"const\": label}]}")
+            return
+        if isinstance(l, Lower) or isinstance(r, Lower):  # #135: a lower-case ASCII constant, by = or <>
+            low, const, cpath = (l, r, rpath) if isinstance(l, Lower) else (r, l, lpath)
+            if not (isinstance(const, Const) and isinstance(const.const, str)):
+                self.err(path, "lower(c) compares with a text constant only",
+                         "compare it with a constant: lower(role) = 'admin'")
+            elif not const.const.isascii():
+                self.err(cpath, f"'{const.const}' is not ASCII: Postgres's lower of other letters depends on the "
+                                f"database's locale", "use an ASCII constant")
+            elif const.const != const.const.lower():
+                self.err(cpath, f"lower(c) is never '{const.const}' (it has capital letters)",
+                         f"compare with '{const.const.lower()}'")
+            elif op not in ("=", "<>"):
+                self.err(path, f"operator {op} is not allowed on lower(c) (no ordering: it depends on the "
+                               f"database's collation)", "use = or <>, or in (...)")
             return
         if "citext" in (lt, rt):  # #73: a constant, compared ignoring case (the proofs fold it)
             col, const, cpath = (l, r, rpath) if lt == "citext" else (r, l, lpath)

@@ -23,6 +23,8 @@ triggers, grants).  You never write SQL.
 - {"ctx": "name"}            a context value of the current user (declared in identity.context)
 - {"char_length": {"col": "c"}}  the number of characters of a text column (an int; NULL when it is NULL);
                              in a policy only on the left of a comparison
+- {"lower": {"col": "c"}}    a text column in lower case, compared by = <> or in with lower-case ASCII constants
+                             only ({"in": [{"lower": {"col": "role"}}, ["admin", "owner"]]}); in a policy on the left
 - {"const": 3 | "x" | true}  a constant (a numeric column's decimal is a string, "12.50", of at most its scale's places;
                              no timestamp, date or time constants; an enum column's constant is one of the
                              labels its type lists under "enums", compared by = <> or "in")

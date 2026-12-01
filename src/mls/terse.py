@@ -31,7 +31,7 @@ approval artifact (D10, D33).  The grammar:
     selector   := 'has_column' '(' COL [TYPE] ')' | 'named' '(' names ')' | 'tagged' '(' NAME ')' | 'all'
                 | 'and' '(' selector (',' selector)* ')' | 'or' '(' selector (',' selector)* ')'
     property   := ID TEMPLATE [table role command which]: ... ['description' STRING]
-    term       := column | old.column | new.column | char_length(column) | @context | 'text' | 123 | true | false
+    term       := column | old.column | new.column | char_length(column) | lower(column) | @context | 'text' | 123 | true | false
     atom       := term op term | term in (const, ...) | term is null | relation(key, value) | relation(key, _) | relation(value)
                 | 'label' = any(column)                          (a constant label among an array column's elements)
                 | in_group(h, key, value) | now_between(from | -, until | -) | opaque(name) | true | false
@@ -52,7 +52,7 @@ from typing import Any
 from mls.spec.model import (
     AlwaysOnUpdate, And, AppliesTo, ChangesOnly, CardinalityRule, CheckRule, ColRef, ColumnImmutable, ColumnRule, Cmp, Const, CtxRef, Custom,
     Hierarchy, Identity, In, InclusionRule, InGroup, InvariantPreserved, IsNull, Has, LeastPrivilege, Lit, Member,
-    Length, MonotoneIn, MustAllow, NewRef, Not, NowBetween, OldRef, Opaque, OpaqueRef, Or, PolicyRule, Pred, Property,
+    Length, Lower, MonotoneIn, MustAllow, NewRef, Not, NowBetween, OldRef, Opaque, OpaqueRef, Or, PolicyRule, Pred, Property,
     Relation, ComposedRelation, Hop, RoleSeparation, Rule, RuleBase, Spec, Table, TenantIsolation, TransitionRule, WriteSubsetRead,
     OwnerAssumed, BypassAssumed, RlsAssumed, PathAssumed, InlinedAssumed, DelegateAssumed, ContextVar, Column,
 )
@@ -67,7 +67,7 @@ primary_key unique tags assume composite sql relations has_column named tagged a
 owned adopted observed select insert update delete permissive restrictive read write
 policy inclusion transition cardinality column_rule
 tenant_isolation column_immutable monotone_in write_subset_read least_privilege invariant_preserved always_on_update changes_only custom
-must_allow role_separation char_length
+must_allow role_separation char_length lower
 """.split())
 
 _IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -94,7 +94,7 @@ RENDERED_CLASSES: set[type] = {
     TenantIsolation, ColumnImmutable, MonotoneIn, WriteSubsetRead, LeastPrivilege, InvariantPreserved, AlwaysOnUpdate, ChangesOnly,
     Custom, MustAllow, RoleSeparation,
     Lit, And, Or, Not, IsNull, Has, Cmp, In, Member, InGroup, NowBetween, OpaqueRef,
-    ColRef, OldRef, NewRef, CtxRef, Const, Length,
+    ColRef, OldRef, NewRef, CtxRef, Const, Length, Lower,
     OwnerAssumed, BypassAssumed, RlsAssumed, PathAssumed, InlinedAssumed, DelegateAssumed,
 }
 
@@ -144,6 +144,8 @@ def term(t) -> str:
         return value(t.const)
     if isinstance(t, Length):
         return f"char_length({term(t.char_length)})"
+    if isinstance(t, Lower):
+        return f"lower({term(t.lower)})"
     raise TypeError(t)
 
 

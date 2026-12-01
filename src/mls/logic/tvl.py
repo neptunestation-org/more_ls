@@ -26,7 +26,7 @@ from mls.logic.term import (
 )
 from mls.spec.chain import base_name, cond_tag, hop_prefix, is_lookup, levels, up_name, value_type
 from mls.spec.model import (
-    CONTEXT_NOW, And, ColRef, Const, CtxRef, Cmp, Has, InGroup, IsNull, Length, Lit, Member, NewRef, Not,
+    CONTEXT_NOW, And, ColRef, Const, CtxRef, Cmp, Has, InGroup, IsNull, Length, Lit, Lower, Member, NewRef, Not,
     NowBetween, OldRef, OpaqueRef, Or, Pred, Spec,
 )
 
@@ -64,6 +64,7 @@ ARRAY_HAS = fun("arr.has", Sort.INT, Sort.INT)  # D88: (array value, interned la
 ARRAY_HAS_NULL = fun("arr.has_null", Sort.INT)   # D88: the array has a NULL element
 ARRAY_EMPTY = fun("arr.empty", Sort.INT)  # #121: the array has no element (`NULL = any('{}')` is FALSE)
 TEXT_LENGTH = fun("text.length", Sort.INT, ret=Sort.INT)  # #112: a text value's number of characters
+TEXT_LOWER = fun("text.lower", Sort.INT, ret=Sort.INT)  # #135: a text value in lower case
 
 
 def ctx_var(name: str) -> Var:
@@ -140,6 +141,7 @@ class Encoder:
     hierarchies_used: set[str] = field(default_factory=set)
     consts: dict[str, int] = field(default_factory=dict)    # interned text/uuid constants
     lengths_used: bool = False  # #112: some term is a char_length (constants then get their lengths)
+    lowers_used: bool = False  # #135: some term is a lower (ASCII constants then get their lower case)
     const_types: dict[str, set[str]] = field(default_factory=dict)  # constant -> column types it met
     side_conditions: list[Term] = field(default_factory=list)
     opaque_deps: set[str] = field(default_factory=set)
@@ -199,10 +201,26 @@ class Encoder:
             self.consts[value] = UUID_BASE + u if u is not None else 1000 + len(self.consts)
             if self.lengths_used:
                 self._length_of_const(value)
+            if self.lowers_used:
+                self._lower_of_const(value)
         return self.consts[value]
 
     def _length_of_const(self, value: str) -> None:
         self.side_conditions.append(eq(TEXT_LENGTH(IntVal(self.consts[value])), IntVal(len(value))))
+
+    def _lower_of_const(self, value: str) -> None:
+        if value.isascii() and _uuid_value(value) is None:  # its lower case is the one locales agree on
+            self.side_conditions.append(eq(TEXT_LOWER(IntVal(self.consts[value])), IntVal(self.const_id(value.lower()))))
+
+    def _lower(self, v: Term) -> Term:
+        """#135: `lower` of a text value: uninterpreted, exact on the ASCII text constants (`lower('Admin')`
+        is 'admin'), so a value the rules name keeps its case, and any other value may fold to anything.
+        The checker compares lower(c) with lower-case ASCII constants only."""
+        if not self.lowers_used:
+            self.lowers_used = True
+            for c in list(self.consts):
+                self._lower_of_const(c)
+        return TEXT_LOWER(v)
 
     def _length(self, v: Term) -> Term:
         """#112: `char_length` of a text value: uninterpreted, never negative, exact on the text
@@ -227,6 +245,9 @@ class Encoder:
         if isinstance(t, Length):
             v, n = self.term(t.char_length, row, table)
             return self._length(v), n
+        if isinstance(t, Lower):
+            v, n = self.term(t.lower, row, table)
+            return self._lower(v), n
         if isinstance(t, Const):
             v = t.const
             if isinstance(v, bool):

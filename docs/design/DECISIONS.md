@@ -2834,3 +2834,35 @@ fragment's negation rule).**
 - *Import:* the lifter still reads such an `exists` as opaque; widening it is an import shape.
 - *Tests:* `test_check.py` (accepted in check; refused in using). Fixture `specs.col_key_spec` (a
   pilot names a collaboration of its own project), caught on PG 15-18.
+
+**D137. A `lower(c)` term for text columns (#135).**
+
+- *Context:* takeover draw 73 (THIX-ID, an identity and safety app on Supabase) finds admins with
+  `exists (select 1 from thix_admin_memberships m where m.user_id = auth.uid() and lower(m.role) =
+  any (array['admin', 'super admin', 'super_admin', 'superadmin']))` over a free-text `role` with no
+  CHECK, so the case folding matters. MLS compared text exactly; only `citext` columns compared
+  case-blind (D95). The text functions met so far (trim, regex) stay declined; the user chose to
+  add this one.
+- *Decision (the user's choice):* the term `{"lower": t}`, terse `lower(c)`, `t` a text column term
+  (`col`, `old`, `new`; not a citext column, which already compares case-blind), a text term compared
+  by `=`, `<>` or `in` with lower-case ASCII constants only. A constant with a capital letter is
+  refused (`lower(c)` is never it), a non-ASCII one too (other letters fold by the database's locale),
+  and ordering (it depends on the collation). Allowed wherever `char_length` is: in a policy on the
+  left of a comparison, in checks, transitions and relation conditions (`admins =
+  thix_admin_memberships(user_id) where lower(role) in ('admin', 'super admin')`).
+- *Semantics and proofs:* `lower` is an uninterpreted function of the interned value
+  (`tvl.TEXT_LOWER`), exact on every ASCII text constant the formula meets (`lower('Admin')` is
+  'admin', the fold every locale agrees on for ASCII, as citext's constants assume); any other value
+  may fold to any value. Ground facts only, so the fragment stays decidable.
+- *Compilation:* `lower(c)`; mutation `LOWER_DROPPED` compiles `c`, so 'Admin' no longer counts.
+- *Oracle and harness:* the oracle folds with Python's `lower` (the harness draws ASCII texts); the
+  value generator writes every constant a `lower(c)` is compared with as written, upper-cased and
+  capitalized (`harness.lower_constants`).
+- *Import:* the lifter reads `lower(col)` of a text column.
+- *Scenarios:* a text value that is no constant shows its lower case when the solver chose one of
+  the constants for it.
+- *Lean:* a known gap, as for the length.
+- *Tests:* `test_check.py` (accepted; refused on citext, with a capital, non-ASCII, ordered);
+  `tests/pg/test_lift.py`; fixture `specs.lower_spec` (a relation condition, a policy and a check),
+  caught on PG 15-18.
+

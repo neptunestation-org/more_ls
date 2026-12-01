@@ -829,7 +829,7 @@ class Parser:
             self.eat(")")
             return p
         if t.kind in ("ident", "qident") and self.peek().kind == "op" and self.peek().text == "(" \
-                and t.text not in ("old", "new") and not (t.kind == "ident" and t.text == "char_length"):
+                and t.text not in ("old", "new") and not (t.kind == "ident" and t.text in ("char_length", "lower")):
             rel = self.name()
             self.eat("(")
             key = self.term(path)
@@ -914,12 +914,13 @@ class Parser:
         if t.kind == "ident" and t.text in ("true", "false"):
             self.advance()
             return {"const": t.text == "true"}
-        if t.kind == "ident" and t.text == "char_length" and self.peek().kind == "op" and self.peek().text == "(":
+        if t.kind == "ident" and t.text in ("char_length", "lower") and self.peek().kind == "op" \
+                and self.peek().text == "(":
             self.advance()
             self.eat("(")
             arg = self.term(path)
             self.eat(")")
-            return {"char_length": arg}
+            return {t.text: arg}
         if t.kind in ("ident", "qident"):
             self.advance()
             return {"col": t.text}

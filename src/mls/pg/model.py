@@ -15,7 +15,7 @@ from mls.props.effective import (
 from decimal import Decimal
 
 from mls.spec.model import (
-    CONTEXT_NOW, And, ColRef, ColumnRule, Const, CtxRef, Cmp, Has, InclusionRule, InGroup, IsNull, Length, Lit,
+    CONTEXT_NOW, And, ColRef, ColumnRule, Const, CtxRef, Cmp, Has, InclusionRule, InGroup, IsNull, Length, Lit, Lower,
     Member, NewRef, Not, NowBetween, OldRef, OpaqueRef, Or, Pred, Spec,
 )
 
@@ -92,6 +92,9 @@ def eval_term(t, row: Row, ctx: dict[str, Any], old: Row | None = None, new: Row
     if isinstance(t, Length):  # #112: Postgres's char_length, NULL on NULL
         v = eval_term(t.char_length, row, ctx, old, new)
         return None if v is None else len(str(v))
+    if isinstance(t, Lower):  # #135: Postgres's lower, NULL on NULL (the harness draws ASCII texts)
+        v = eval_term(t.lower, row, ctx, old, new)
+        return None if v is None else str(v).lower()
     raise TypeError(t)
 
 

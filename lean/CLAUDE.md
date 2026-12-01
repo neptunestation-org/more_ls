@@ -33,6 +33,10 @@ What a Python change left untranscribed.  Remove an entry when the transcription
   no numeric type.  Transcribing it is a `Ty.numeric s` whose values are `Int`, the scaling done in the
   elaboration of a constant, after which `tf_sound` holds as for integers.
 
+- **Lower case (#135).**  The term `lower(c)` (`tvl.TEXT_LOWER`, an uninterpreted function of the value,
+  exact on the ASCII text constants) has no `Term` constructor.  Transcribing it is a `Term.lower` whose
+  value is `Env.low` of the inner term's, with `low c = c.toLower` for the constants as hypotheses of
+  `tf_sound`, as for the length.
 - **Text length (#112).**  The term `char_length(c)` (`tvl.TEXT_LENGTH`, an uninterpreted function of
   the value, `≥ 0`, exact on the text constants) has no `Term` constructor.  Transcribing it is a
   `Term.len` whose value is `Env.len` of the inner term's (none when it is none), the side

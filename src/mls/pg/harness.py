@@ -129,6 +129,9 @@ class ValueGen:
         # #112: texts one short of, at and one past every length a rule compares with
         self.texts += sorted({"x" * k for n in length_constants(spec) for k in (n - 1, n, n + 1) if k >= 0}
                              - set(self.texts), key=len)
+        # #135: every constant a lower(c) is compared with, as written and in two other cases
+        self.texts += sorted({v for c in lower_constants(spec) for v in (c, c.upper(), c.capitalize())}
+                             - set(self.texts))
         self.now = now or dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
         self.null_p = null_p
         self.facts: dict[str, list[tuple[Any, Any]]] = {}  # relation -> known pairs (FK-aware rows)
@@ -415,6 +418,36 @@ def numeric_constants(spec: Spec) -> set[Decimal]:
                 walk(v)
 
     walk(spec.rules)
+    walk(spec.properties)
+    return found
+
+
+def lower_constants(spec: Spec) -> set[str]:
+    """The text constants a rule, relation or property compares a `lower(c)` with (#135)."""
+    from pydantic import BaseModel
+
+    from mls.spec.model import Cmp, Const, Lower
+
+    found: set[str] = set()
+
+    def walk(x: Any) -> None:
+        if isinstance(x, Cmp):
+            l, _, r = x.cmp
+            for a, b in ((l, r), (r, l)):
+                if isinstance(a, Lower) and isinstance(b, Const) and isinstance(b.const, str):
+                    found.add(b.const)
+        elif isinstance(x, BaseModel):
+            for f in type(x).model_fields:
+                walk(getattr(x, f))
+        elif isinstance(x, (list, tuple)):
+            for v in x:
+                walk(v)
+        elif isinstance(x, dict):
+            for v in x.values():
+                walk(v)
+
+    walk(spec.rules)
+    walk(spec.relations)
     walk(spec.properties)
     return found
 

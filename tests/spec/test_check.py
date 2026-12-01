@@ -1460,3 +1460,27 @@ def test_a_policy_check_may_key_a_membership_by_a_column():
                                            "value": {"col": "assignment_id"}}}
     assert has(errors(bad), f"$.rules[{i}].using.member.key", "in a policy's using is a per-row")
 
+
+def test_a_text_column_in_lower_case():
+    """#135: `lower(c)` is a text term over a text column, compared by = <> or in with lower-case ASCII
+    constants only, in policies (on the left), checks and relation conditions."""
+    from tests.templates import specs
+
+    d = json.loads(specs.lower_spec().model_dump_json(by_alias=True, exclude_none=True))
+    assert errors(d) == []
+    i = next(i for i, r in enumerate(d["rules"]) if r["id"] == "C1")
+    for const, text in (("Unknown", "has capital letters"), ("ünknown", "is not ASCII")):
+        bad = copy.deepcopy(d)
+        bad["rules"][i]["predicate"]["or"][1]["cmp"][2] = {"const": const}
+        assert has(errors(bad), f"$.rules[{i}].predicate.or[1].cmp[2]", text)
+    bad = copy.deepcopy(d)
+    bad["rules"][i]["predicate"]["or"][1]["cmp"][1] = "<"
+    assert has(errors(bad), f"$.rules[{i}].predicate.or[1].cmp", "not allowed on lower(c)")
+    bad = copy.deepcopy(d)
+    bad["rules"][i]["predicate"]["or"][1]["cmp"][2] = {"col": "title"}
+    assert has(errors(bad), f"$.rules[{i}].predicate.or[1].cmp", "a text constant only")
+    bad = copy.deepcopy(d)
+    bad["tables"]["formations"]["columns"]["status"]["type"] = "citext"
+    bad["tables"]["formations"]["mode"] = "adopted"  # citext columns are adopted only
+    assert has(errors(bad), f"$.rules[{i}].predicate.or[1].cmp[0]", "'status' is citext")
+

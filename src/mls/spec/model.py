@@ -21,7 +21,8 @@ Predicates are single-key objects:  {"and": [...]}, {"or": [...]}, {"not": p}, {
   {"has": [term, const]} (a constant label among an array column's elements, D88), or
   {"has": [{"ctx": name}, term]} (a column's value among an array context value's elements, #121).
 Terms are single-key objects: {"col": c}, {"ctx": name}, {"const": v}, {"old": c}, {"new": c},
-  {"char_length": {"col": c}} (the number of characters of a text column's value; NULL when it is NULL).
+  {"char_length": {"col": c}} (the number of characters of a text column's value; NULL when it is NULL),
+  {"lower": {"col": c}} (a text column's value in lower case; NULL when it is NULL).
 """
 from __future__ import annotations
 
@@ -111,12 +112,18 @@ class Length(Strict):
     char_length: "Term"
 
 
+class Lower(Strict):
+    """#135: `lower(c)`, a text column's value in lower case (a text term, compared with lower-case
+    ASCII constants); `c` is a column term, as for `char_length`."""
+    lower: "Term"
+
+
 def _single_key(v: Any) -> str:
     if isinstance(v, dict):
         if len(v) != 1:
             return "?"
         return next(iter(v))
-    for tag in ("col", "ctx", "const", "old", "new", "char_length", "cmp", "in", "member", "in_group", "now_between",
+    for tag in ("col", "ctx", "const", "old", "new", "char_length", "lower", "cmp", "in", "member", "in_group", "now_between",
                 "is_null", "has", "opaque", "and", "or", "not", "lit", "owner", "bypassrls", "rls", "bypass", "inlined", "delegate"):
         if hasattr(v, tag) or hasattr(v, tag + "_"):
             return tag
@@ -131,13 +138,15 @@ Term = Annotated[
         Annotated[OldRef, Tag("old")],
         Annotated[NewRef, Tag("new")],
         Annotated[Length, Tag("char_length")],
+        Annotated[Lower, Tag("lower")],
     ],
     Discriminator(_single_key, custom_error_type="invalid_term",
-                  custom_error_message="a term is one of {col}, {ctx}, {const}, {old}, {new}, {char_length}"),
+                  custom_error_message="a term is one of {col}, {ctx}, {const}, {old}, {new}, {char_length}, {lower}"),
 ]
 
 
 Length.model_rebuild()
+Lower.model_rebuild()
 
 
 # ----------------------------------------------------------------------------- predicates

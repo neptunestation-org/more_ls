@@ -1675,6 +1675,11 @@ class Lifter:
             if _is_col(t) and "char_length" not in t and ty in ("text", "citext"):
                 return {"char_length": t}, "int"
             raise Unreadable(f"`{self.src(node)}`: the fragment reads the length of a text column only")
+        if isinstance(node, Func) and node.name.removeprefix("pg_catalog.") == "lower" and len(node.args) == 1:
+            t, ty = self.term(node.args[0])  # #135: a text column in lower case
+            if _is_col(t) and ty == "text":
+                return {"lower": t}, "text"
+            raise Unreadable(f"`{self.src(node)}`: the fragment reads lower of a text column only")
         if isinstance(node, Func):
             raise Unreadable(self.func_reason(node))
         if isinstance(node, Select):

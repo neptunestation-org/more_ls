@@ -24,6 +24,7 @@ class Mutation(str, Enum):
     CARDINALITY_NO_LOCK = "cardinality_no_lock"      # skip the parent-row lock (concurrency)
     IN_DROP_LAST = "in_drop_last"                    # IN list without its last constant
     LENGTH_NULL_ZERO = "length_null_zero"            # #112: char_length of a NULL text as 0, not NULL
+    LOWER_DROPPED = "lower_dropped"                  # #135: lower(c) compiled as c, so case matters
     NUMERIC_CONST_TRUNCATED = "numeric_const_truncated"  # #117: a decimal constant without its decimal places
     CLAIM_PATH_FLATTENED = "claim_path_flattened"    # #120: a nested claim read as one top-level claim's name
     HAS_NULL_ELEMENT_FALSE = "has_null_element_false"  # a label test reads a NULL element as no match (FALSE)

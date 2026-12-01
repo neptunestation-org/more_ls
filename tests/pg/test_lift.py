@@ -1245,3 +1245,16 @@ def test_import_declares_a_session_list_an_array():
     text = ("(program_id = ANY ((NULLIF(current_setting('app.program_ids'::text, true), ''::text))::uuid[])) "
             "AND (id = (current_setting('app.program_id'::text, true))::uuid)")
     assert APP_SETTING.findall(text) == [("program_ids", "uuid", "[]"), ("program_id", "uuid", "")]
+
+
+def test_a_text_column_in_lower_case_lifts():
+    """#135 (THIX-ID): `lower(m.role) = any (array['admin', ...])`; lower of anything but a text column
+    stays unread."""
+    env = env_of(role=("text", False), level=("int", False))
+    r, _ = do("(lower(role) = 'admin'::text)", scope="check", env=env)
+    assert r.kind == "lifted" and r.pred == {"cmp": [{"lower": {"col": "role"}}, "=", {"const": "admin"}]}, r.reasons
+    r, _ = do("(lower(role) = ANY (ARRAY['admin'::text, 'owner'::text]))", scope="check", env=env)
+    assert r.kind == "lifted", r.reasons
+    r, _ = do("(lower((level)::text) = '1'::text)", scope="check", env=env)
+    assert r.kind != "lifted"
+

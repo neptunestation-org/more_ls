@@ -61,6 +61,7 @@ CASES = {
     "timed_grant": (specs.timed_grant_spec, Mutation.RELATION_CONDITION_DROPPED, None),  # #132
     "not_own": (specs.not_own_spec, Mutation.MEMBER_NEGATION_DROPPED, None),  # #133
     "col_key": (specs.col_key_spec, Mutation.LOOKUP_KEY_DROPPED, None),  # #134
+    "lower": (specs.lower_spec, Mutation.LOWER_DROPPED, None),  # #135
     "composed": (specs.composed_spec, Mutation.HOP_VISIBILITY_DROPPED, None),  # D56
     "mixed_case": (specs.mixed_case_spec, Mutation.IDENT_UNQUOTED, None),  # D58
     "enum": (specs.enum_spec, Mutation.IN_DROP_LAST, None),  # D59

@@ -224,6 +224,10 @@ union member the renderer does not cover.
   lapses, `admin_sessions(user_id) where now_between(-, expires_at)`); facts at the obligation's `ctx.now`, the oracle at
   the harness's (`Dataset.database`); refused as an inclusion target or a cardinality condition's set (`check.reads_now`),
   and in hops; fixture `specs.timed_grant_spec`, mutation `RELATION_CONDITION_DROPPED`.
+- D137 (#135): the term `{"lower": t}` (`Lower`, terse `lower(c)`, `t` a text column term), uninterpreted
+  `tvl.TEXT_LOWER` exact on ASCII constants (`_lower_of_const`); compared by `=`/`<>`/`in` with lower-case ASCII
+  constants only (`check._cmp`); harness texts each tested constant in three cases (`harness.lower_constants`); import
+  reads `lower(col)`; scenarios state a value's lower case; fixture `specs.lower_spec`, mutation `LOWER_DROPPED`; Lean known gap.
 - D136 (#134): a policy's `check` may key a membership by a column (`collab_assignment(collab_id, assignment_id)`;
   `policy_scope(.., check=True)` sets `member_col_key`; in_group still refused); always routed (`recursion.Use.const_key`)
   to `mls_lookup_<R>(col)`, so no visibility policy (it would have to grant every row); the harness writes most rows

@@ -603,6 +603,7 @@ and from the lint; the differential test executes their SQL.
 | `{"old": "c"}` | column `c` of the row before an update | transitions, `must_allow` conditions for update |
 | `{"new": "c"}` | column `c` of the row after an update | transitions, `must_allow` conditions for update |
 | `{"char_length": t}` | the number of characters of `t`, a text column term (`col`, `old`, `new`); NULL when `t` is NULL (terse `char_length(c)`) | where `t` is; in a policy, on the left of a comparison |
+| `{"lower": t}` | `t`, a text column term, in lower case; NULL when `t` is NULL (terse `lower(c)`); compared by `=`, `<>` or `in` with lower-case ASCII constants only (`lower(role) in ('admin', 'super admin')`) | where `t` is; in a policy, on the left of a comparison |
 
 In a `must_allow` condition for `update`, a bare `{"col": "c"}` means `{"new": "c"}`.
 
@@ -1150,7 +1151,7 @@ grammar:
     rule       := ID KIND [NAME] ('on' TABLE | 'applies_to' selector) ['from' ID] ':' body ['requirement' STRING]
     selector   := has_column(COL [TYPE]) | named(T, ...) | tagged(TAG) | all | and(sel, ...) | or(sel, ...)
     property   := ID TEMPLATE [table role command which]: ... ['description' STRING]
-    term       := column | old.column | new.column | char_length(column) | @context | 'text' | 123 | true | false
+    term       := column | old.column | new.column | char_length(column) | lower(column) | @context | 'text' | 123 | true | false
     atom       := term op term | term in (const, ...) | term is null | relation(key, value) | relation(key, _) | relation(value)
                 | 'label' = any(column) | column = any(@context) | 'label' = any(@context)
                 | in_group(h, key, value) | now_between(from | -, until | -) | opaque(name) | true | false

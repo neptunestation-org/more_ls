@@ -1706,3 +1706,45 @@ def col_key_spec() -> Spec:
     from mls.spec.syntax import parse
 
     return make(parse(COL_KEY).model_dump(mode="json", by_alias=True, exclude_none=True))
+
+
+LOWER = """mls 0.1
+identity session_setting { uid: app.uid uuid }
+roles member
+
+table admin_memberships owned {
+  user_id uuid not null,
+  role text not null;
+  primary_key (user_id)
+}
+
+table formations owned {
+  id int not null,
+  title text not null,
+  status text;
+  primary_key (id)
+}
+
+relation admins = admin_memberships(user_id) where lower(role) in ('admin', 'super admin')
+
+rules {
+  R1 policy read_formations on formations: member select permissive using lower(status) = 'published' or admins(@uid)
+  R2 policy edit_formations on formations: member update permissive using admins(@uid)
+  R3 policy own_membership on admin_memberships: member select permissive using user_id = @uid
+  C1 check status_known on formations: status is null or lower(status) <> 'unknown'
+}
+
+properties {
+  P1 must_allow formations member select: lower(status) = 'published'
+  P2 custom formations member update old: admins(@uid)
+}
+"""
+
+
+def lower_spec() -> Spec:
+    """#135 (THIX-ID's admins: `lower(m.role) = any (array['admin', 'super admin', ...])` over a free-text
+    role): `lower(c)` in a relation's condition, a policy and a check.  The harness writes the tested
+    constants in several cases; the mutation drops the `lower`, so 'Admin' and 'Published' no longer count."""
+    from mls.spec.syntax import parse
+
+    return make(parse(LOWER).model_dump(mode="json", by_alias=True, exclude_none=True))
