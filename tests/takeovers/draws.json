@@ -133,5 +133,10 @@
     "draw": 64,
     "repo": "SpaceCowBoy-89/instant-date-arena",
     "commit": "b4d4e5869c23bdd5c6590fbfcfb94dc907f9f5bc"
+  },
+  "draw65_robinshop.mls": {
+    "draw": 65,
+    "repo": "svdockum/robinshop",
+    "commit": "e31beb844fb75c0f9b34d3fa0a40f6babe746aac"
   }
 }

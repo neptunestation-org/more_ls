@@ -1,0 +1,161 @@
+mls 0.1
+comment 'takeover draw 65: svdockum/robinshop at e31beb8, hand spec of what loads'
+
+identity trusted_function { uid: auth.uid uuid md5 '9f53cf0c194d0ec0ddcb7b1719df3a02'; admin: public.is_admin bool md5 '1643e31655dfff24cc4652f0d377fa12'; my_household_id: public.my_household_id uuid md5 '9cbae768cceea288b0fbe02143005864' optional }
+roles authenticated, service_role
+
+table admins adopted {
+  user_id uuid not null,
+  created_at timestamp not null default @now;
+  primary_key (user_id);
+  assume ('rls not_forced', 'bypassrls service_role')
+}
+
+table advances adopted {
+  household_id uuid not null,
+  month date not null,
+  amount int not null,
+  created_at timestamp not null default @now;
+  primary_key (household_id, month);
+  assume ('rls not_forced', 'bypassrls service_role')
+}
+
+table categories adopted {
+  id uuid not null default fresh,
+  name text not null,
+  color text not null default '#115656',
+  sort int not null default 0,
+  created_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced', 'bypassrls service_role')
+}
+
+table display_events adopted {
+  id bigint not null default fresh,
+  scan_point_id uuid not null,
+  kind text not null,
+  title text not null,
+  detail text,
+  created_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced', 'bypassrls service_role')
+}
+
+table household_members adopted {
+  id uuid not null default fresh,
+  household_id uuid not null,
+  name text,
+  age int not null,
+  created_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced', 'bypassrls service_role')
+}
+
+table households adopted {
+  id uuid not null default fresh,
+  name text not null,
+  email text,
+  start_month date not null,
+  budget_override int,
+  auth_user_id uuid,
+  card_code text not null,
+  notes text,
+  created_at timestamp not null default @now;
+  primary_key (id);
+  unique (auth_user_id);
+  unique (card_code);
+  assume ('rls not_forced', 'bypassrls service_role')
+}
+
+table products adopted {
+  id uuid not null default fresh,
+  code text not null,
+  name text not null,
+  category_id uuid,
+  storage text not null default 'vers',
+  points int not null,
+  portion text not null default '1 stuk',
+  max_per_visit int,
+  image_url text,
+  active bool not null default true,
+  created_at timestamp not null default @now;
+  primary_key (id);
+  unique (code);
+  assume ('rls not_forced', 'bypassrls service_role')
+}
+
+table scan_points adopted {
+  id uuid not null default fresh,
+  slug text not null,
+  name text not null,
+  kind text not null,
+  interval_seconds int not null default 60,
+  display_key text not null,
+  created_at timestamp not null default @now;
+  primary_key (id);
+  unique (slug);
+  assume ('rls not_forced', 'bypassrls service_role')
+}
+
+table scans adopted {
+  id uuid not null default fresh,
+  visit_id uuid not null,
+  household_id uuid not null,
+  product_id uuid not null,
+  user_id uuid,
+  points int not null,
+  quantity int not null default 1,
+  created_at timestamp not null default @now,
+  removed_at timestamp;
+  primary_key (id);
+  assume ('rls not_forced', 'bypassrls service_role')
+}
+
+table visits adopted {
+  id uuid not null default fresh,
+  household_id uuid not null,
+  user_id uuid,
+  entrance_id uuid,
+  checkout_id uuid,
+  started_at timestamp not null default @now,
+  ended_at timestamp,
+  status text not null default 'open';
+  primary_key (id);
+  assume ('rls not_forced', 'bypassrls service_role')
+}
+
+
+rules {
+  R1 policy admins__eigen_rij_lezen on admins: authenticated select permissive using user_id = @uid
+  R2 policy advances__beheer on advances: authenticated all permissive using @admin = true
+  R3 policy advances__eigen_huishouden_lezen on advances: authenticated select permissive using household_id = @my_household_id
+  R4 check advances_amount_check on advances: amount >= 0
+  R5 policy categories__beheer on categories: authenticated all permissive using @admin = true
+  R6 policy categories__lezen on categories: authenticated select permissive using true
+  R7 check display_events_kind_check on display_events: kind in ('welcome', 'checkout')
+  R8 policy household_members__beheer on household_members: authenticated all permissive using @admin = true
+  R9 policy household_members__eigen_huishouden_lezen on household_members: authenticated select permissive using household_id = @my_household_id
+  R10 check household_members_age_check on household_members: age >= 0 and age <= 120
+  R11 policy households__beheer on households: authenticated all permissive using @admin = true
+  R12 policy households__eigen_huishouden_lezen on households: authenticated select permissive using auth_user_id = @uid
+  R13 policy products__beheer on products: authenticated all permissive using @admin = true
+  R14 policy products__lezen on products: authenticated select permissive using true
+  R15 check products_points_check on products: points >= 1 and points <= 999
+  R16 check products_portion_check on products: char_length(portion) <= 40
+  R17 check products_storage_check on products: storage in ('vers', 'koel', 'vries', 'houdbaar')
+  R18 policy scan_points__beheer on scan_points: authenticated all permissive using @admin = true
+  R19 check scan_points_interval_seconds_check on scan_points: interval_seconds >= 10 and interval_seconds <= 86400
+  R20 check scan_points_kind_check on scan_points: kind in ('entrance', 'checkout')
+  R21 policy scans__beheer on scans: authenticated all permissive using @admin = true
+  R22 policy scans__eigen_huishouden_lezen on scans: authenticated select permissive using household_id = @my_household_id
+  R23 check scans_points_check on scans: points >= 0
+  R24 check scans_quantity_check on scans: quantity >= 1
+  R25 policy visits__beheer on visits: authenticated all permissive using @admin = true
+  R26 policy visits__eigen_huishouden_lezen on visits: authenticated select permissive using household_id = @my_household_id
+  R27 check visits_status_check on visits: status in ('open', 'closed', 'expired')
+  C1 check households_budget_override_check on households: budget_override is null or budget_override >= 0
+  C2 check products_max_per_visit_check on products: max_per_visit is null or max_per_visit >= 1
+}
+
+properties {
+}

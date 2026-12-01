@@ -207,6 +207,7 @@ project's rules; it was not established policy by policy, as step 5 now does.
 | gympro (12-01) | drawn 62 | Supabase JWT, S, a workout log with an AI coach: users keep their day and period notes and coach conversations, and propose coach actions only as pending; the base tables (`exercises`, `workout_sets`, `training_cycles` and the rest) predate the migrations in the repo; 50 migrations, 37 of 68 statements load | 22, 1 | 6 / 0 | partly: 6 of 6 policies, 19 of 22 CHECKs (a `CASE` over `kind` as an `or` of `and`s, nullable ones with `is null or`); 3 regex (#125: push endpoints and keys, a memory's subject id); the trace flag trigger out of scope | 0 | 25 / 28 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
 | tomato-tab (12-01) | drawn 63 | Supabase JWT, S, a browser new-tab page: users keep their profile, settings, stats, websites, search log and Notion token; admins (a definer `is_admin()` over `user_profiles.role`) manage announcements, bans and default websites; anyone reads active, unexpired announcements and their replies; the repo's `supabase_deploy.sql` creates the tables, then 4 migrations (all 173 statements load) | 4, 0 | 13 / 0 | yes: 34 of 34 policies (`is_admin()` as a set, `expires_at > now()` as `now_between`, `auth.role() = 'service_role'` per role), 4 of 4 CHECKs; five touch triggers out of scope | 0 | 38 / 38 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
 | instant-date-arena (12-01) | drawn 64 | Supabase JWT, L, a dating app with chats, matchmaking, interest groups, stories, posts and an arena game: a profile is visible to its owner, a chat partner, a co-member of a group, a compatibility match or another waiting user (a plpgsql definer `can_view_user_profile`); users keep their own answers, follows, stories, reports and limits; 72 migrations, 423 of 482 statements load (seed rows for missing users and realtime publications fail) | 29, 24 | 124 / 0 | yes: 124 of 124 policies (the helper as an `or` of a chat partner both ways through the chat's key, `chats(user1_id, chat_id) . chats(chat_id, user2_id)`, group co-members `user_connections_groups . user_connections_groups(group_id, user_id)`, a match both ways, and `queue_waiting(@uid) and queue_waiting(id)`; `auth.uid()::text = user_id::text` as `user_id = @uid`), 29 of 29 CHECKs (nullable ones with `is null or`); every trigger is a counter, audit log, notification, score or touch, out of scope | 0 | 153 / 153 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
+| robinshop (12-01) | drawn 65 | Supabase JWT, S, a food bank's points shop: households read their own advances, members, scans and visits (a definer `my_household_id()`), admins (a definer `is_admin()` over `admins`) manage everything; 6 migrations (all 79 statements load) | 24, 0 | 9 / 0 | partly: 16 of 16 policies (both helpers as trusted-function context values, as draws 31, 42 and 57 read theirs), 13 of 24 CHECKs; 11 not: 4 `trim` (#128), 5 regex (#125), 2 first-of-month dates (#130) | 0 | 29 / 40 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
 
 Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 
@@ -276,15 +277,16 @@ Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 | 62 | Yung-Chi-Wu/gympro (14ff287) | 4 | taken over (37 of 68 statements load; 5 eligible policies on 4 tables) |
 | 63 | jiangjianghong/tomato-tab (e25dcf6) | 5 | taken over (all 173 statements load, the root `supabase_deploy.sql` first; 33 eligible policies on 12 tables) |
 | 64 | SpaceCowBoy-89/instant-date-arena (b4d4e58) | 11 | taken over (423 of 482 statements load; 99 eligible policies on 36 tables) |
+| 65 | svdockum/robinshop (e31beb8) | 9 | taken over (all 79 statements load; 14 eligible policies on 9 tables) |
 
-Language closure after draw 64: **not met**.  Over the last 20 drawn takeovers (draws 35 to
-64), 955 / 1,063 objects are expressible as loaded (89.8%, 95% lower bound 83.1%); 3 of the 20 needed
-a language change (95% upper bound on the chance, 34%).  Draw 54 alone holds 245 of the 1,063: the
+Language closure after draw 65: **not met**.  Over the last 20 drawn takeovers (draws 36 to
+65), 955 / 1,074 objects are expressible as loaded (88.9%, 95% lower bound 82.3%); 3 of the 20 needed
+a language change (95% upper bound on the chance, 34%).  Draw 54 alone holds 245 of the 1,074: the
 share is pooled by object, so a large schema weighs as its rules do.  Pooled share
-over every drawn takeover, with the language as each found it: 2,230 / 2,478 (90.0%: 438 / 442,
+over every drawn takeover, with the language as each found it: 2,259 / 2,518 (89.7%: 438 / 442,
 47 / 47, 83 / 125, 41 / 41, 37 / 37, 33 / 40, 87 / 87, 53 / 97, 31 / 31, 36 / 36, 15 / 15, 66 / 66,
 34 / 34, 85 / 95, 14 / 14, 16 / 16, 31 / 32, 34 / 34, 55 / 80, 23 / 23, 16 / 23, 29 / 29, 125 / 128,
-9 / 9, 6 / 6, 22 / 22, 25 / 25, 26 / 26, 41 / 43, 26 / 26, 28 / 29, 27 / 31, 23 / 23, 177 / 245, 43 / 48, 10 / 10, 33 / 33, 89 / 111, 25 / 28, 38 / 38, 153 / 153).  Draws 9 to 16 had
+9 / 9, 6 / 6, 22 / 22, 25 / 25, 26 / 26, 41 / 43, 26 / 26, 28 / 29, 27 / 31, 23 / 23, 177 / 245, 43 / 48, 10 / 10, 33 / 33, 89 / 111, 25 / 28, 38 / 38, 153 / 153, 29 / 40).  Draws 9 to 16 had
 been loaded without the stock image's `extensions` and `storage`; re-run with them, only
 Egie-Ecommerce's schema changed (12 more policies load), and its row is the re-run's.
 
