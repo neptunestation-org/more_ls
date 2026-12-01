@@ -179,6 +179,7 @@ project's rules; it was not established policy by policy, as step 5 now does.
 | Agriconnect-Liberia (12-01) | drawn 40 | Supabase JWT, S, a farm-produce market: farmers' products (writes by a farmer profile), buyers' enquiries, payment profiles a buyer sees once a farmer has answered their enquiry, payments whose status each party moves; 19 migrations (all 203 statements load) | 6, 19 | 2 / — (import not fixed) | yes: the payment profile through the buyer's answered enquiries to their farmer (`enquiries(buyer_id, id) where status in (..)` then `enquiries(id, farmer_id)`: the buyer–farmer pair is not unique, the chain through the enquiry's id is), and a payment's enquiry is the buyer's and names its farmer (an inclusion of `(enquiry_id, farmer_id)` in `enquiries(id, farmer_id)`, stricter: every writer) | 0 | 25 / 25 | 0 | 0 (#111) | 0 | not run (step 6 skipped) | — | steps 2–5 |
 | owner (12-01) | drawn 42 | Supabase JWT, S, a sales CRM: each rep's opportunities, activities, interactions and goals, managers and admins by `papel_atual()` (a profile's role, a scalar), shared clients and documents for anyone signed in; six unnumbered scripts loaded by name (75 of 79 statements load: the security fixes sort before the scripts that create their tables, so their drops are not run and their creates clash with the old policies, which stay in force) | 8, 18 | 11 / — (import not fixed: the scalar role helper) | yes: `papel_atual() in ('gestor', 'admin')` as `papel(@uid, 'gestor') or papel(@uid, 'admin')` over `perfis(id, papel)` | 0 | 26 / 26 | 0 | 0 (#111) | 0 | not run (step 6 skipped) | — | steps 2–5 |
 | kotizz (12-01) | drawn 45 | Supabase JWT, M, rotating savings groups (a Haitian *sòl*): organizers and members through definer helpers, contributions and payouts, a free plan limited by two quota triggers (one draft or active group per organizer, five members per group, unless the organizer's plan is 'pro'); sixteen unnumbered scripts loaded by name (147 of 170 statements load: pg_cron and a byte-order mark keep some out) | 7, 27 | 0 / 0 | partly, then yes: every policy as imported, the CHECKs on two `smallint` columns after a schema change (`integer`) and on two unscaled `numeric` ones after another (`numeric(p, s)`), and the two quotas after one language change (a limit exempting the groups a set names: `not pro_users(organizer_id)`, and through `groups` for the members) | 1 (#127) | 41 / 43 (43 / 43 after it) | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
+| science.beach (12-01) | drawn 49 | Supabase JWT, S, a science forum: authors' own posts, comments, reactions and votes, published posts and their comments for anyone (signed out too), profiles and topic coves public; six migrations (187 of 249 statements load: a backfill and a later migration name `posts` and `reactions` outside the search path) | 9, 21 | 1 / 0 | yes: every policy as imported but one, the comment read (`exists` over posts whose `or` reads a status and the author), as `published_posts(post_id) or authored_posts(@uid, post_id)` with two relations on `posts`; the CHECK on the nullable `image_status` as `image_status is null or image_status in (..)` | 0 | 26 / 26 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
 
 Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 
@@ -232,13 +233,14 @@ Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 | 46 | Libbyjane35/Triqu (d34139b) | 5 | skipped (rule 1: no policy loads; 97 of 223 statements load, the migrations never create `schools`, `classes`, `user_profiles`, `questions` or the other tables their policies govern) |
 | 47 | shekar2280/dispatch-ai (94ff75d) | 13 | skipped (rule 1: no eligible policy loads; the documented baseline `schemas/schema.sql` loads 176 of 178 statements, its 14 policies give `service_role` every row, and the two with a condition call `private.current_org_id()`, a schema it never creates) |
 | 48 | Armib20/ram (c4c81a5) | 22 | skipped (rule 1: no eligible policy; its three scripts' policies are all `using (true) with check (true)`, so none was loaded) |
+| 49 | moleculeprotocol/science.beach (6b5d2a1) | 7 | taken over (21 policies on 6 tables, 16 eligible on 5) |
 
-Language closure after draw 48: **n = 0** (draws 46 to 48 were skipped): draw 45 needed one, a limit exempting the groups a set
-names (the seven draws before it, 35 to 40 and 42, had needed none, at 242 / 245).  Pooled share
-over every drawn takeover, with the language as each found it: 1,558 / 1,703 (91.5%: 438 / 442,
+Language closure after draw 49: **n = 1** (draw 49 needed no language change, draws 46 to 48 were
+skipped; draw 45 needed one), at 26 / 26.  Pooled share
+over every drawn takeover, with the language as each found it: 1,584 / 1,729 (91.6%: 438 / 442,
 47 / 47, 83 / 125, 41 / 41, 37 / 37, 33 / 40, 87 / 87, 53 / 97, 31 / 31, 36 / 36, 15 / 15, 66 / 66,
 34 / 34, 85 / 95, 14 / 14, 16 / 16, 31 / 32, 34 / 34, 55 / 80, 23 / 23, 16 / 23, 29 / 29, 125 / 128,
-9 / 9, 6 / 6, 22 / 22, 25 / 25, 26 / 26, 41 / 43).  Draws 9 to 16 had
+9 / 9, 6 / 6, 22 / 22, 25 / 25, 26 / 26, 41 / 43, 26 / 26).  Draws 9 to 16 had
 been loaded without the stock image's `extensions` and `storage`; re-run with them, only
 Egie-Ecommerce's schema changed (12 more policies load), and its row is the re-run's.
 
