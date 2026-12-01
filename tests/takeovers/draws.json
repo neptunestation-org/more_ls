@@ -173,5 +173,10 @@
     "draw": 76,
     "repo": "david9644/new-kandy-essence",
     "commit": "8e231b1438a5b4c351a37ba87b63ab77421a42a4"
+  },
+  "draw77_tarsy.mls": {
+    "draw": 77,
+    "repo": "LeddoEngano/Tarsy",
+    "commit": "977affe46a7ad5bfa41dd3093eff07800f9be993"
   }
 }

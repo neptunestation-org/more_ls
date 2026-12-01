@@ -1,0 +1,212 @@
+mls 0.1
+comment 'takeover draw 77: LeddoEngano/Tarsy at 977affe, hand spec of what loads'
+
+identity supabase { uid: auth.uid uuid unset for anon }
+roles anon, authenticated
+
+table agent_tasks adopted {
+  id uuid not null default fresh,
+  user_id uuid not null default @uid,
+  workspace_id uuid not null,
+  tab_id text not null,
+  "description" text not null,
+  status text not null default 'running',
+  session_id text,
+  engine_type text,
+  error_message text,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table live_activity_tokens adopted {
+  id uuid not null default fresh,
+  user_id uuid not null,
+  workspace_id uuid not null,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  unique (user_id, workspace_id);
+  assume ('rls not_forced')
+}
+
+table machine_pairings adopted {
+  id uuid not null default fresh,
+  machine_id uuid not null,
+  expires_at timestamp not null,
+  created_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table machine_tokens adopted {
+  id uuid not null default fresh,
+  user_id uuid not null,
+  machine_id uuid not null,
+  created_at timestamp not null default @now,
+  rotated_at timestamp,
+  key_algorithm text not null default 'p256-ecdsa';
+  primary_key (id);
+  unique (machine_id);
+  assume ('rls not_forced')
+}
+
+table machines adopted {
+  id uuid not null default fresh,
+  user_id uuid not null,
+  hostname text not null,
+  status text not null default 'offline',
+  last_seen_at timestamp,
+  created_at timestamp not null default @now,
+  local_ip text,
+  hardware_uuid text,
+  display_name text,
+  model_identifier text;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table private_config adopted {
+  key text not null,
+  value text not null;
+  primary_key (key);
+  assume ('rls not_forced')
+}
+
+table profiles adopted {
+  id uuid not null,
+  email text not null,
+  display_name text,
+  avatar_url text,
+  voice_language text default 'en',
+  is_pro bool not null default false,
+  subscription_status text not null default 'inactive',
+  subscription_end_date timestamp,
+  onboarded bool not null default false,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table push_notifications adopted {
+  id uuid not null default fresh,
+  user_id uuid not null default @uid,
+  title text not null,
+  body text not null,
+  sent bool not null default false,
+  created_at timestamp not null default @now,
+  workspace_id uuid,
+  read_at timestamp;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table push_tokens adopted {
+  id uuid not null default fresh,
+  user_id uuid not null,
+  created_at timestamp not null default @now;
+  primary_key (id);
+  unique (user_id);
+  assume ('rls not_forced')
+}
+
+table workspaces adopted {
+  id uuid not null default fresh,
+  user_id uuid not null,
+  machine_id uuid not null,
+  name text not null,
+  repo_url text,
+  local_path text not null,
+  stack text not null default 'web',
+  status text not null default 'idle',
+  current_branch text,
+  dev_server_command text,
+  ai_context text,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now,
+  stream_url text,
+  workspace_type text not null default 'standard';
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+relation machines = machines(user_id, id)
+
+
+relation pro_users = profiles(id) where is_pro = true
+
+rules {
+  R1 policy users_can_delete_own_tasks on agent_tasks: anon delete permissive using user_id = @uid
+  R2 policy users_can_delete_own_tasks_authenticated on agent_tasks: authenticated delete permissive using user_id = @uid
+  R3 policy users_can_insert_own_tasks on agent_tasks: anon insert permissive check user_id = @uid
+  R4 policy users_can_insert_own_tasks_authenticated on agent_tasks: authenticated insert permissive check user_id = @uid
+  R5 policy users_can_update_own_tasks on agent_tasks: anon update permissive using user_id = @uid
+  R6 policy users_can_update_own_tasks_authenticated on agent_tasks: authenticated update permissive using user_id = @uid
+  R7 policy users_can_view_own_tasks on agent_tasks: anon select permissive using user_id = @uid
+  R8 policy users_can_view_own_tasks_authenticated on agent_tasks: authenticated select permissive using user_id = @uid
+  R9 check agent_tasks_status_check on agent_tasks: status in ('running', 'waiting', 'completed', 'error')
+  R10 policy users_can_delete_own_live_activity_tokens on live_activity_tokens: anon delete permissive using user_id = @uid
+  R11 policy users_can_delete_own_live_activity_tokens_authenticated on live_activity_tokens: authenticated delete permissive using user_id = @uid
+  R12 policy users_can_insert_own_live_activity_tokens on live_activity_tokens: anon insert permissive check user_id = @uid
+  R13 policy users_can_insert_own_live_activity_tokens_authenticated on live_activity_tokens: authenticated insert permissive check user_id = @uid
+  R14 policy users_can_read_own_live_activity_tokens on live_activity_tokens: anon select permissive using user_id = @uid
+  R15 policy users_can_read_own_live_activity_tokens_authenticated on live_activity_tokens: authenticated select permissive using user_id = @uid
+  R16 policy users_can_update_own_live_activity_tokens on live_activity_tokens: anon update permissive using user_id = @uid
+  R17 policy users_can_update_own_live_activity_tokens_authenticated on live_activity_tokens: authenticated update permissive using user_id = @uid
+  R18 policy machine_owner_can_manage_pairings on machine_pairings: anon all permissive using machines(@uid, machine_id)
+  R19 policy machine_owner_can_manage_pairings_authenticated on machine_pairings: authenticated all permissive using machines(@uid, machine_id)
+  R20 policy users_can_insert_own_machine_tokens on machine_tokens: anon insert permissive check user_id = @uid
+  R21 policy users_can_insert_own_machine_tokens_authenticated on machine_tokens: authenticated insert permissive check user_id = @uid
+  R22 policy users_can_read_own_machine_tokens on machine_tokens: anon select permissive using user_id = @uid
+  R23 policy users_can_read_own_machine_tokens_authenticated on machine_tokens: authenticated select permissive using user_id = @uid
+  R24 policy users_can_update_own_machine_tokens on machine_tokens: anon update permissive using user_id = @uid
+  R25 policy users_can_update_own_machine_tokens_authenticated on machine_tokens: authenticated update permissive using user_id = @uid
+  R26 policy users_can_delete_own_machines on machines: anon delete permissive using user_id = @uid
+  R27 policy users_can_delete_own_machines_authenticated on machines: authenticated delete permissive using user_id = @uid
+  R28 policy users_can_insert_own_machines on machines: anon insert permissive check user_id = @uid
+  R29 policy users_can_insert_own_machines_authenticated on machines: authenticated insert permissive check user_id = @uid
+  R30 policy users_can_update_own_machines on machines: anon update permissive using user_id = @uid
+  R31 policy users_can_update_own_machines_authenticated on machines: authenticated update permissive using user_id = @uid
+  R32 policy users_can_view_own_machines on machines: anon select permissive using user_id = @uid
+  R33 policy users_can_view_own_machines_authenticated on machines: authenticated select permissive using user_id = @uid
+  R34 check machines_status_check on machines: status in ('online', 'offline')
+  R35 policy users_can_insert_own_profile on profiles: anon insert permissive check id = @uid
+  R36 policy users_can_insert_own_profile_authenticated on profiles: authenticated insert permissive check id = @uid
+  R37 policy users_can_update_own_profile on profiles: anon update permissive using id = @uid
+  R38 policy users_can_update_own_profile_authenticated on profiles: authenticated update permissive using id = @uid
+  R39 policy users_can_view_own_profile on profiles: anon select permissive using id = @uid
+  R40 policy users_can_view_own_profile_authenticated on profiles: authenticated select permissive using id = @uid
+  R41 policy users_can_update_own_profile__non_subscription_fields_ on profiles: anon update permissive using id = @uid check id = @uid
+  R42 policy users_can_update_own_profile__non_subscription_fi_authenticated on profiles: authenticated update permissive using id = @uid check id = @uid
+  R43 check profiles_subscription_status_check on profiles: subscription_status in ('inactive', 'trial', 'active', 'cancelled')
+  R44 policy users_can_insert_own_notifications on push_notifications: anon insert permissive check user_id = @uid
+  R45 policy users_can_insert_own_notifications_authenticated on push_notifications: authenticated insert permissive check user_id = @uid
+  R46 policy users_can_update_own_notifications on push_notifications: anon update permissive using user_id = @uid
+  R47 policy users_can_update_own_notifications_authenticated on push_notifications: authenticated update permissive using user_id = @uid
+  R48 policy users_can_view_own_notifications on push_notifications: anon select permissive using user_id = @uid
+  R49 policy users_can_view_own_notifications_authenticated on push_notifications: authenticated select permissive using user_id = @uid
+  R50 policy users_can_delete_own_push_tokens on push_tokens: anon delete permissive using user_id = @uid
+  R51 policy users_can_delete_own_push_tokens_authenticated on push_tokens: authenticated delete permissive using user_id = @uid
+  R52 policy users_can_insert_own_push_tokens on push_tokens: anon insert permissive check user_id = @uid
+  R53 policy users_can_insert_own_push_tokens_authenticated on push_tokens: authenticated insert permissive check user_id = @uid
+  R54 policy users_can_update_own_push_tokens on push_tokens: anon update permissive using user_id = @uid
+  R55 policy users_can_update_own_push_tokens_authenticated on push_tokens: authenticated update permissive using user_id = @uid
+  R56 policy users_can_view_own_push_tokens on push_tokens: anon select permissive using user_id = @uid
+  R57 policy users_can_view_own_push_tokens_authenticated on push_tokens: authenticated select permissive using user_id = @uid
+  R58 policy users_can_delete_own_workspaces on workspaces: anon delete permissive using user_id = @uid
+  R59 policy users_can_delete_own_workspaces_authenticated on workspaces: authenticated delete permissive using user_id = @uid
+  R60 policy users_can_insert_own_workspaces on workspaces: anon insert permissive check user_id = @uid
+  R61 policy users_can_insert_own_workspaces_authenticated on workspaces: authenticated insert permissive check user_id = @uid
+  R62 policy users_can_update_own_workspaces on workspaces: anon update permissive using user_id = @uid
+  R63 policy users_can_update_own_workspaces_authenticated on workspaces: authenticated update permissive using user_id = @uid
+  R64 policy users_can_view_own_workspaces on workspaces: anon select permissive using user_id = @uid
+  R65 policy users_can_view_own_workspaces_authenticated on workspaces: authenticated select permissive using user_id = @uid
+  R66 check workspaces_stack_check on workspaces: stack in ('web', 'mobile', 'backend', 'fullstack')
+  R67 check workspaces_status_check on workspaces: status in ('idle', 'starting', 'running', 'error')
+  Q1 cardinality workspace_limit on workspaces: user_id -> profiles max 1 where not pro_users(user_id)
+}
+
+properties {
+}
