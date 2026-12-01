@@ -1,0 +1,175 @@
+mls 0.1
+comment 'imported by mls import from schema ''public'' on 2026-12-01: 8 tables (8 adopted, 0 observed), 14 policy and CHECK expressions lifted into the fragment, 11 opaque blocks; see the import notes for what was left out'
+
+identity supabase { uid: auth.uid uuid unset for anon }
+roles anon, authenticated
+
+table atividades adopted {
+  id uuid not null default fresh,
+  responsavel_id uuid,
+  oportunidade_id uuid,
+  tipo text not null,
+  data date not null,
+  observacao text;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table clientes adopted {
+  id uuid not null default fresh,
+  empresa text not null,
+  cnpj text,
+  contato text,
+  email text,
+  regiao text,
+  criado_em timestamp default @now,
+  telefone text,
+  segmento text,
+  cidade text,
+  uf text,
+  responsavel_id uuid,
+  responsavel_nome text,
+  observacoes text,
+  atualizado_em timestamp default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table conhecimento_comercial adopted {
+  id text not null,
+  fonte text,
+  conteudo text not null,
+  arquivos text[],
+  atualizado_por text,
+  atualizado_em timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table documentos adopted {
+  id uuid not null default fresh,
+  cliente_id uuid,
+  empresa text not null,
+  tipo text not null default 'outro',
+  nome_arquivo text not null,
+  caminho text not null,
+  tamanho_bytes bigint,
+  mime text,
+  responsavel_id uuid,
+  responsavel_nome text,
+  criado_em timestamp default @now;
+  primary_key (id);
+  unique (caminho);
+  assume ('rls not_forced')
+}
+
+table interacoes adopted {
+  id uuid not null default fresh,
+  empresa text not null,
+  responsavel_id uuid,
+  responsavel_nome text,
+  canal text not null default 'email',
+  direcao text not null default 'enviado',
+  assunto text,
+  data_interacao date not null,
+  observacao text,
+  criado_em timestamp default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table metas adopted {
+  id uuid not null default fresh,
+  responsavel_id uuid,
+  mes_referencia date not null,
+  valor_meta numeric(14, 2) not null;
+  primary_key (id);
+  unique (responsavel_id, mes_referencia);
+  assume ('rls not_forced')
+}
+
+table oportunidades adopted {
+  id uuid not null default fresh,
+  cliente_id uuid,
+  cliente_nome text not null,
+  responsavel_id uuid,
+  responsavel_nome text,
+  servico text,
+  etapa text not null default 'Prospecção',
+  status text not null default 'Ativa',
+  valor_potencial numeric(14, 2) default 0,
+  probabilidade numeric(4, 3) default 0,
+  ultimo_contato date,
+  proxima_acao text,
+  data_proxima_acao date,
+  previsao_fechamento date,
+  motivo_perda text,
+  observacoes text,
+  criado_em timestamp default @now,
+  atualizado_em timestamp default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table perfis adopted {
+  id uuid not null,
+  nome text not null,
+  email text not null,
+  papel text not null default 'comercial',
+  criado_em timestamp default @now;
+  primary_key (id);
+  unique (email);
+  assume ('rls not_forced')
+}
+
+
+relation papel = perfis(id, papel)
+
+rules {
+  R1 policy ativ_insert on atividades: anon insert permissive check responsavel_id = @uid
+  R2 policy ativ_insert_authenticated on atividades: authenticated insert permissive check responsavel_id = @uid
+  R3 policy ativ_select on atividades: anon select permissive using responsavel_id = @uid or (papel(@uid, 'gestor') or papel(@uid, 'admin'))
+  R4 policy ativ_select_authenticated on atividades: authenticated select permissive using responsavel_id = @uid or (papel(@uid, 'gestor') or papel(@uid, 'admin'))
+  R5 check atividades_tipo_check on atividades: tipo in ('ligacao', 'reuniao', 'proposta', 'email', 'follow_up')
+  R6 policy clientes_auth_read on clientes: anon select permissive using not @uid is null
+  R7 policy clientes_auth_read_authenticated on clientes: authenticated select permissive using not @uid is null
+  R8 policy clientes_insert on clientes: anon insert permissive check not @uid is null
+  R9 policy clientes_insert_authenticated on clientes: authenticated insert permissive check not @uid is null
+  R10 policy clientes_update on clientes: anon update permissive using not @uid is null
+  R11 policy clientes_update_authenticated on clientes: authenticated update permissive using not @uid is null
+  R12 policy conhecimento_read on conhecimento_comercial: anon select permissive using not @uid is null
+  R13 policy conhecimento_read_authenticated on conhecimento_comercial: authenticated select permissive using not @uid is null
+  R14 policy conhecimento_write on conhecimento_comercial: anon all permissive using (papel(@uid, 'gestor') or papel(@uid, 'admin'))
+  R15 policy conhecimento_write_authenticated on conhecimento_comercial: authenticated all permissive using (papel(@uid, 'gestor') or papel(@uid, 'admin'))
+  R16 policy documentos_delete on documentos: anon delete permissive using responsavel_id = @uid or (papel(@uid, 'gestor') or papel(@uid, 'admin'))
+  R17 policy documentos_delete_authenticated on documentos: authenticated delete permissive using responsavel_id = @uid or (papel(@uid, 'gestor') or papel(@uid, 'admin'))
+  R18 policy documentos_insert on documentos: anon insert permissive check not @uid is null
+  R19 policy documentos_insert_authenticated on documentos: authenticated insert permissive check not @uid is null
+  R20 policy documentos_select on documentos: anon select permissive using not @uid is null
+  R21 policy documentos_select_authenticated on documentos: authenticated select permissive using not @uid is null
+  R22 check documentos_tipo_check on documentos: tipo in ('planilha', 'contrato', 'cartao_cnpj', 'danfe', 'nfe', 'nfse', 'duimp', 'outro')
+  R23 policy interacoes_insert on interacoes: anon insert permissive check responsavel_id = @uid or (papel(@uid, 'gestor') or papel(@uid, 'admin'))
+  R24 policy interacoes_insert_authenticated on interacoes: authenticated insert permissive check responsavel_id = @uid or (papel(@uid, 'gestor') or papel(@uid, 'admin'))
+  R25 policy interacoes_select on interacoes: anon select permissive using responsavel_id = @uid or (papel(@uid, 'gestor') or papel(@uid, 'admin'))
+  R26 policy interacoes_select_authenticated on interacoes: authenticated select permissive using responsavel_id = @uid or (papel(@uid, 'gestor') or papel(@uid, 'admin'))
+  R27 policy interacoes_update on interacoes: anon update permissive using responsavel_id = @uid or (papel(@uid, 'gestor') or papel(@uid, 'admin'))
+  R28 policy interacoes_update_authenticated on interacoes: authenticated update permissive using responsavel_id = @uid or (papel(@uid, 'gestor') or papel(@uid, 'admin'))
+  R29 check interacoes_canal_check on interacoes: canal in ('email', 'ligacao', 'reuniao', 'whatsapp', 'evento', 'outro')
+  R30 check interacoes_direcao_check on interacoes: direcao in ('enviado', 'recebido')
+  R31 policy metas_select on metas: anon select permissive using responsavel_id = @uid or (papel(@uid, 'gestor') or papel(@uid, 'admin'))
+  R32 policy metas_select_authenticated on metas: authenticated select permissive using responsavel_id = @uid or (papel(@uid, 'gestor') or papel(@uid, 'admin'))
+  R33 policy op_insert on oportunidades: anon insert permissive check responsavel_id = @uid or (papel(@uid, 'gestor') or papel(@uid, 'admin'))
+  R34 policy op_insert_authenticated on oportunidades: authenticated insert permissive check responsavel_id = @uid or (papel(@uid, 'gestor') or papel(@uid, 'admin'))
+  R35 policy op_select on oportunidades: anon select permissive using responsavel_id = @uid or (papel(@uid, 'gestor') or papel(@uid, 'admin'))
+  R36 policy op_select_authenticated on oportunidades: authenticated select permissive using responsavel_id = @uid or (papel(@uid, 'gestor') or papel(@uid, 'admin'))
+  R37 policy op_update on oportunidades: anon update permissive using responsavel_id = @uid or (papel(@uid, 'gestor') or papel(@uid, 'admin'))
+  R38 policy op_update_authenticated on oportunidades: authenticated update permissive using responsavel_id = @uid or (papel(@uid, 'gestor') or papel(@uid, 'admin'))
+  R39 check oportunidades_etapa_check on oportunidades: etapa in ('Prospecção', 'Qualificação', 'Diagnóstico', 'Cotação', 'Negociação', 'Ganho', 'Perdido')
+  R40 check oportunidades_status_check on oportunidades: status in ('Ativa', 'Em espera', 'Ganha', 'Perdida')
+  R41 policy perfis_self_or_gestor on perfis: anon select permissive using id = @uid or (papel(@uid, 'gestor') or papel(@uid, 'admin'))
+  R42 policy perfis_self_or_gestor_authenticated on perfis: authenticated select permissive using id = @uid or (papel(@uid, 'gestor') or papel(@uid, 'admin'))
+  R43 check perfis_papel_check on perfis: papel in ('comercial', 'gestor', 'admin')
+}
+
+properties {
+}

@@ -1,0 +1,264 @@
+mls 0.1
+comment 'imported by mls import from schema ''public'' on 2026-11-30: 13 tables (13 adopted, 0 observed), 13 policy and CHECK expressions lifted into the fragment, 1 opaque blocks; see the import notes for what was left out'
+
+identity supabase { uid: auth.uid uuid unset for anon }
+roles anon, authenticated
+
+table automation_settings adopted {
+  id uuid not null default fresh,
+  company_id uuid not null,
+  automation_enabled bool not null default false,
+  timezone text not null default 'UTC',
+  preferred_generation_time text not null default '09:00',
+  frequency text not null default 'DAILY',
+  last_run_at timestamp,
+  last_run_status text,
+  created_at timestamp not null,
+  updated_at timestamp not null,
+  require_human_approval bool default true,
+  auto_publish_enabled bool default false;
+  primary_key (id);
+  unique (company_id);
+  assume ('rls not_forced')
+}
+
+table brand_strategies adopted {
+  id uuid not null default fresh,
+  company_id uuid not null,
+  business_name text not null,
+  positioning text,
+  industry text,
+  voice text,
+  tone text,
+  offer text,
+  cta text,
+  created_at timestamp not null,
+  updated_at timestamp not null;
+  primary_key (id);
+  unique (company_id);
+  assume ('rls not_forced')
+}
+
+table carousel_projects adopted {
+  id uuid not null default fresh,
+  company_id uuid not null,
+  content_item_id uuid,
+  topic text not null,
+  title text not null,
+  "description" text,
+  platform text not null default 'LINKEDIN',
+  aspect_ratio text not null default '4:5',
+  status text not null default 'DRAFT',
+  created_at timestamp not null,
+  updated_at timestamp not null;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table carousel_slides adopted {
+  id uuid not null default fresh,
+  carousel_id uuid not null,
+  slide_number int not null,
+  slide_type text not null,
+  title text not null,
+  body text not null,
+  visual_direction text,
+  text_overlay text,
+  background_url text,
+  created_at timestamp not null,
+  updated_at timestamp not null;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table companies adopted {
+  id uuid not null default fresh,
+  owner_id uuid not null,
+  name text not null,
+  website text,
+  industry text,
+  "description" text,
+  products text,
+  services text,
+  target_audience text,
+  target_geography text,
+  brand_voice text,
+  brand_tone text,
+  marketing_goals text,
+  unique_selling_points text,
+  cta text,
+  competitors text,
+  created_at timestamp not null,
+  updated_at timestamp not null,
+  logo_url text,
+  primary_color text default '#2563EB',
+  secondary_color text default '#4F46E5',
+  font_preference text default 'Inter',
+  visual_style text default 'Clean B2B Tech',
+  image_style text default 'Photorealistic 3D Render';
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table competitors adopted {
+  id uuid not null default fresh,
+  company_id uuid not null,
+  name text not null,
+  website text,
+  industry text,
+  "description" text,
+  created_at timestamp not null,
+  updated_at timestamp not null;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table content_items adopted {
+  id uuid not null default fresh,
+  company_id uuid not null,
+  angle_id uuid,
+  platform text not null default 'LINKEDIN',
+  topic text not null,
+  status text not null default 'DRAFT',
+  created_at timestamp not null,
+  updated_at timestamp not null,
+  fingerprint text,
+  content_type text default 'thought leadership',
+  image_id uuid,
+  carousel_id uuid;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table creative_images adopted {
+  id uuid not null default fresh,
+  company_id uuid not null,
+  content_item_id uuid,
+  topic text not null,
+  prompt text not null,
+  visual_concept text not null,
+  style text not null default 'Photorealistic 3D Render',
+  aspect_ratio text not null default '1:1',
+  platform text not null default 'LINKEDIN',
+  text_overlay text,
+  image_url text,
+  status text not null default 'PENDING',
+  error_message text,
+  created_at timestamp not null,
+  updated_at timestamp not null;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table generation_jobs adopted {
+  id uuid not null default fresh,
+  company_id uuid not null,
+  job_type text not null default 'DAILY_CONTENT',
+  status text not null default 'QUEUED',
+  retry_count int not null default 0,
+  max_retries int not null default 3,
+  started_at timestamp,
+  completed_at timestamp,
+  error text,
+  triggered_by text not null default 'N8N_SCHEDULE',
+  created_at timestamp not null,
+  updated_at timestamp not null;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table marketing_angles adopted {
+  id uuid not null default fresh,
+  company_id uuid not null,
+  topic_id uuid,
+  topic text not null,
+  summary text,
+  why_it_matters text,
+  company_relevance text,
+  audience_relevance text,
+  marketing_angle text not null,
+  hook text,
+  content_direction text,
+  cta text,
+  created_at timestamp not null;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table notifications adopted {
+  id uuid not null default fresh,
+  company_id uuid not null,
+  user_id uuid,
+  title text not null,
+  message text not null,
+  type text not null default 'CONTENT_GENERATED',
+  is_read bool not null default false,
+  link text,
+  created_at timestamp not null;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table trending_topics adopted {
+  id uuid not null default fresh,
+  title text not null,
+  source text not null,
+  url text,
+  published_date text,
+  summary text,
+  category text not null default 'General',
+  created_at timestamp not null,
+  marketing_potential text default 'MEDIUM',
+  related_service text,
+  recommended_angle text,
+  recommended_content_type text default 'thought leadership',
+  status text default 'ACTIVE',
+  company_relevance_summary text;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table users adopted {
+  id uuid not null,
+  email text not null,
+  created_at timestamp not null;
+  primary_key (id);
+  unique (email);
+  assume ('rls not_forced')
+}
+
+relation companies = companies(owner_id, id)
+
+relation owned_carousels = companies . carousel_projects(company_id, id)
+
+rules {
+  R1 policy tenants_can_manage_automation_settings_of_their_company on automation_settings: anon all permissive using companies(@uid, company_id)
+  R2 policy tenants_can_manage_automation_settings_of_their_c_authenticated on automation_settings: authenticated all permissive using companies(@uid, company_id)
+  R3 policy tenants_can_manage_brand_strategy_of_their_company on brand_strategies: anon all permissive using companies(@uid, company_id)
+  R4 policy tenants_can_manage_brand_strategy_of_their_compan_authenticated on brand_strategies: authenticated all permissive using companies(@uid, company_id)
+  R5 policy tenants_can_manage_carousel_projects_of_their_company on carousel_projects: anon all permissive using companies(@uid, company_id)
+  R6 policy tenants_can_manage_carousel_projects_of_their_com_authenticated on carousel_projects: authenticated all permissive using companies(@uid, company_id)
+  R7 policy tenants_can_manage_carousel_slides_of_their_projects on carousel_slides: anon all permissive using owned_carousels(@uid, carousel_id)
+  R8 policy tenants_can_manage_carousel_slides_of_their_proje_authenticated on carousel_slides: authenticated all permissive using owned_carousels(@uid, carousel_id)
+  R9 policy tenants_can_manage_their_own_companies on companies: anon all permissive using owner_id = @uid
+  R10 policy tenants_can_manage_their_own_companies_authenticated on companies: authenticated all permissive using owner_id = @uid
+  R11 policy tenants_can_manage_competitors_of_their_company on competitors: anon all permissive using companies(@uid, company_id)
+  R12 policy tenants_can_manage_competitors_of_their_company_authenticated on competitors: authenticated all permissive using companies(@uid, company_id)
+  R13 policy tenants_can_manage_content_items_of_their_company on content_items: anon all permissive using companies(@uid, company_id)
+  R14 policy tenants_can_manage_content_items_of_their_company_authenticated on content_items: authenticated all permissive using companies(@uid, company_id)
+  R15 check content_items_status_check on content_items: status in ('DRAFT', 'READY_FOR_REVIEW', 'APPROVED')
+  R16 policy tenants_can_manage_creative_images_of_their_company on creative_images: anon all permissive using companies(@uid, company_id)
+  R17 policy tenants_can_manage_creative_images_of_their_compa_authenticated on creative_images: authenticated all permissive using companies(@uid, company_id)
+  R18 policy tenants_can_manage_generation_jobs_of_their_company on generation_jobs: anon all permissive using companies(@uid, company_id)
+  R19 policy tenants_can_manage_generation_jobs_of_their_compa_authenticated on generation_jobs: authenticated all permissive using companies(@uid, company_id)
+  R20 policy tenants_can_manage_marketing_angles_of_their_company on marketing_angles: anon all permissive using companies(@uid, company_id)
+  R21 policy tenants_can_manage_marketing_angles_of_their_comp_authenticated on marketing_angles: authenticated all permissive using companies(@uid, company_id)
+  R22 policy tenants_can_manage_notifications_of_their_company on notifications: anon all permissive using companies(@uid, company_id)
+  R23 policy tenants_can_manage_notifications_of_their_company_authenticated on notifications: authenticated all permissive using companies(@uid, company_id)
+  R24 policy authenticated_users_can_read_trending_topics on trending_topics: authenticated select permissive using true
+  R25 policy users_can_view_and_update_their_own_profile on users: anon all permissive using id = @uid
+  R26 policy users_can_view_and_update_their_own_profile_authenticated on users: authenticated all permissive using id = @uid
+}
+
+properties {
+}

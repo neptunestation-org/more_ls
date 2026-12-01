@@ -1,0 +1,506 @@
+mls 0.1
+comment 'imported by mls import from schema ''public'' on 2026-12-01: 18 tables (18 adopted, 0 observed), 27 policy and CHECK expressions lifted into the fragment, 35 opaque blocks; see the import notes for what was left out'
+
+identity trusted_function { uid: auth.uid uuid md5 '9f53cf0c194d0ec0ddcb7b1719df3a02' unset for anon; roles: public.get_user_roles text[] md5 'bdb931bf4d0d24b5a94f334f59d7dbb0' }
+roles anon, authenticated, supabase_auth_admin
+
+enum scheduling_policy ('spread', 'binpack', 'random', 'affinity', 'least_loaded')
+enum event_category ('pod', 'node', 'pack', 'service', 'system', 'auth', 'scheduler')
+enum event_severity ('info', 'warning', 'error', 'critical')
+enum namespace_phase ('active', 'terminating')
+enum network_policy_action ('allow', 'deny')
+enum runtime_type ('node', 'browser')
+enum node_status ('online', 'suspect', 'offline', 'unhealthy', 'draining', 'maintenance')
+enum runtime_tag ('node', 'browser', 'universal')
+enum pack_namespace ('system', 'user')
+enum pod_action ('created', 'scheduled', 'started', 'stopped', 'failed', 'restarted', 'rolled_back', 'evicted', 'scaled', 'updated', 'deleted')
+enum pod_status ('pending', 'scheduled', 'starting', 'running', 'stopping', 'stopped', 'failed', 'evicted', 'unknown')
+enum pod_termination_reason ('node_lost', 'node_restart', 'node_unhealthy', 'node_draining', 'node_maintenance', 'oom_killed', 'evicted_resources', 'preempted', 'quota_exceeded', 'error', 'init_error', 'config_error', 'pack_load_error', 'user_stopped', 'rolling_update', 'scaled_down', 'service_deleted', 'completed', 'deadline_exceeded', 'unknown')
+enum preemption_policy ('PreemptLowerPriority', 'Never')
+enum secret_type ('opaque', 'tls', 'docker-registry')
+enum service_status ('active', 'paused', 'scaling', 'deleting')
+enum service_mode ('replica', 'daemon', 'dynamic')
+
+table app_config adopted {
+  id uuid not null default fresh,
+  name text not null default 'default',
+  enable_public_registration bool not null default false,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  unique (name);
+  assume ('rls not_forced')
+}
+
+table cluster_config adopted {
+  id uuid not null default fresh,
+  name text not null default 'default',
+  max_pods_per_node int not null default 110,
+  default_namespace text not null default 'default',
+  scheduling_policy enum scheduling_policy not null default 'spread',
+  max_total_pods int default 10000,
+  max_total_nodes int default 1000,
+  heartbeat_interval_ms int not null default 10000,
+  heartbeat_timeout_ms int not null default 30000,
+  pod_termination_grace_period_ms int not null default 30000,
+  enable_preemption bool not null default true,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  unique (name);
+  assume ('rls not_forced')
+}
+
+table cluster_metrics adopted {
+  id uuid not null default fresh,
+  nodes_total int not null default 0,
+  nodes_online int not null default 0,
+  nodes_offline int not null default 0,
+  nodes_unhealthy int not null default 0,
+  nodes_draining int not null default 0,
+  pods_total int not null default 0,
+  pods_pending int not null default 0,
+  pods_scheduled int not null default 0,
+  pods_starting int not null default 0,
+  pods_running int not null default 0,
+  pods_stopping int not null default 0,
+  pods_stopped int not null default 0,
+  pods_failed int not null default 0,
+  pods_evicted int not null default 0,
+  pods_desired int not null default 0,
+  total_cpu_capacity numeric(10, 2) not null default 0,
+  total_memory_capacity_bytes bigint not null default 0,
+  total_pods_capacity int not null default 0,
+  total_cpu_allocated numeric(10, 2) not null default 0,
+  total_memory_allocated_bytes bigint not null default 0,
+  total_pods_allocated int not null default 0,
+  cpu_utilization_percent numeric(5, 2),
+  memory_utilization_percent numeric(5, 2),
+  pods_utilization_percent numeric(5, 2),
+  scheduling_failures_last_hour int not null default 0,
+  avg_scheduling_latency_ms numeric(10, 2),
+  total_pod_restarts int not null default 0,
+  pods_with_restarts int not null default 0,
+  recorded_at timestamp not null default @now,
+  created_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced', 'inlined function has_role(text) md5 3f516f5743b89c1ae6670f94e16d5478')
+}
+
+table events adopted {
+  id uuid not null default fresh,
+  event_type text not null,
+  category enum event_category not null,
+  severity enum event_severity not null default 'info',
+  resource_id uuid,
+  resource_type text,
+  resource_name text,
+  namespace text default 'default',
+  actor_id uuid,
+  actor_type text default 'user',
+  reason text,
+  message text,
+  related_resource_id uuid,
+  related_resource_type text,
+  related_resource_name text,
+  source text default 'server',
+  correlation_id text,
+  created_at timestamp not null default @now,
+  recorded_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table namespaces adopted {
+  id uuid not null default fresh,
+  name text not null,
+  phase enum namespace_phase not null default 'active',
+  created_by uuid,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  unique (name);
+  assume ('rls not_forced', 'inlined function has_any_role(text[]) md5 067cea3bbd696321694beade67758b6d', 'inlined function has_role(text) md5 3f516f5743b89c1ae6670f94e16d5478')
+}
+
+table network_policies adopted {
+  id uuid not null default fresh,
+  source_service text not null,
+  target_service text not null,
+  action enum network_policy_action not null default 'allow',
+  created_at timestamp default @now,
+  updated_at timestamp default @now,
+  namespace text not null default 'default';
+  primary_key (id);
+  unique (source_service, target_service, namespace);
+  assume ('rls not_forced')
+}
+
+table node_metrics adopted {
+  id uuid not null default fresh,
+  node_id uuid not null,
+  uptime_seconds bigint not null default 0,
+  cpu_usage_percent numeric(5, 2),
+  memory_used_bytes bigint,
+  memory_total_bytes bigint,
+  memory_usage_percent numeric(5, 2),
+  runtime_type text not null,
+  runtime_version text,
+  pods_allocated int not null default 0,
+  pods_capacity int not null default 0,
+  cpu_allocated numeric(10, 2) not null default 0,
+  cpu_capacity numeric(10, 2) not null default 0,
+  memory_allocated_bytes bigint not null default 0,
+  memory_capacity_bytes bigint not null default 0,
+  worker_pool_total int,
+  worker_pool_busy int,
+  worker_pool_idle int,
+  worker_pool_pending_tasks int,
+  recorded_at timestamp not null default @now,
+  created_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced', 'inlined function has_any_role(text[]) md5 067cea3bbd696321694beade67758b6d')
+}
+
+table nodes adopted {
+  id uuid not null default fresh,
+  name text not null,
+  runtime_type enum runtime_type not null,
+  status enum node_status not null default 'offline',
+  last_heartbeat timestamp,
+  registered_by uuid,
+  connection_id text,
+  user_agent text,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now,
+  unschedulable bool default false,
+  trusted bool not null default false,
+  suspect_since timestamp,
+  machine_id uuid,
+  namespace text not null default 'default';
+  primary_key (id);
+  unique (name, namespace);
+  assume ('rls not_forced', 'inlined function has_any_role(text[]) md5 067cea3bbd696321694beade67758b6d', 'inlined function has_role(text) md5 3f516f5743b89c1ae6670f94e16d5478')
+}
+
+table packs adopted {
+  id uuid not null default fresh,
+  name text not null,
+  version text not null,
+  runtime_tag enum runtime_tag not null,
+  owner_id uuid not null,
+  bundle_path text not null,
+  "description" text,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now,
+  bundle_content text,
+  visibility text not null default 'private',
+  namespace enum pack_namespace not null default 'user',
+  granted_capabilities text[],
+  resource_namespace text not null default 'default';
+  primary_key (id);
+  unique (name, version, resource_namespace);
+  assume ('rls not_forced', 'inlined function has_any_role(text[]) md5 067cea3bbd696321694beade67758b6d', 'inlined function has_role(text) md5 3f516f5743b89c1ae6670f94e16d5478')
+}
+
+table pod_history adopted {
+  id uuid not null default fresh,
+  pod_id uuid not null,
+  action enum pod_action not null,
+  actor_id uuid,
+  previous_status enum pod_status,
+  new_status enum pod_status,
+  previous_version text,
+  new_version text,
+  previous_node_id uuid,
+  new_node_id uuid,
+  reason text,
+  message text,
+  created_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced', 'inlined function has_any_role(text[]) md5 067cea3bbd696321694beade67758b6d')
+}
+
+table pod_metrics adopted {
+  id uuid not null default fresh,
+  pod_id uuid not null,
+  node_id uuid,
+  restart_count int not null default 0,
+  status text not null,
+  execution_count int not null default 0,
+  successful_executions int not null default 0,
+  failed_executions int not null default 0,
+  total_execution_time_ms bigint not null default 0,
+  avg_execution_time_ms numeric(10, 2),
+  last_execution_at timestamp,
+  cpu_usage_percent numeric(5, 2),
+  memory_used_bytes bigint,
+  recorded_at timestamp not null default @now,
+  created_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced', 'inlined function has_any_role(text[]) md5 067cea3bbd696321694beade67758b6d')
+}
+
+table pods adopted {
+  id uuid not null default fresh,
+  pack_id uuid not null,
+  pack_version text not null,
+  node_id uuid,
+  status enum pod_status not null default 'pending',
+  status_message text,
+  created_by uuid not null,
+  scheduled_at timestamp,
+  started_at timestamp,
+  stopped_at timestamp,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now,
+  namespace text default 'default',
+  priority_class_name text,
+  priority int default 0,
+  service_id uuid,
+  termination_reason enum pod_termination_reason,
+  granted_capabilities text[],
+  incarnation int not null default 1;
+  primary_key (id);
+  assume ('rls not_forced', 'inlined function has_any_role(text[]) md5 067cea3bbd696321694beade67758b6d', 'inlined function has_role(text) md5 3f516f5743b89c1ae6670f94e16d5478')
+}
+
+table priority_classes adopted {
+  id uuid not null default fresh,
+  name text not null,
+  value int not null,
+  global_default bool not null default false,
+  preemption_policy enum preemption_policy not null default 'PreemptLowerPriority',
+  "description" text,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  unique (name);
+  assume ('rls not_forced')
+}
+
+table scheduling_metrics adopted {
+  id uuid not null default fresh,
+  window_start timestamp not null,
+  window_end timestamp not null,
+  scheduling_attempts int not null default 0,
+  scheduling_successes int not null default 0,
+  scheduling_failures int not null default 0,
+  avg_scheduling_latency_ms numeric(10, 2),
+  max_scheduling_latency_ms int,
+  min_scheduling_latency_ms int,
+  pending_pods_count int not null default 0,
+  created_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced', 'inlined function has_role(text) md5 3f516f5743b89c1ae6670f94e16d5478')
+}
+
+table secrets adopted {
+  id uuid not null default fresh,
+  name text not null,
+  namespace text not null default 'default',
+  type enum secret_type not null default 'opaque',
+  encrypted_data text not null,
+  iv text not null,
+  auth_tag text not null,
+  version int not null default 1,
+  created_by uuid not null,
+  created_at timestamp default @now,
+  updated_at timestamp default @now;
+  primary_key (id);
+  unique (name, namespace);
+  assume ('rls not_forced')
+}
+
+table services adopted {
+  id uuid not null default fresh,
+  name text not null,
+  pack_id uuid not null,
+  pack_version text not null,
+  namespace text not null default 'default',
+  replicas int not null default 1,
+  status enum service_status not null default 'active',
+  status_message text,
+  priority_class_name text,
+  priority int default 100,
+  observed_generation bigint default 0,
+  ready_replicas int default 0,
+  available_replicas int default 0,
+  updated_replicas int default 0,
+  created_by uuid not null,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now,
+  follow_latest bool not null default false,
+  last_successful_version text,
+  failed_version text,
+  consecutive_failures int not null default 0,
+  failure_backoff_until timestamp,
+  ingress_port int,
+  visibility text not null default 'private',
+  exposed bool not null default false,
+  enable_ephemeral bool not null default false,
+  node_id uuid,
+  mode enum service_mode not null default 'replica';
+  primary_key (id);
+  unique (name, namespace);
+  assume ('rls not_forced', 'inlined function has_any_role(text[]) md5 067cea3bbd696321694beade67758b6d')
+}
+
+table users adopted {
+  id uuid not null,
+  email text not null,
+  display_name text,
+  "roles" text[] not null,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now,
+  username text not null;
+  primary_key (id);
+  unique (email);
+  unique (username);
+  assume ('rls not_forced', 'inlined function has_role(text) md5 3f516f5743b89c1ae6670f94e16d5478')
+}
+
+table volumes adopted {
+  id uuid not null default fresh,
+  name text not null,
+  node_id uuid not null,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now,
+  namespace text not null default 'default';
+  primary_key (id);
+  unique (name, namespace);
+  assume ('rls not_forced')
+}
+
+relation namespaces = namespaces(created_by, name)
+relation self_user = users(id, email)
+relation own_roles = self_user . users(email, roles[])
+
+
+rules {
+  R1 policy admins_can_modify_app_config on app_config: anon all permissive using (own_roles(@uid, 'admin'))
+  R2 policy admins_can_modify_app_config_authenticated on app_config: authenticated all permissive using (own_roles(@uid, 'admin'))
+  R3 policy anyone_can_read_app_config on app_config: anon select permissive using true
+  R4 policy anyone_can_read_app_config_authenticated on app_config: authenticated select permissive using true
+  R5 policy admins_can_modify_cluster_config on cluster_config: anon all permissive using (own_roles(@uid, 'admin'))
+  R6 policy admins_can_modify_cluster_config_authenticated on cluster_config: authenticated all permissive using (own_roles(@uid, 'admin'))
+  R7 policy anyone_can_read_cluster_config on cluster_config: anon select permissive using true
+  R8 policy anyone_can_read_cluster_config_authenticated on cluster_config: authenticated select permissive using true
+  R9 policy admins_can_insert_cluster_metrics on cluster_metrics: anon insert permissive check 'admin' = any(@roles)
+  R10 policy admins_can_insert_cluster_metrics_authenticated on cluster_metrics: authenticated insert permissive check 'admin' = any(@roles)
+  R11 policy anyone_can_read_cluster_metrics on cluster_metrics: anon select permissive using true
+  R12 policy anyone_can_read_cluster_metrics_authenticated on cluster_metrics: authenticated select permissive using true
+  R13 policy anyone_can_read_events on events: anon select permissive using true
+  R14 policy anyone_can_read_events_authenticated on events: authenticated select permissive using true
+  R15 policy system_can_insert_events on events: anon insert permissive check @uid is null or (own_roles(@uid, 'operator') or own_roles(@uid, 'admin'))
+  R16 policy system_can_insert_events_authenticated on events: authenticated insert permissive check @uid is null or (own_roles(@uid, 'operator') or own_roles(@uid, 'admin'))
+  R17 policy admins_can_delete_namespaces on namespaces: anon delete permissive using 'admin' = any(@roles) and not name in ('default', 'stark-system', 'stark-public')
+  R18 policy admins_can_delete_namespaces_authenticated on namespaces: authenticated delete permissive using 'admin' = any(@roles) and not name in ('default', 'stark-system', 'stark-public')
+  R19 policy admins_can_delete_namespaces_supabase_auth_admin on namespaces: supabase_auth_admin delete permissive using 'admin' = any(@roles) and not name in ('default', 'stark-system', 'stark-public')
+  R20 policy admins_can_manage_namespaces on namespaces: anon all permissive using 'admin' = any(@roles)
+  R21 policy admins_can_manage_namespaces_authenticated on namespaces: authenticated all permissive using 'admin' = any(@roles)
+  R22 policy admins_can_manage_namespaces_supabase_auth_admin on namespaces: supabase_auth_admin all permissive using 'admin' = any(@roles)
+  R23 policy anyone_can_read_namespaces on namespaces: anon select permissive using true
+  R24 policy anyone_can_read_namespaces_authenticated on namespaces: authenticated select permissive using true
+  R25 policy anyone_can_read_namespaces_supabase_auth_admin on namespaces: supabase_auth_admin select permissive using true
+  R26 policy operators_can_create_namespaces on namespaces: anon insert permissive check ('operator' = any(@roles) or 'admin' = any(@roles))
+  R27 policy operators_can_create_namespaces_authenticated on namespaces: authenticated insert permissive check ('operator' = any(@roles) or 'admin' = any(@roles))
+  R28 policy operators_can_create_namespaces_supabase_auth_admin on namespaces: supabase_auth_admin insert permissive check ('operator' = any(@roles) or 'admin' = any(@roles))
+  R29 policy operators_can_update_namespaces on namespaces: anon update permissive using ('operator' = any(@roles) or 'admin' = any(@roles))
+  R30 policy operators_can_update_namespaces_authenticated on namespaces: authenticated update permissive using ('operator' = any(@roles) or 'admin' = any(@roles))
+  R31 policy operators_can_update_namespaces_supabase_auth_admin on namespaces: supabase_auth_admin update permissive using ('operator' = any(@roles) or 'admin' = any(@roles))
+  R32 policy network_policies_delete on network_policies: authenticated delete permissive using (namespaces(@uid, namespace) or 'admin' = any(@roles))
+  R33 policy network_policies_insert on network_policies: authenticated insert permissive check (namespaces(@uid, namespace) or 'admin' = any(@roles))
+  R34 policy network_policies_select on network_policies: authenticated select permissive using true
+  R35 policy network_policies_update on network_policies: authenticated update permissive using (namespaces(@uid, namespace) or 'admin' = any(@roles))
+  R36 policy anyone_can_read_node_metrics on node_metrics: anon select permissive using true
+  R37 policy anyone_can_read_node_metrics_authenticated on node_metrics: authenticated select permissive using true
+  R38 policy nodes_and_admins_can_insert_node_metrics on node_metrics: anon insert permissive check ('node' = any(@roles) or 'admin' = any(@roles))
+  R39 policy nodes_and_admins_can_insert_node_metrics_authenticated on node_metrics: authenticated insert permissive check ('node' = any(@roles) or 'admin' = any(@roles))
+  R40 policy admins_can_delete_nodes on nodes: anon delete permissive using 'admin' = any(@roles)
+  R41 policy admins_can_delete_nodes_authenticated on nodes: authenticated delete permissive using 'admin' = any(@roles)
+  R42 policy anyone_can_read_nodes on nodes: anon select permissive using true
+  R43 policy anyone_can_read_nodes_authenticated on nodes: authenticated select permissive using true
+  R44 policy owners_and_admins_can_update_nodes on nodes: anon update permissive using registered_by = @uid or 'admin' = any(@roles)
+  R45 policy owners_and_admins_can_update_nodes_authenticated on nodes: authenticated update permissive using registered_by = @uid or 'admin' = any(@roles)
+  R46 policy users_and_agents_can_register_nodes on nodes: anon insert permissive check registered_by = @uid and ('admin' = any(@roles) or 'user' = any(@roles) or 'node' = any(@roles))
+  R47 policy users_and_agents_can_register_nodes_authenticated on nodes: authenticated insert permissive check registered_by = @uid and ('admin' = any(@roles) or 'user' = any(@roles) or 'node' = any(@roles))
+  R48 policy admins_can_manage_all_packs on packs: anon all permissive using 'admin' = any(@roles)
+  R49 policy admins_can_manage_all_packs_authenticated on packs: authenticated all permissive using 'admin' = any(@roles)
+  R50 policy owners_can_delete_own_packs on packs: anon delete permissive using owner_id = @uid
+  R51 policy owners_can_delete_own_packs_authenticated on packs: authenticated delete permissive using owner_id = @uid
+  R52 policy owners_can_update_own_packs on packs: anon update permissive using owner_id = @uid
+  R53 policy owners_can_update_own_packs_authenticated on packs: authenticated update permissive using owner_id = @uid
+  R54 policy users_can_create_own_packs on packs: anon insert permissive check owner_id = @uid and ('admin' = any(@roles) or 'user' = any(@roles))
+  R55 policy users_can_create_own_packs_authenticated on packs: authenticated insert permissive check owner_id = @uid and ('admin' = any(@roles) or 'user' = any(@roles))
+  R56 policy users_can_read_accessible_packs on packs: anon select permissive using visibility = 'public' or owner_id = @uid or 'admin' = any(@roles)
+  R57 policy users_can_read_accessible_packs_authenticated on packs: authenticated select permissive using visibility = 'public' or owner_id = @uid or 'admin' = any(@roles)
+  R58 check packs_visibility_check on packs: visibility in ('private', 'public')
+  R59 policy admins_and_nodes_can_view_pod_history on pod_history: anon select permissive using ('node' = any(@roles) or 'admin' = any(@roles) or 'viewer' = any(@roles))
+  R60 policy admins_and_nodes_can_view_pod_history_authenticated on pod_history: authenticated select permissive using ('node' = any(@roles) or 'admin' = any(@roles) or 'viewer' = any(@roles))
+  R61 policy anyone_can_read_pod_history on pod_history: anon select permissive using true
+  R62 policy anyone_can_read_pod_history_authenticated on pod_history: authenticated select permissive using true
+  R63 policy system_can_insert_history on pod_history: anon insert permissive check (own_roles(@uid, 'operator') or own_roles(@uid, 'admin'))
+  R64 policy system_can_insert_history_authenticated on pod_history: authenticated insert permissive check (own_roles(@uid, 'operator') or own_roles(@uid, 'admin'))
+  R65 policy anyone_can_read_pod_metrics on pod_metrics: anon select permissive using true
+  R66 policy anyone_can_read_pod_metrics_authenticated on pod_metrics: authenticated select permissive using true
+  R67 policy nodes_and_admins_can_insert_pod_metrics on pod_metrics: anon insert permissive check ('node' = any(@roles) or 'admin' = any(@roles))
+  R68 policy nodes_and_admins_can_insert_pod_metrics_authenticated on pod_metrics: authenticated insert permissive check ('node' = any(@roles) or 'admin' = any(@roles))
+  R69 policy admins_can_delete_pods on pods: anon delete permissive using 'admin' = any(@roles)
+  R70 policy admins_can_delete_pods_authenticated on pods: authenticated delete permissive using 'admin' = any(@roles)
+  R71 policy anyone_can_read_pods on pods: anon select permissive using true
+  R72 policy anyone_can_read_pods_authenticated on pods: authenticated select permissive using true
+  R73 policy creators_can_delete_pending_pods on pods: anon delete permissive using created_by = @uid and status = 'pending'
+  R74 policy creators_can_delete_pending_pods_authenticated on pods: authenticated delete permissive using created_by = @uid and status = 'pending'
+  R75 policy creators_can_update_own_pods on pods: anon update permissive using created_by = @uid
+  R76 policy creators_can_update_own_pods_authenticated on pods: authenticated update permissive using created_by = @uid
+  R77 policy node_agents_can_update_pods on pods: anon update permissive using ('node' = any(@roles) or 'admin' = any(@roles))
+  R78 policy node_agents_can_update_pods_authenticated on pods: authenticated update permissive using ('node' = any(@roles) or 'admin' = any(@roles))
+  R79 policy users_and_admins_can_create_pods on pods: anon insert permissive check created_by = @uid and ('admin' = any(@roles) or 'user' = any(@roles))
+  R80 policy users_and_admins_can_create_pods_authenticated on pods: authenticated insert permissive check created_by = @uid and ('admin' = any(@roles) or 'user' = any(@roles))
+  R81 policy admins_can_manage_priority_classes on priority_classes: anon all permissive using (own_roles(@uid, 'admin'))
+  R82 policy admins_can_manage_priority_classes_authenticated on priority_classes: authenticated all permissive using (own_roles(@uid, 'admin'))
+  R83 policy anyone_can_read_priority_classes on priority_classes: anon select permissive using true
+  R84 policy anyone_can_read_priority_classes_authenticated on priority_classes: authenticated select permissive using true
+  R85 policy admins_can_insert_scheduling_metrics on scheduling_metrics: anon insert permissive check 'admin' = any(@roles)
+  R86 policy admins_can_insert_scheduling_metrics_authenticated on scheduling_metrics: authenticated insert permissive check 'admin' = any(@roles)
+  R87 policy anyone_can_read_scheduling_metrics on scheduling_metrics: anon select permissive using true
+  R88 policy anyone_can_read_scheduling_metrics_authenticated on scheduling_metrics: authenticated select permissive using true
+  R89 policy secrets_delete on secrets: authenticated delete permissive using created_by = @uid or (own_roles(@uid, 'admin'))
+  R90 policy secrets_insert on secrets: authenticated insert permissive check created_by = @uid
+  R91 policy secrets_select on secrets: authenticated select permissive using created_by = @uid or (own_roles(@uid, 'admin'))
+  R92 policy secrets_update on secrets: authenticated update permissive using created_by = @uid or (own_roles(@uid, 'admin'))
+  R93 policy anyone_can_read_services on services: anon select permissive using true
+  R94 policy anyone_can_read_services_authenticated on services: authenticated select permissive using true
+  R95 policy creators_and_admins_can_delete_services on services: anon delete permissive using created_by = @uid or (own_roles(@uid, 'admin'))
+  R96 policy creators_and_admins_can_delete_services_authenticated on services: authenticated delete permissive using created_by = @uid or (own_roles(@uid, 'admin'))
+  R97 policy creators_and_admins_can_update_services on services: anon update permissive using created_by = @uid or (own_roles(@uid, 'admin'))
+  R98 policy creators_and_admins_can_update_services_authenticated on services: authenticated update permissive using created_by = @uid or (own_roles(@uid, 'admin'))
+  R99 policy users_can_create_own_services on services: anon insert permissive check created_by = @uid and ('admin' = any(@roles) or 'user' = any(@roles))
+  R100 policy users_can_create_own_services_authenticated on services: authenticated insert permissive check created_by = @uid and ('admin' = any(@roles) or 'user' = any(@roles))
+  R101 check services_replicas_check on services: replicas >= 0
+  R102 check services_visibility_check on services: visibility in ('public', 'private', 'system')
+  R103 policy admins_can_read_all_users on users: anon select permissive using 'admin' = any(@roles)
+  R104 policy admins_can_read_all_users_authenticated on users: authenticated select permissive using 'admin' = any(@roles)
+  R105 policy admins_can_read_all_users_supabase_auth_admin on users: supabase_auth_admin select permissive using 'admin' = any(@roles)
+  R106 policy admins_can_update_all_users on users: anon update permissive using 'admin' = any(@roles)
+  R107 policy admins_can_update_all_users_authenticated on users: authenticated update permissive using 'admin' = any(@roles)
+  R108 policy admins_can_update_all_users_supabase_auth_admin on users: supabase_auth_admin update permissive using 'admin' = any(@roles)
+  R109 policy users_can_read_own_data on users: anon select permissive using id = @uid
+  R110 policy users_can_read_own_data_authenticated on users: authenticated select permissive using id = @uid
+  R111 policy users_can_read_own_data_supabase_auth_admin on users: supabase_auth_admin select permissive using id = @uid
+  R112 policy users_can_update_own_data on users: anon update permissive using id = @uid check id = @uid
+  R113 policy users_can_update_own_data_authenticated on users: authenticated update permissive using id = @uid check id = @uid
+  R114 policy users_can_update_own_data_supabase_auth_admin on users: supabase_auth_admin update permissive using id = @uid check id = @uid
+  R115 policy anyone_can_read_volumes on volumes: anon select permissive using true
+  R116 policy anyone_can_read_volumes_authenticated on volumes: authenticated select permissive using true
+  R117 policy authenticated_users_can_create_volumes on volumes: anon insert permissive check not @uid is null
+  R118 policy authenticated_users_can_create_volumes_authenticated on volumes: authenticated insert permissive check not @uid is null
+  R119 policy authenticated_users_can_delete_volumes on volumes: anon delete permissive using not @uid is null
+  R120 policy authenticated_users_can_delete_volumes_authenticated on volumes: authenticated delete permissive using not @uid is null
+  R121 column_rule own_roles_unchanged_anon on users: anon write id, email, display_name, created_at, updated_at, username when not 'admin' = any(@roles)
+  R122 column_rule own_roles_unchanged_authenticated on users: authenticated write id, email, display_name, created_at, updated_at, username when not 'admin' = any(@roles)
+}
+
+properties {
+}

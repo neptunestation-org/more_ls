@@ -11,9 +11,9 @@ from __future__ import annotations
 
 from mls.compile.internal import function_grant_ddl, function_owner_ddl
 from mls.compile.mutations import Mutation
-from mls.compile.sql import SqlCompiler, elements_sql, q
+from mls.compile.sql import SqlCompiler, elements_sql, q, sql_type
 from mls.identity.base import SQL_TYPE
-from mls.spec.chain import condition, levels, value_type
+from mls.spec.chain import condition, levels
 from mls.spec.model import Spec
 from mls.sqltext import pg_name
 
@@ -25,8 +25,10 @@ def lookup_fn_name(relation: str) -> str:
 def _types(spec: Spec, relation: str) -> tuple[str | None, str]:
     """The SQL types of the helper's key (None for a set relation, #63: no argument) and values."""
     lv = levels(spec, relation)
-    kt = None if lv[0].key is None else SQL_TYPE[spec.tables[lv[0].table].columns[lv[0].key].type]
-    vt = SQL_TYPE[value_type(spec, relation)]  # #101: an element's, after a hop to an array's elements
+    kt = None if lv[0].key is None else sql_type(spec.tables[lv[0].table].columns[lv[0].key])
+    # an enum value is of its own type (`role = any(..::"Role"[])`); #101: after a hop to an array's
+    # elements, an element's
+    vt = SQL_TYPE["text"] if lv[-1].elements else sql_type(spec.tables[lv[-1].table].columns[lv[-1].value])
     return kt, vt
 
 

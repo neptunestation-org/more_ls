@@ -1,0 +1,189 @@
+mls 0.1
+comment 'imported by mls import from schema ''public'' on 2026-11-30: 10 tables (10 adopted, 0 observed), 27 policy and CHECK expressions lifted into the fragment, 1 opaque blocks; see the import notes for what was left out'
+
+identity supabase { uid: auth.uid uuid unset for anon }
+roles anon, authenticated
+
+table class_students adopted {
+  class_id uuid not null,
+  student_id uuid not null,
+  joined_at timestamp not null default @now;
+  primary_key (class_id, student_id);
+  assume ('rls not_forced', 'inlined function is_teacher_of_class(uuid) md5 91c67e661549812fd5306db398094861')
+}
+
+table classes adopted {
+  id uuid not null default fresh,
+  teacher_id uuid not null,
+  name text not null,
+  join_code text not null,
+  created_at timestamp not null default @now,
+  deleted_at timestamp;
+  primary_key (id);
+  unique (join_code);
+  assume ('rls not_forced')
+}
+
+table materials adopted {
+  id uuid not null default fresh,
+  topic_id uuid not null,
+  type text not null,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  unique (topic_id, type);
+  assume ('rls not_forced')
+}
+
+table note_pages adopted {
+  id uuid not null default fresh,
+  notebook_id uuid not null,
+  page_number int not null,
+  title text,
+  text_content text,
+  thumbnail_url text,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now,
+  pattern text default 'ruled';
+  primary_key (id);
+  unique (notebook_id, page_number);
+  assume ('rls not_forced')
+}
+
+table notebooks adopted {
+  id uuid not null default fresh,
+  user_id uuid not null,
+  title text not null,
+  "description" text,
+  parent_id uuid,
+  "tags" text[] not null,
+  is_archived bool not null default false,
+  topic_id uuid,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now,
+  type text default 'topic',
+  order_index int default 0;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table profiles adopted {
+  id uuid not null,
+  role text not null,
+  display_name text,
+  created_at timestamp not null default @now,
+  roll_number text;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table quiz_attempts adopted {
+  id uuid not null default fresh,
+  student_id uuid not null,
+  material_id uuid not null,
+  attempted_at timestamp not null default @now;
+  primary_key (id);
+  unique (student_id, material_id);
+  assume ('rls not_forced')
+}
+
+table rate_limits adopted {
+  id uuid not null default fresh,
+  teacher_id uuid not null,
+  action text not null,
+  window_start timestamp not null,
+  call_count int not null default 1;
+  primary_key (id);
+  unique (teacher_id, action, window_start);
+  assume ('rls not_forced')
+}
+
+table sync_metadata adopted {
+  id uuid not null default fresh,
+  user_id uuid not null,
+  last_sync_at timestamp not null default @now,
+  pending_changes int not null default 0;
+  primary_key (id);
+  unique (user_id);
+  assume ('rls not_forced')
+}
+
+table topics adopted {
+  id uuid not null default fresh,
+  class_id uuid not null,
+  teacher_id uuid not null,
+  title text not null,
+  raw_content text not null,
+  status text not null default 'draft',
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now,
+  deleted_at timestamp;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+relation classes = classes(teacher_id, id)
+relation class_students = class_students(student_id, class_id)
+relation profiles = profiles(id, role)
+relation topics = topics(teacher_id, id)
+relation notebooks = notebooks(user_id, id)
+relation classes_by_deleted_at = classes(teacher_id, id) where deleted_at is null
+relation classes_class_students = classes . class_students(class_id, student_id)
+
+relation published_topics = class_students . topics(class_id, id) where status = 'published'
+relation taught_materials = classes . topics(class_id, id) . materials(topic_id, id)
+
+rules {
+  R1 policy class_students__member_read on class_students: anon select permissive using student_id = @uid or classes(@uid, class_id)
+  R2 policy class_students__member_read_authenticated on class_students: authenticated select permissive using student_id = @uid or classes(@uid, class_id)
+  R3 policy class_students__student_join on class_students: anon insert permissive check student_id = @uid
+  R4 policy class_students__student_join_authenticated on class_students: authenticated insert permissive check student_id = @uid
+  R5 policy classes__member_read on classes: anon select permissive using teacher_id = @uid or class_students(@uid, id)
+  R6 policy classes__member_read_authenticated on classes: authenticated select permissive using teacher_id = @uid or class_students(@uid, id)
+  R7 policy classes__teacher_delete on classes: anon delete permissive using teacher_id = @uid
+  R8 policy classes__teacher_delete_authenticated on classes: authenticated delete permissive using teacher_id = @uid
+  R9 policy classes__teacher_insert on classes: anon insert permissive check teacher_id = @uid and profiles(@uid, 'teacher')
+  R10 policy classes__teacher_insert_authenticated on classes: authenticated insert permissive check teacher_id = @uid and profiles(@uid, 'teacher')
+  R11 policy classes__teacher_select on classes: authenticated select permissive using teacher_id = @uid and deleted_at is null
+  R12 policy classes__teacher_update on classes: anon update permissive using teacher_id = @uid
+  R13 policy classes__teacher_update_authenticated on classes: authenticated update permissive using teacher_id = @uid
+  R14 policy materials__student_read on materials: anon select permissive using published_topics(@uid, topic_id)
+  R15 policy materials__student_read_authenticated on materials: authenticated select permissive using published_topics(@uid, topic_id)
+  R16 policy materials__teacher_crud on materials: anon all permissive using topics(@uid, topic_id)
+  R17 policy materials__teacher_crud_authenticated on materials: authenticated all permissive using topics(@uid, topic_id)
+  R18 check materials_type_check on materials: type in ('mindmap', 'flashcards', 'infographic', 'table', 'quiz')
+  R19 policy note_pages__owner_all on note_pages: anon all permissive using notebooks(@uid, notebook_id)
+  R20 policy note_pages__owner_all_authenticated on note_pages: authenticated all permissive using notebooks(@uid, notebook_id)
+  R21 policy notebooks__owner_all on notebooks: anon all permissive using user_id = @uid
+  R22 policy notebooks__owner_all_authenticated on notebooks: authenticated all permissive using user_id = @uid
+  R23 policy profiles__own_insert on profiles: anon insert permissive check id = @uid
+  R24 policy profiles__own_insert_authenticated on profiles: authenticated insert permissive check id = @uid
+  R25 policy profiles__own_read on profiles: anon select permissive using id = @uid
+  R26 policy profiles__own_read_authenticated on profiles: authenticated select permissive using id = @uid
+  R27 policy profiles__own_update on profiles: anon update permissive using id = @uid
+  R28 policy profiles__own_update_authenticated on profiles: authenticated update permissive using id = @uid
+  R29 policy profiles__teacher_read_class_members on profiles: anon select permissive using classes_class_students(@uid, id)
+  R30 policy profiles__teacher_read_class_members_authenticated on profiles: authenticated select permissive using classes_class_students(@uid, id)
+  R31 check profiles_role_check on profiles: role in ('teacher', 'student')
+  R32 policy quiz_attempts__student_insert on quiz_attempts: authenticated insert permissive check student_id = @uid
+  R33 policy quiz_attempts__student_read on quiz_attempts: anon select permissive using student_id = @uid
+  R34 policy quiz_attempts__student_read_authenticated on quiz_attempts: authenticated select permissive using student_id = @uid
+  R35 policy quiz_attempts__student_read_own on quiz_attempts: authenticated select permissive using student_id = @uid
+  R36 policy quiz_attempts__teacher_read on quiz_attempts: authenticated select permissive using taught_materials(@uid, material_id)
+  R37 policy rate_limits__own on rate_limits: authenticated all permissive using teacher_id = @uid
+  R38 policy sync_metadata__owner_all on sync_metadata: anon all permissive using user_id = @uid
+  R39 policy sync_metadata__owner_all_authenticated on sync_metadata: authenticated all permissive using user_id = @uid
+  R40 policy topics__student_read on topics: anon select permissive using status = 'published' and class_students(@uid, class_id)
+  R41 policy topics__student_read_authenticated on topics: authenticated select permissive using status = 'published' and class_students(@uid, class_id)
+  R42 policy topics__student_select on topics: authenticated select permissive using status = 'published' and deleted_at is null and class_students(@uid, class_id)
+  R43 policy topics__teacher_crud on topics: anon all permissive using teacher_id = @uid
+  R44 policy topics__teacher_crud_authenticated on topics: authenticated all permissive using teacher_id = @uid
+  R45 policy topics__teacher_select on topics: authenticated select permissive using deleted_at is null and classes_by_deleted_at(@uid, class_id)
+  R46 check topics_status_check on topics: status in ('draft', 'published')
+  R47 check note_pages_pattern_check on note_pages: pattern is null or pattern in ('ruled', 'grid', 'graph')
+  R48 check notebooks_type_check on notebooks: type is null or type in ('subject', 'chapter', 'topic')
+  R49 transition enforce_role_immutable on profiles: new.role = old.role
+}
+
+properties {
+}

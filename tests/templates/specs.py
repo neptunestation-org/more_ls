@@ -904,6 +904,16 @@ def exempt_count_spec() -> Spec:
             p["description"] = "sizes stay non-negative"
     return make(d)
 
+
+def enum_lookup_spec() -> Spec:
+    """SabaiApply's `profiles` (takeover draw 17): the table's own policies read its users' role, an
+    enum, so the membership is a lookup helper whose values are of the enum's type (`"user_role"[]`);
+    a super admin reads and edits every profile.  The mutation drops the helper's key: anyone whose
+    every user is treated as holding the role of some super admin."""
+    from mls.spec.syntax import parse
+
+    return make(parse(ENUM_LOOKUP).model_dump(mode="json", by_alias=True, exclude_none=True))
+
 def org_base_spec() -> Spec:
     return make(org_base())
 
@@ -1088,6 +1098,32 @@ properties {
 }
 """
 
+
+ENUM_LOOKUP = """mls 0.1
+identity session_setting { uid: app.uid uuid }
+roles member
+
+enum user_role ('student', 'uni_admin', 'super_admin')
+
+table profiles adopted {
+  id uuid not null,
+  role enum user_role not null,
+  name text;
+  primary_key (id)
+}
+
+relation profile_role = profiles(id, role)
+
+rules {
+  R1 policy own_profile on profiles: member select permissive using id = @uid or profile_role(@uid, 'super_admin')
+  R2 policy admin_edits on profiles: member update permissive using profile_role(@uid, 'super_admin') check profile_role(@uid, 'super_admin')
+  R3 policy own_insert on profiles: member insert permissive check id = @uid and role = 'student'
+}
+
+properties {
+  P1 must_allow profiles member select: profile_role(@uid, 'super_admin')
+}
+"""
 
 def staff_set_spec() -> Spec:
     """#124 (cs308's `EXISTS (SELECT 1 FROM sales_managers WHERE uid = auth.uid())`, a role table of

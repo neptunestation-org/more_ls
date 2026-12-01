@@ -1,0 +1,197 @@
+mls 0.1
+comment 'imported by mls import from schema ''public'' on 2026-12-01: 9 tables (9 adopted, 0 observed), 22 policy and CHECK expressions lifted into the fragment, 10 opaque blocks; see the import notes for what was left out'
+
+identity supabase { uid: auth.uid uuid unset for anon; sub: jwt.claims.sub text unset for anon }
+roles anon, authenticated
+
+table conversations adopted {
+  id uuid not null default fresh,
+  user_id uuid not null,
+  title text not null default 'Nova Conversa',
+  created_at timestamp default @now,
+  updated_at timestamp default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table documents adopted {
+  id uuid not null default fresh,
+  user_id uuid not null,
+  filename text not null,
+  original_filename text not null,
+  file_size int not null default 0,
+  mime_type text,
+  content text,
+  processing_status text default 'pending',
+  processed_at timestamp,
+  created_at timestamp default @now,
+  updated_at timestamp default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table llm_cache_metrics adopted {
+  id uuid not null default fresh,
+  cache_item_id uuid not null,
+  user_id text not null,
+  timestamp timestamp default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table llm_call_logs adopted {
+  id uuid not null default fresh,
+  user_id uuid not null,
+  session_id text not null,
+  model_name text not null,
+  provider text not null default 'openai',
+  task_type text not null default 'chat',
+  prompt_tokens int default 0,
+  completion_tokens int default 0,
+  total_tokens int default 0,
+  response_time int,
+  success bool default true,
+  error_message text,
+  cost_estimate numeric(10, 6),
+  created_at timestamp default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table llm_feedback adopted {
+  id uuid not null default fresh,
+  user_id uuid not null,
+  session_id text not null,
+  rating text not null,
+  score int,
+  question text not null,
+  answer text not null,
+  model_name text not null,
+  provider text not null default 'openai',
+  used_fallback bool default false,
+  response_time int,
+  tokens_used int default 0,
+  feedback_text text,
+  created_at timestamp default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table llm_response_cache adopted {
+  id uuid not null default fresh,
+  question text not null,
+  answer text not null,
+  task_type text not null,
+  model_name text not null,
+  provider text not null,
+  tokens_used int not null,
+  user_id text not null,
+  created_at timestamp default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table memories adopted {
+  id uuid not null default fresh,
+  user_id uuid not null,
+  content text not null,
+  type text not null default 'note',
+  created_at timestamp default @now,
+  updated_at timestamp default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table messages adopted {
+  id uuid not null default fresh,
+  conversation_id uuid not null,
+  role text not null,
+  content text not null,
+  created_at timestamp default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table security_events adopted {
+  id uuid not null default fresh,
+  user_id uuid,
+  action text not null,
+  resource text not null,
+  severity text not null,
+  user_agent text,
+  ip_address text,
+  created_at timestamp default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+relation conversations = conversations(user_id, id)
+
+
+rules {
+  R1 policy users_can_create_their_own_conversations on conversations: anon insert permissive check user_id = @uid
+  R2 policy users_can_create_their_own_conversations_authenticated on conversations: authenticated insert permissive check user_id = @uid
+  R3 policy users_can_delete_their_own_conversations on conversations: anon delete permissive using user_id = @uid
+  R4 policy users_can_delete_their_own_conversations_authenticated on conversations: authenticated delete permissive using user_id = @uid
+  R5 policy users_can_update_their_own_conversations on conversations: anon update permissive using user_id = @uid
+  R6 policy users_can_update_their_own_conversations_authenticated on conversations: authenticated update permissive using user_id = @uid
+  R7 policy users_can_view_their_own_conversations on conversations: anon select permissive using user_id = @uid
+  R8 policy users_can_view_their_own_conversations_authenticated on conversations: authenticated select permissive using user_id = @uid
+  R9 policy users_can_create_their_own_documents on documents: anon insert permissive check user_id = @uid
+  R10 policy users_can_create_their_own_documents_authenticated on documents: authenticated insert permissive check user_id = @uid
+  R11 policy users_can_delete_their_own_documents on documents: anon delete permissive using user_id = @uid
+  R12 policy users_can_delete_their_own_documents_authenticated on documents: authenticated delete permissive using user_id = @uid
+  R13 policy users_can_update_their_own_documents on documents: anon update permissive using user_id = @uid
+  R14 policy users_can_update_their_own_documents_authenticated on documents: authenticated update permissive using user_id = @uid
+  R15 policy users_can_view_their_own_documents on documents: anon select permissive using user_id = @uid
+  R16 policy users_can_view_their_own_documents_authenticated on documents: authenticated select permissive using user_id = @uid
+  R17 policy users_can_create_their_own_cache_metrics on llm_cache_metrics: anon insert permissive check user_id = @sub
+  R18 policy users_can_create_their_own_cache_metrics_authenticated on llm_cache_metrics: authenticated insert permissive check user_id = @sub
+  R19 policy users_can_view_their_own_cache_metrics on llm_cache_metrics: anon select permissive using user_id = @sub
+  R20 policy users_can_view_their_own_cache_metrics_authenticated on llm_cache_metrics: authenticated select permissive using user_id = @sub
+  R21 policy users_can_create_their_own_call_logs on llm_call_logs: anon insert permissive check user_id = @uid
+  R22 policy users_can_create_their_own_call_logs_authenticated on llm_call_logs: authenticated insert permissive check user_id = @uid
+  R23 policy users_can_view_their_own_call_logs on llm_call_logs: anon select permissive using user_id = @uid
+  R24 policy users_can_view_their_own_call_logs_authenticated on llm_call_logs: authenticated select permissive using user_id = @uid
+  R25 policy users_can_create_their_own_feedback on llm_feedback: anon insert permissive check user_id = @uid
+  R26 policy users_can_create_their_own_feedback_authenticated on llm_feedback: authenticated insert permissive check user_id = @uid
+  R27 policy users_can_delete_their_own_feedback on llm_feedback: anon delete permissive using user_id = @uid
+  R28 policy users_can_delete_their_own_feedback_authenticated on llm_feedback: authenticated delete permissive using user_id = @uid
+  R29 policy users_can_update_their_own_feedback on llm_feedback: anon update permissive using user_id = @uid
+  R30 policy users_can_update_their_own_feedback_authenticated on llm_feedback: authenticated update permissive using user_id = @uid
+  R31 policy users_can_view_their_own_feedback on llm_feedback: anon select permissive using user_id = @uid
+  R32 policy users_can_view_their_own_feedback_authenticated on llm_feedback: authenticated select permissive using user_id = @uid
+  R33 check llm_feedback_rating_check on llm_feedback: rating in ('positive', 'negative', 'neutral')
+  R34 policy users_can_create_their_own_cached_responses on llm_response_cache: anon insert permissive check user_id = @sub
+  R35 policy users_can_create_their_own_cached_responses_authenticated on llm_response_cache: authenticated insert permissive check user_id = @sub
+  R36 policy users_can_view_their_own_cached_responses on llm_response_cache: anon select permissive using user_id = @sub
+  R37 policy users_can_view_their_own_cached_responses_authenticated on llm_response_cache: authenticated select permissive using user_id = @sub
+  R38 policy users_can_create_their_own_memories on memories: anon insert permissive check user_id = @uid
+  R39 policy users_can_create_their_own_memories_authenticated on memories: authenticated insert permissive check user_id = @uid
+  R40 policy users_can_delete_their_own_memories on memories: anon delete permissive using user_id = @uid
+  R41 policy users_can_delete_their_own_memories_authenticated on memories: authenticated delete permissive using user_id = @uid
+  R42 policy users_can_update_their_own_memories on memories: anon update permissive using user_id = @uid
+  R43 policy users_can_update_their_own_memories_authenticated on memories: authenticated update permissive using user_id = @uid
+  R44 policy users_can_view_their_own_memories on memories: anon select permissive using user_id = @uid
+  R45 policy users_can_view_their_own_memories_authenticated on memories: authenticated select permissive using user_id = @uid
+  R46 check memories_type_check on memories: type in ('note', 'fact', 'preference', 'decision')
+  R47 policy users_can_create_messages_in_their_conversations on messages: anon insert permissive check conversations(@uid, conversation_id)
+  R48 policy users_can_create_messages_in_their_conversations_authenticated on messages: authenticated insert permissive check conversations(@uid, conversation_id)
+  R49 policy users_can_delete_messages_from_their_conversations on messages: anon delete permissive using conversations(@uid, conversation_id)
+  R50 policy users_can_delete_messages_from_their_conversation_authenticated on messages: authenticated delete permissive using conversations(@uid, conversation_id)
+  R51 policy users_can_update_messages_in_their_conversations on messages: anon update permissive using conversations(@uid, conversation_id)
+  R52 policy users_can_update_messages_in_their_conversations_authenticated on messages: authenticated update permissive using conversations(@uid, conversation_id)
+  R53 policy users_can_view_messages_from_their_conversations on messages: anon select permissive using conversations(@uid, conversation_id)
+  R54 policy users_can_view_messages_from_their_conversations_authenticated on messages: authenticated select permissive using conversations(@uid, conversation_id)
+  R55 check messages_role_check on messages: role in ('user', 'assistant', 'system')
+  R56 policy system_can_insert_security_events on security_events: anon insert permissive check true
+  R57 policy system_can_insert_security_events_authenticated on security_events: authenticated insert permissive check true
+  R58 policy users_can_view_their_own_security_events on security_events: anon select permissive using user_id = @uid
+  R59 policy users_can_view_their_own_security_events_authenticated on security_events: authenticated select permissive using user_id = @uid
+  R60 check security_events_severity_check on security_events: severity in ('low', 'medium', 'high', 'critical')
+  R61 check documents_processing_status_check on documents: processing_status is null or processing_status in ('pending', 'processing', 'completed', 'failed')
+  R62 check llm_feedback_score_check on llm_feedback: score is null or score >= 1 and score <= 5
+}
+
+properties {
+}

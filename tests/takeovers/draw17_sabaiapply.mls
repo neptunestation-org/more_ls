@@ -1,0 +1,476 @@
+mls 0.1
+comment 'imported by mls import from schema ''public'' on 2026-11-29: 18 tables (18 adopted, 0 observed), 55 policy and CHECK expressions lifted into the fragment, 11 opaque blocks; see the import notes for what was left out'
+
+identity supabase { uid: auth.uid uuid unset for anon }
+roles anon, authenticated
+
+enum admission_round ('1', '2', '4')
+enum application_status ('submitted', 'under_review', 'shortlisted', 'interview_scheduled', 'accepted', 'waitlisted', 'rejected', 'confirmed', 'withdrawn')
+enum interview_slot_status ('available', 'booked', 'completed', 'no_show')
+enum user_role ('student', 'faculty_admin', 'uni_admin', 'super_admin')
+enum doc_type ('transcript', 'id_copy', 'photo', 'certificate', 'portfolio', 'passport_copy', 'student_id_card', 'name_change_cert', 'score_certificate', 'recommendation_letter', 'high_school_diploma', 'high_school_equivalency', 'student_status_cert', 'gpa_equivalency_cert', 'english_proficiency_cert')
+enum portfolio_source ('sabaiapply', 'tcasfolio', 'ifolio', 'freestyle')
+enum score_type ('GAT', 'PAT', 'TGAT', 'TPAT', 'O-NET', 'SAT', 'IELTS', 'TOEFL', 'A-Level', 'Duolingo', 'CU-TEP', 'AAT', 'ATS', 'ACT', 'IB')
+
+table applications adopted {
+  id uuid not null default fresh,
+  student_id uuid not null,
+  program_id uuid not null,
+  round enum admission_round not null,
+  status enum application_status not null default 'submitted',
+  portfolio_id uuid,
+  submitted_at timestamp not null default @now,
+  reviewed_by uuid,
+  total_score numeric(7, 2),
+  waitlist_position int,
+  notes text,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  unique (student_id, program_id, round);
+  assume ('rls not_forced')
+}
+
+table faculties adopted {
+  id uuid not null default fresh,
+  university_id uuid not null,
+  name text not null,
+  name_th text,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table faculty_admins adopted {
+  id uuid not null default fresh,
+  user_id uuid not null,
+  faculty_id uuid not null,
+  is_primary bool not null default false,
+  created_at timestamp not null default @now;
+  primary_key (id);
+  unique (user_id, faculty_id);
+  assume ('rls not_forced')
+}
+
+table interview_slots adopted {
+  id uuid not null default fresh,
+  program_id uuid not null,
+  round enum admission_round not null default '1',
+  datetime timestamp not null,
+  duration_minutes int not null default 15,
+  location text,
+  application_id uuid,
+  status enum interview_slot_status not null default 'available',
+  created_at timestamp not null default @now;
+  primary_key (id);
+  unique (application_id);
+  assume ('rls not_forced')
+}
+
+table invites adopted {
+  id uuid not null default fresh,
+  email text not null,
+  role enum user_role not null default 'faculty_admin',
+  faculty_id uuid,
+  invited_by uuid not null,
+  token text not null,
+  accepted_at timestamp,
+  expires_at timestamp not null,
+  created_at timestamp not null default @now,
+  university_id uuid;
+  primary_key (id);
+  unique (token);
+  assume ('rls not_forced')
+}
+
+table portfolio_item_files adopted {
+  id uuid not null default fresh,
+  item_id uuid not null,
+  file_url text not null,
+  file_name text not null,
+  file_type text,
+  file_size int,
+  sort_order int default 0,
+  created_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table portfolio_items adopted {
+  id uuid not null default fresh,
+  student_id uuid not null,
+  portfolio_id uuid not null,
+  item_type text not null,
+  title text not null,
+  "description" text,
+  organizer text,
+  start_date date,
+  end_date date,
+  competition_level text,
+  result text,
+  test_type text,
+  test_score numeric(7, 2),
+  test_total numeric(7, 2),
+  cefr_level text,
+  sort_order int default 0,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table profiles adopted {
+  id uuid not null,
+  email text not null,
+  role enum user_role not null default 'student',
+  university_id uuid,
+  full_name text,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table program_requirements adopted {
+  id uuid not null default fresh,
+  program_id uuid not null,
+  min_gpa numeric(4, 2),
+  deadline_round_1 date,
+  deadline_round_2 date,
+  deadline_round_4 date,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  unique (program_id);
+  assume ('rls not_forced')
+}
+
+table programs adopted {
+  id uuid not null default fresh,
+  faculty_id uuid not null,
+  name text not null,
+  name_th text,
+  degree_type text not null default 'bachelor',
+  seats_round_1 int default 0,
+  seats_round_2 int default 0,
+  seats_round_4 int default 0,
+  tuition_per_semester numeric(10, 2),
+  "description" text,
+  is_international bool not null default false,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table student_documents adopted {
+  id uuid not null default fresh,
+  student_id uuid not null,
+  doc_type enum doc_type not null,
+  file_url text not null,
+  file_name text not null,
+  file_size int,
+  created_at timestamp not null default @now,
+  "description" text;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table student_education adopted {
+  id uuid not null default fresh,
+  student_id uuid not null,
+  school_name text not null,
+  gpa numeric(4, 2),
+  graduation_year int,
+  transcript_url text,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now,
+  school_province text,
+  curriculum_type text,
+  study_plan text,
+  current_grade_level text;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table student_family adopted {
+  id uuid not null default fresh,
+  student_id uuid not null,
+  father_prefix text,
+  father_first_name text,
+  father_last_name text,
+  father_first_name_th text,
+  father_last_name_th text,
+  father_occupation text,
+  father_education_level text,
+  father_phone text,
+  mother_prefix text,
+  mother_first_name text,
+  mother_last_name text,
+  mother_first_name_th text,
+  mother_last_name_th text,
+  mother_occupation text,
+  mother_education_level text,
+  mother_phone text,
+  has_guardian bool not null default false,
+  guardian_relationship text,
+  guardian_prefix text,
+  guardian_first_name text,
+  guardian_last_name text,
+  guardian_first_name_th text,
+  guardian_last_name_th text,
+  guardian_occupation text,
+  guardian_education_level text,
+  guardian_phone text,
+  household_income text,
+  number_of_siblings int default 0,
+  sibling_order int,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  unique (student_id);
+  assume ('rls not_forced')
+}
+
+table student_portfolios adopted {
+  id uuid not null default fresh,
+  student_id uuid not null,
+  title text not null,
+  source enum portfolio_source not null default 'sabaiapply',
+  external_url text,
+  pdf_url text,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now,
+  is_snapshot bool not null default false,
+  parent_portfolio_id uuid,
+  essay text;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table student_profiles adopted {
+  id uuid not null default fresh,
+  user_id uuid not null,
+  first_name text,
+  last_name text,
+  first_name_th text,
+  last_name_th text,
+  dob date,
+  nationality text,
+  gender text,
+  phone text,
+  line_id text,
+  address text,
+  photo_url text,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now,
+  prefix text,
+  id_type text,
+  id_number text,
+  contact_email text,
+  religion text,
+  former_name text,
+  nickname text,
+  mailing_address text,
+  first_language text,
+  language_at_home text;
+  primary_key (id);
+  unique (user_id);
+  assume ('rls not_forced', 'inlined function check_is_admin_for_student(uuid) md5 d12893ff6cfd67f84c72b424e74f40be')
+}
+
+table student_scores adopted {
+  id uuid not null default fresh,
+  student_id uuid not null,
+  score_type enum score_type not null,
+  score_value numeric(7, 2) not null,
+  test_date date,
+  created_at timestamp not null default @now,
+  sub_type text,
+  total_possible numeric(7, 2),
+  cefr_level text,
+  certificate_url text,
+  certificate_file_name text;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table student_subject_scores adopted {
+  id uuid not null default fresh,
+  student_id uuid not null,
+  score_system text not null,
+  subject_name text not null,
+  score_value numeric(7, 2) not null,
+  total_possible numeric(7, 2),
+  grade text,
+  created_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table universities adopted {
+  id uuid not null default fresh,
+  name text not null,
+  name_th text,
+  logo_url text,
+  website text,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+relation faculty_admins = faculty_admins(user_id, faculty_id)
+relation student_profiles = student_profiles(user_id, id)
+relation profiles = profiles(id, role)
+relation profiles_by_role = profiles(id, university_id) where role = 'uni_admin'
+relation profiles_id_university_id = profiles(id, university_id)
+relation faculty_admins_programs = faculty_admins . programs(faculty_id, id)
+relation profiles_by_role_programs = profiles_by_role . faculties(university_id, id) . programs(faculty_id, id)
+relation profiles_by_role_faculties = profiles_by_role . faculties(university_id, id)
+relation student_profiles_applications = student_profiles . applications(student_id, id)
+relation student_profiles_portfolio_items = student_profiles . portfolio_items(student_id, id)
+relation faculty_admins_faculties = faculty_admins . faculties(id, university_id)
+
+
+relation fa_applicants = faculty_admins . programs(faculty_id, id) . applications(program_id, id) . applications(id, student_id)
+relation ua_applicants = profiles_by_role . faculties(university_id, id) . programs(faculty_id, id) . applications(program_id, id) . applications(id, student_id)
+relation uni_faculties = profiles_id_university_id . faculties(university_id, id)
+
+rules {
+  R1 policy faculty_admins_can_update_applications_to_their_faculty on applications: anon update permissive using faculty_admins_programs(@uid, program_id)
+  R2 policy faculty_admins_can_update_applications_to_their_f_authenticated on applications: authenticated update permissive using faculty_admins_programs(@uid, program_id)
+  R3 policy faculty_admins_can_view_applications_to_their_faculty on applications: anon select permissive using faculty_admins_programs(@uid, program_id)
+  R4 policy faculty_admins_can_view_applications_to_their_fac_authenticated on applications: authenticated select permissive using faculty_admins_programs(@uid, program_id)
+  R5 policy students_can_insert_applications on applications: anon insert permissive check student_profiles(@uid, student_id)
+  R6 policy students_can_insert_applications_authenticated on applications: authenticated insert permissive check student_profiles(@uid, student_id)
+  R7 policy students_can_update_own_applications on applications: anon update permissive using student_profiles(@uid, student_id)
+  R8 policy students_can_update_own_applications_authenticated on applications: authenticated update permissive using student_profiles(@uid, student_id)
+  R9 policy students_can_view_own_applications on applications: anon select permissive using student_profiles(@uid, student_id)
+  R10 policy students_can_view_own_applications_authenticated on applications: authenticated select permissive using student_profiles(@uid, student_id)
+  R11 policy super_admins_have_full_access_to_applications on applications: anon all permissive using profiles(@uid, 'super_admin')
+  R12 policy super_admins_have_full_access_to_applications_authenticated on applications: authenticated all permissive using profiles(@uid, 'super_admin')
+  R13 policy uni_admins_can_update_applications_to_their_university on applications: anon update permissive using profiles_by_role_programs(@uid, program_id)
+  R14 policy uni_admins_can_update_applications_to_their_unive_authenticated on applications: authenticated update permissive using profiles_by_role_programs(@uid, program_id)
+  R15 policy uni_admins_can_view_applications_to_their_university on applications: anon select permissive using profiles_by_role_programs(@uid, program_id)
+  R16 policy uni_admins_can_view_applications_to_their_univers_authenticated on applications: authenticated select permissive using profiles_by_role_programs(@uid, program_id)
+  R17 policy faculty_admins_can_view_their_assigned_faculties on faculties: anon select permissive using faculty_admins(@uid, id)
+  R18 policy faculty_admins_can_view_their_assigned_faculties_authenticated on faculties: authenticated select permissive using faculty_admins(@uid, id)
+  R19 policy students_can_view_all_faculties on faculties: anon select permissive using profiles(@uid, 'student')
+  R20 policy students_can_view_all_faculties_authenticated on faculties: authenticated select permissive using profiles(@uid, 'student')
+  R21 policy super_admins_have_full_access_to_faculties on faculties: anon all permissive using profiles(@uid, 'super_admin')
+  R22 policy super_admins_have_full_access_to_faculties_authenticated on faculties: authenticated all permissive using profiles(@uid, 'super_admin')
+  R23 policy uni_admins_can_manage_faculties_in_their_university on faculties: anon all permissive using profiles_by_role(@uid, university_id)
+  R24 policy uni_admins_can_manage_faculties_in_their_universi_authenticated on faculties: authenticated all permissive using profiles_by_role(@uid, university_id)
+  R25 policy faculty_admins_can_view_their_own_assignments on faculty_admins: anon select permissive using user_id = @uid
+  R26 policy faculty_admins_can_view_their_own_assignments_authenticated on faculty_admins: authenticated select permissive using user_id = @uid
+  R27 policy super_admins_have_full_access_to_faculty_admins on faculty_admins: anon all permissive using profiles(@uid, 'super_admin')
+  R28 policy super_admins_have_full_access_to_faculty_admins_authenticated on faculty_admins: authenticated all permissive using profiles(@uid, 'super_admin')
+  R29 policy uni_admins_can_manage_faculty_admins_in_their_university on faculty_admins: anon all permissive using profiles_by_role_faculties(@uid, faculty_id)
+  R30 policy uni_admins_can_manage_faculty_admins_in_their_uni_authenticated on faculty_admins: authenticated all permissive using profiles_by_role_faculties(@uid, faculty_id)
+  R31 policy faculty_admins_can_manage_interview_slots_in_their_faculty on interview_slots: anon all permissive using faculty_admins_programs(@uid, program_id)
+  R32 policy faculty_admins_can_manage_interview_slots_in_thei_authenticated on interview_slots: authenticated all permissive using faculty_admins_programs(@uid, program_id)
+  R33 policy students_can_view_available_or_their_booked_interview_slots on interview_slots: anon select permissive using status = 'available' or student_profiles_applications(@uid, application_id)
+  R34 policy students_can_view_available_or_their_booked_inter_authenticated on interview_slots: authenticated select permissive using status = 'available' or student_profiles_applications(@uid, application_id)
+  R35 policy super_admins_have_full_access_to_interview_slots on interview_slots: anon all permissive using profiles(@uid, 'super_admin')
+  R36 policy super_admins_have_full_access_to_interview_slots_authenticated on interview_slots: authenticated all permissive using profiles(@uid, 'super_admin')
+  R37 policy uni_admins_can_manage_interview_slots_in_their_university on interview_slots: anon all permissive using profiles_by_role_programs(@uid, program_id)
+  R38 policy uni_admins_can_manage_interview_slots_in_their_un_authenticated on interview_slots: authenticated all permissive using profiles_by_role_programs(@uid, program_id)
+  R39 policy admins_can_manage_invites on invites: anon all permissive using (profiles(@uid, 'faculty_admin') or profiles(@uid, 'uni_admin'))
+  R40 policy admins_can_manage_invites_authenticated on invites: authenticated all permissive using (profiles(@uid, 'faculty_admin') or profiles(@uid, 'uni_admin'))
+  R41 policy anyone_can_view_invite_by_token on invites: anon select permissive using true
+  R42 policy anyone_can_view_invite_by_token_authenticated on invites: authenticated select permissive using true
+  R43 policy super_admins_can_manage_all_invites on invites: anon all permissive using profiles(@uid, 'super_admin')
+  R44 policy super_admins_can_manage_all_invites_authenticated on invites: authenticated all permissive using profiles(@uid, 'super_admin')
+  R45 policy uni_admins_can_manage_invites_for_their_university on invites: anon all permissive using profiles(@uid, 'uni_admin') and (faculty_id is null or uni_faculties(@uid, faculty_id))
+  R46 policy uni_admins_can_manage_invites_for_their_universit_authenticated on invites: authenticated all permissive using profiles(@uid, 'uni_admin') and (faculty_id is null or uni_faculties(@uid, faculty_id))
+  R47 policy faculty_admins_can_view_portfolio_files on portfolio_item_files: anon select permissive using (profiles(@uid, 'faculty_admin') or profiles(@uid, 'uni_admin'))
+  R48 policy faculty_admins_can_view_portfolio_files_authenticated on portfolio_item_files: authenticated select permissive using (profiles(@uid, 'faculty_admin') or profiles(@uid, 'uni_admin'))
+  R49 policy students_can_manage_own_portfolio_files on portfolio_item_files: anon all permissive using student_profiles_portfolio_items(@uid, item_id)
+  R50 policy students_can_manage_own_portfolio_files_authenticated on portfolio_item_files: authenticated all permissive using student_profiles_portfolio_items(@uid, item_id)
+  R51 policy faculty_admins_can_view_portfolio_items on portfolio_items: anon select permissive using (profiles(@uid, 'faculty_admin') or profiles(@uid, 'uni_admin'))
+  R52 policy faculty_admins_can_view_portfolio_items_authenticated on portfolio_items: authenticated select permissive using (profiles(@uid, 'faculty_admin') or profiles(@uid, 'uni_admin'))
+  R53 policy students_can_manage_own_portfolio_items on portfolio_items: anon all permissive using student_profiles(@uid, student_id)
+  R54 policy students_can_manage_own_portfolio_items_authenticated on portfolio_items: authenticated all permissive using student_profiles(@uid, student_id)
+  R55 policy super_admins_can_update_all_profiles on profiles: anon update permissive using profiles(@uid, 'super_admin')
+  R56 policy super_admins_can_update_all_profiles_authenticated on profiles: authenticated update permissive using profiles(@uid, 'super_admin')
+  R57 policy super_admins_can_view_all_profiles on profiles: anon select permissive using profiles(@uid, 'super_admin')
+  R58 policy super_admins_can_view_all_profiles_authenticated on profiles: authenticated select permissive using profiles(@uid, 'super_admin')
+  R59 policy users_can_update_own_profile on profiles: anon update permissive using id = @uid
+  R60 policy users_can_update_own_profile_authenticated on profiles: authenticated update permissive using id = @uid
+  R61 policy users_can_view_own_profile on profiles: anon select permissive using id = @uid
+  R62 policy users_can_view_own_profile_authenticated on profiles: authenticated select permissive using id = @uid
+  R63 policy faculty_admins_can_manage_program_requirements_in_their_faculty on program_requirements: anon all permissive using faculty_admins_programs(@uid, program_id)
+  R64 policy faculty_admins_can_manage_program_requirements_in_authenticated on program_requirements: authenticated all permissive using faculty_admins_programs(@uid, program_id)
+  R65 policy students_can_view_all_program_requirements on program_requirements: anon select permissive using profiles(@uid, 'student')
+  R66 policy students_can_view_all_program_requirements_authenticated on program_requirements: authenticated select permissive using profiles(@uid, 'student')
+  R67 policy super_admins_have_full_access_to_program_requirements on program_requirements: anon all permissive using profiles(@uid, 'super_admin')
+  R68 policy super_admins_have_full_access_to_program_requirem_authenticated on program_requirements: authenticated all permissive using profiles(@uid, 'super_admin')
+  R69 policy uni_admins_can_manage_program_requirements_in_their_university on program_requirements: anon all permissive using profiles_by_role_programs(@uid, program_id)
+  R70 policy uni_admins_can_manage_program_requirements_in_the_authenticated on program_requirements: authenticated all permissive using profiles_by_role_programs(@uid, program_id)
+  R71 policy faculty_admins_can_manage_programs_in_their_faculty on programs: anon all permissive using faculty_admins(@uid, faculty_id)
+  R72 policy faculty_admins_can_manage_programs_in_their_facul_authenticated on programs: authenticated all permissive using faculty_admins(@uid, faculty_id)
+  R73 policy students_can_view_all_programs on programs: anon select permissive using profiles(@uid, 'student')
+  R74 policy students_can_view_all_programs_authenticated on programs: authenticated select permissive using profiles(@uid, 'student')
+  R75 policy super_admins_have_full_access_to_programs on programs: anon all permissive using profiles(@uid, 'super_admin')
+  R76 policy super_admins_have_full_access_to_programs_authenticated on programs: authenticated all permissive using profiles(@uid, 'super_admin')
+  R77 policy uni_admins_can_manage_programs_in_their_university on programs: anon all permissive using profiles_by_role_faculties(@uid, faculty_id)
+  R78 policy uni_admins_can_manage_programs_in_their_universit_authenticated on programs: authenticated all permissive using profiles_by_role_faculties(@uid, faculty_id)
+  R79 policy admins_can_view_student_documents_for_their_applicants on student_documents: anon select permissive using (fa_applicants(@uid, student_id) or ua_applicants(@uid, student_id))
+  R80 policy admins_can_view_student_documents_for_their_appli_authenticated on student_documents: authenticated select permissive using (fa_applicants(@uid, student_id) or ua_applicants(@uid, student_id))
+  R81 policy students_can_manage_own_documents on student_documents: anon all permissive using student_profiles(@uid, student_id)
+  R82 policy students_can_manage_own_documents_authenticated on student_documents: authenticated all permissive using student_profiles(@uid, student_id)
+  R83 policy super_admins_can_view_all_student_documents on student_documents: anon select permissive using profiles(@uid, 'super_admin')
+  R84 policy super_admins_can_view_all_student_documents_authenticated on student_documents: authenticated select permissive using profiles(@uid, 'super_admin')
+  R85 policy admins_can_view_student_education_for_their_applicants on student_education: anon select permissive using (fa_applicants(@uid, student_id) or ua_applicants(@uid, student_id))
+  R86 policy admins_can_view_student_education_for_their_appli_authenticated on student_education: authenticated select permissive using (fa_applicants(@uid, student_id) or ua_applicants(@uid, student_id))
+  R87 policy students_can_manage_own_education on student_education: anon all permissive using student_profiles(@uid, student_id)
+  R88 policy students_can_manage_own_education_authenticated on student_education: authenticated all permissive using student_profiles(@uid, student_id)
+  R89 policy super_admins_can_view_all_student_education on student_education: anon select permissive using profiles(@uid, 'super_admin')
+  R90 policy super_admins_can_view_all_student_education_authenticated on student_education: authenticated select permissive using profiles(@uid, 'super_admin')
+  R91 policy faculty_admins_can_view_student_family_info on student_family: anon select permissive using (profiles(@uid, 'faculty_admin') or profiles(@uid, 'uni_admin'))
+  R92 policy faculty_admins_can_view_student_family_info_authenticated on student_family: authenticated select permissive using (profiles(@uid, 'faculty_admin') or profiles(@uid, 'uni_admin'))
+  R93 policy students_can_manage_own_family_info on student_family: anon all permissive using student_profiles(@uid, student_id)
+  R94 policy students_can_manage_own_family_info_authenticated on student_family: authenticated all permissive using student_profiles(@uid, student_id)
+  R95 policy admins_can_view_student_portfolios_for_their_applicants on student_portfolios: anon select permissive using (fa_applicants(@uid, student_id) or ua_applicants(@uid, student_id))
+  R96 policy admins_can_view_student_portfolios_for_their_appl_authenticated on student_portfolios: authenticated select permissive using (fa_applicants(@uid, student_id) or ua_applicants(@uid, student_id))
+  R97 policy students_can_manage_own_portfolios on student_portfolios: anon all permissive using student_profiles(@uid, student_id)
+  R98 policy students_can_manage_own_portfolios_authenticated on student_portfolios: authenticated all permissive using student_profiles(@uid, student_id)
+  R99 policy super_admins_can_view_all_student_portfolios on student_portfolios: anon select permissive using profiles(@uid, 'super_admin')
+  R100 policy super_admins_can_view_all_student_portfolios_authenticated on student_portfolios: authenticated select permissive using profiles(@uid, 'super_admin')
+  R101 policy admins_can_view_student_profiles on student_profiles: anon select permissive using (fa_applicants(@uid, id) or ua_applicants(@uid, id))
+  R102 policy admins_can_view_student_profiles_authenticated on student_profiles: authenticated select permissive using (fa_applicants(@uid, id) or ua_applicants(@uid, id))
+  R103 policy admins_can_view_student_profiles_who_applied_to_their_programs on student_profiles: anon select permissive using (fa_applicants(@uid, id) or ua_applicants(@uid, id))
+  R104 policy admins_can_view_student_profiles_who_applied_to_t_authenticated on student_profiles: authenticated select permissive using (fa_applicants(@uid, id) or ua_applicants(@uid, id))
+  R105 policy students_can_insert_own_student_profile on student_profiles: anon insert permissive check user_id = @uid
+  R106 policy students_can_insert_own_student_profile_authenticated on student_profiles: authenticated insert permissive check user_id = @uid
+  R107 policy students_can_update_own_student_profile on student_profiles: anon update permissive using user_id = @uid
+  R108 policy students_can_update_own_student_profile_authenticated on student_profiles: authenticated update permissive using user_id = @uid
+  R109 policy students_can_view_own_student_profile on student_profiles: anon select permissive using user_id = @uid
+  R110 policy students_can_view_own_student_profile_authenticated on student_profiles: authenticated select permissive using user_id = @uid
+  R111 policy super_admins_can_view_all_student_profiles on student_profiles: anon select permissive using profiles(@uid, 'super_admin')
+  R112 policy super_admins_can_view_all_student_profiles_authenticated on student_profiles: authenticated select permissive using profiles(@uid, 'super_admin')
+  R113 policy admins_can_view_student_scores_for_their_applicants on student_scores: anon select permissive using (fa_applicants(@uid, student_id) or ua_applicants(@uid, student_id))
+  R114 policy admins_can_view_student_scores_for_their_applican_authenticated on student_scores: authenticated select permissive using (fa_applicants(@uid, student_id) or ua_applicants(@uid, student_id))
+  R115 policy students_can_manage_own_scores on student_scores: anon all permissive using student_profiles(@uid, student_id)
+  R116 policy students_can_manage_own_scores_authenticated on student_scores: authenticated all permissive using student_profiles(@uid, student_id)
+  R117 policy super_admins_can_view_all_student_scores on student_scores: anon select permissive using profiles(@uid, 'super_admin')
+  R118 policy super_admins_can_view_all_student_scores_authenticated on student_scores: authenticated select permissive using profiles(@uid, 'super_admin')
+  R119 policy faculty_admins_can_view_student_subject_scores on student_subject_scores: anon select permissive using (profiles(@uid, 'faculty_admin') or profiles(@uid, 'uni_admin'))
+  R120 policy faculty_admins_can_view_student_subject_scores_authenticated on student_subject_scores: authenticated select permissive using (profiles(@uid, 'faculty_admin') or profiles(@uid, 'uni_admin'))
+  R121 policy students_can_manage_own_subject_scores on student_subject_scores: anon all permissive using student_profiles(@uid, student_id)
+  R122 policy students_can_manage_own_subject_scores_authenticated on student_subject_scores: authenticated all permissive using student_profiles(@uid, student_id)
+  R123 policy faculty_admins_can_view_their_university on universities: anon select permissive using faculty_admins_faculties(@uid, id)
+  R124 policy faculty_admins_can_view_their_university_authenticated on universities: authenticated select permissive using faculty_admins_faculties(@uid, id)
+  R125 policy students_can_view_all_universities on universities: anon select permissive using profiles(@uid, 'student')
+  R126 policy students_can_view_all_universities_authenticated on universities: authenticated select permissive using profiles(@uid, 'student')
+  R127 policy super_admins_have_full_access_to_universities on universities: anon all permissive using profiles(@uid, 'super_admin')
+  R128 policy super_admins_have_full_access_to_universities_authenticated on universities: authenticated all permissive using profiles(@uid, 'super_admin')
+  R129 policy uni_admins_can_update_their_own_university on universities: anon update permissive using profiles_by_role(@uid, id)
+  R130 policy uni_admins_can_update_their_own_university_authenticated on universities: authenticated update permissive using profiles_by_role(@uid, id)
+  R131 policy uni_admins_can_view_their_own_university on universities: anon select permissive using profiles_by_role(@uid, id)
+  R132 policy uni_admins_can_view_their_own_university_authenticated on universities: authenticated select permissive using profiles_by_role(@uid, id)
+}
+
+properties {
+}

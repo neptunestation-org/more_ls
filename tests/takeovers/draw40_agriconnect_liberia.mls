@@ -1,0 +1,145 @@
+mls 0.1
+comment 'imported by mls import from schema ''public'' on 2026-12-01: 6 tables (6 adopted, 0 observed), 24 policy and CHECK expressions lifted into the fragment, 2 opaque blocks; see the import notes for what was left out'
+
+identity supabase { uid: auth.uid uuid unset for anon }
+roles anon, authenticated
+
+table _rls_test_results adopted {
+  test_name text,
+  result text,
+  detail text;
+  assume ('rls not_forced')
+}
+
+table enquiries adopted {
+  id uuid not null default fresh,
+  product_id uuid not null,
+  buyer_id uuid not null,
+  farmer_id uuid,
+  message text not null default '',
+  quantity_requested text not null default '',
+  status text not null default 'pending',
+  contact_phone text not null default '',
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table farmer_payment_profiles adopted {
+  id uuid not null default fresh,
+  farmer_id uuid not null,
+  provider text not null,
+  mobile_money_number text not null,
+  recipient_name text not null,
+  payment_instructions text,
+  is_active bool not null default true,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  unique (farmer_id, provider);
+  assume ('rls not_forced')
+}
+
+table payments adopted {
+  id uuid not null default fresh,
+  enquiry_id uuid not null,
+  buyer_id uuid not null,
+  farmer_id uuid not null,
+  agreed_amount_lrd numeric(12, 2) not null,
+  provider text not null,
+  status text not null default 'not_started',
+  transaction_reference text,
+  farmer_confirmed_at timestamp,
+  buyer_reported_at timestamp,
+  cancelled_at timestamp,
+  disputed_at timestamp,
+  dispute_note text,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  unique (enquiry_id);
+  assume ('rls not_forced')
+}
+
+table products adopted {
+  id uuid not null default fresh,
+  name text not null,
+  category text not null,
+  unit text not null default 'kg',
+  quantity_available int not null default 0,
+  farmer_name text not null,
+  county text not null,
+  "description" text not null default '',
+  image_url text not null default '',
+  quality_grade text not null default 'Grade A',
+  is_organic bool not null default false,
+  contact_phone text not null default '',
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now,
+  farmer_id uuid;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table profiles adopted {
+  id uuid not null,
+  email text not null,
+  full_name text not null default '',
+  role text not null default 'buyer',
+  county text not null default '',
+  phone text not null default '',
+  bio text not null default '',
+  avatar_url text not null default '',
+  verified bool not null default false,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+relation profiles = profiles(id, role)
+relation contacted = enquiries(buyer_id, id) where status in ('contacted', 'closed')
+relation contacted_farmers = contacted . enquiries(id, farmer_id)
+relation my_enquiries = enquiries(buyer_id, id)
+relation enquiry_farmer = enquiries(id, farmer_id)
+
+
+rules {
+  X1 inclusion payment_enquiry_farmer on payments: (enquiry_id, farmer_id) in enquiry_farmer on_delete restrict
+  R1 policy _rls_test_all on _rls_test_results: anon all permissive using true
+  R2 policy _rls_test_all_authenticated on _rls_test_results: authenticated all permissive using true
+  R3 policy enquiries_delete_buyer on enquiries: authenticated delete permissive using buyer_id = @uid
+  R4 policy enquiries_insert_buyer on enquiries: authenticated insert permissive check buyer_id = @uid
+  R5 policy enquiries_select_parties on enquiries: authenticated select permissive using buyer_id = @uid or farmer_id = @uid
+  R6 policy enquiries_update_farmer_status on enquiries: authenticated update permissive using farmer_id = @uid
+  R7 column_rule enquiries_authenticated_write on enquiries: authenticated write status, updated_at
+  R8 check enquiries_status_check on enquiries: status in ('pending', 'contacted', 'closed')
+  R9 policy fpp_delete_own_farmer on farmer_payment_profiles: authenticated delete permissive using farmer_id = @uid
+  R10 policy fpp_insert_own_farmer on farmer_payment_profiles: authenticated insert permissive check farmer_id = @uid and profiles(@uid, 'farmer')
+  R11 policy fpp_select_owner_or_related_buyer on farmer_payment_profiles: authenticated select permissive using farmer_id = @uid or contacted_farmers(@uid, farmer_id)
+  R12 policy fpp_update_own_farmer on farmer_payment_profiles: authenticated update permissive using farmer_id = @uid
+  R13 column_rule farmer_payment_profiles_authenticated_write on farmer_payment_profiles: authenticated write is_active, mobile_money_number, payment_instructions, recipient_name, updated_at
+  R14 check farmer_payment_profiles_provider_check on farmer_payment_profiles: provider in ('orange_money', 'mtn_momo')
+  R15 policy payments_insert_buyer on payments: authenticated insert permissive check buyer_id = @uid and my_enquiries(@uid, enquiry_id)
+  R16 policy payments_select_parties on payments: authenticated select permissive using buyer_id = @uid or farmer_id = @uid
+  R17 policy payments_update_parties on payments: authenticated update permissive using buyer_id = @uid or farmer_id = @uid check (buyer_id = @uid or farmer_id = @uid) and (buyer_id = @uid and status in ('reported', 'cancelled') or farmer_id = @uid and status in ('confirmed', 'disputed', 'cancelled'))
+  R18 column_rule payments_authenticated_write on payments: authenticated write buyer_reported_at, cancelled_at, dispute_note, disputed_at, farmer_confirmed_at, status, transaction_reference, updated_at
+  R19 check payments_agreed_amount_lrd_check on payments: agreed_amount_lrd > 0
+  R20 check payments_provider_check on payments: provider in ('orange_money', 'mtn_momo')
+  R21 check payments_status_check on payments: status in ('not_started', 'reported', 'confirmed', 'disputed', 'cancelled')
+  R22 policy anon_select_products on products: anon select permissive using true
+  R23 policy anon_select_products_authenticated on products: authenticated select permissive using true
+  R24 policy products_delete_own on products: authenticated delete permissive using farmer_id = @uid and profiles(@uid, 'farmer')
+  R25 policy products_insert_own on products: authenticated insert permissive check farmer_id = @uid and profiles(@uid, 'farmer')
+  R26 policy products_update_own on products: authenticated update permissive using farmer_id = @uid and profiles(@uid, 'farmer')
+  R27 policy profiles_delete_own on profiles: authenticated delete permissive using id = @uid
+  R28 policy profiles_select_public on profiles: anon select permissive using true
+  R29 policy profiles_select_public_authenticated on profiles: authenticated select permissive using true
+  R30 policy profiles_update_own on profiles: authenticated update permissive using id = @uid
+  R31 column_rule profiles_authenticated_write on profiles: authenticated write avatar_url, bio, county, full_name, phone, updated_at
+  R32 check profiles_role_check on profiles: role in ('farmer', 'buyer')
+}
+
+properties {
+}

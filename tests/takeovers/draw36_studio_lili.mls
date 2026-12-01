@@ -1,0 +1,795 @@
+mls 0.1
+comment 'imported by mls import from schema ''public'' on 2026-12-01: 44 tables (44 adopted, 0 observed), 50 policy and CHECK expressions lifted into the fragment, 78 opaque blocks; see the import notes for what was left out'
+
+identity supabase { uid: auth.uid uuid; aal: jwt.claims.aal text }
+roles authenticated
+
+table assistant_journal adopted {
+  id bigint not null default fresh,
+  personne_id uuid,
+  demande text not null,
+  reponse text,
+  cree_le timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table banque_liaisons adopted {
+  id uuid not null default fresh,
+  fournisseur text not null default 'revolut',
+  cle_api text,
+  nom text,
+  derniere_synchro timestamp,
+  derniere_erreur text,
+  cree_le timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table banque_operations adopted {
+  id text not null,
+  liaison_id uuid,
+  compte text,
+  date timestamp not null,
+  devise text not null default 'EUR',
+  libelle text,
+  contrepartie text,
+  reference text,
+  type text,
+  etat text,
+  facture_id uuid,
+  categorie text,
+  cree_le timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table briefs adopted {
+  espace_id uuid not null,
+  cible text,
+  ton text,
+  mots_oui text[] not null,
+  mots_non text[] not null,
+  objectifs text,
+  visibilite text not null default 'partage',
+  modifie_le timestamp not null default @now;
+  primary_key (espace_id);
+  assume ('rls not_forced')
+}
+
+table briefs_jour adopted {
+  jour date not null,
+  contenu text not null,
+  par_ia bool not null default false,
+  cree_le timestamp not null default @now;
+  primary_key (jour);
+  assume ('rls not_forced')
+}
+
+table commentaires adopted {
+  id uuid not null default fresh,
+  publication_id uuid not null,
+  parent_id uuid,
+  auteur_id uuid default @uid,
+  cible text not null default 'general',
+  media_id uuid,
+  numero int,
+  version int,
+  contenu text not null,
+  resolu bool not null default false,
+  visibilite text not null default 'partage',
+  cree_le timestamp not null default @now,
+  modifie_le timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced', 'inlined function est_proprietaire() md5 43f1806e982992c6071159bc76fc65ab', 'inlined function peut_lire_publication(uuid) md5 c6355fe31b3a40d71be099235bf8fde0')
+}
+
+table comptes adopted {
+  id uuid not null default fresh,
+  espace_id uuid not null,
+  reseau text not null,
+  nom_affiche text not null,
+  identifiant text,
+  avatar_path text;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table comptes_mail adopted {
+  id uuid not null default fresh,
+  personne_id uuid not null,
+  fournisseur text not null default 'google',
+  email text not null,
+  refresh_token text,
+  jeton_acces text,
+  jeton_expire_le timestamp,
+  droits text,
+  derniere_erreur text,
+  cree_le timestamp not null default @now;
+  primary_key (id);
+  unique (email);
+  assume ('rls not_forced')
+}
+
+table devis adopted {
+  id uuid not null default fresh,
+  espace_id uuid,
+  prospect_id uuid,
+  numero text,
+  objet text not null,
+  statut text not null default 'brouillon',
+  date_devis date,
+  valable_jusque date,
+  pdf_path text,
+  cree_le timestamp not null default @now,
+  reference text;
+  primary_key (id);
+  unique (numero);
+  assume ('rls not_forced')
+}
+
+table devis_codes adopted {
+  devis_id uuid not null,
+  personne_id uuid not null,
+  code_hash text not null,
+  email text not null,
+  expire_le timestamp not null,
+  cree_le timestamp not null default @now,
+  envois_depuis timestamp not null default @now;
+  primary_key (devis_id, personne_id);
+  assume ('rls not_forced')
+}
+
+table devis_signatures adopted {
+  devis_id uuid not null,
+  personne_id uuid,
+  nom_signataire text not null,
+  signature text not null,
+  empreinte text not null,
+  ip text,
+  agent text,
+  signe_le timestamp not null default @now,
+  email_verifie text,
+  code_verifie_le timestamp;
+  primary_key (devis_id);
+  assume ('rls not_forced')
+}
+
+table diffusions adopted {
+  id uuid not null default fresh,
+  publication_id uuid not null,
+  reseau text not null,
+  compte_id uuid,
+  etat text not null default 'programmee',
+  prevue_le timestamp not null default @now,
+  conteneur text,
+  meta_media_id text,
+  lien text,
+  erreur text,
+  tentatives int not null default 0,
+  publiee_le timestamp,
+  cree_par uuid default @uid,
+  cree_le timestamp not null default @now,
+  modifie_le timestamp not null default @now;
+  primary_key (id);
+  unique (publication_id, reseau);
+  assume ('rls not_forced')
+}
+
+table espaces adopted {
+  id uuid not null default fresh,
+  slug text not null,
+  nom text not null,
+  statut text not null default 'actif',
+  couleur text not null default '#1E1A17',
+  logo_path text,
+  couverture_path text,
+  reseaux text[] not null,
+  notion_id text,
+  cree_le timestamp not null default @now,
+  modifie_le timestamp not null default @now,
+  metier text,
+  vue_client text not null default 'classique';
+  primary_key (id);
+  unique (notion_id);
+  unique (slug);
+  assume ('rls not_forced')
+}
+
+table espaces_prive adopted {
+  espace_id uuid not null,
+  raison_sociale text,
+  adresse text,
+  email_facturation text,
+  siret text,
+  type_contrat text,
+  note_interne text,
+  notion_id text,
+  tva_intra text,
+  facture_auto bool not null default false,
+  facture_libelle text;
+  primary_key (espace_id);
+  assume ('rls not_forced')
+}
+
+table factures adopted {
+  id uuid not null default fresh,
+  espace_id uuid,
+  numero int,
+  objet text,
+  periode text,
+  statut text not null default 'brouillon',
+  date_facture date,
+  echeance date,
+  payee_le date,
+  viree bool not null default false,
+  pdf_path text,
+  notion_id text,
+  cree_le timestamp not null default @now,
+  reference text,
+  envoyee_le timestamp,
+  relancee_le timestamp,
+  auto_mois text;
+  primary_key (id);
+  unique (notion_id);
+  unique (numero);
+  assume ('rls not_forced')
+}
+
+table journal adopted {
+  id bigint not null default fresh,
+  espace_id uuid,
+  acteur_id uuid,
+  action text not null,
+  objet_type text,
+  objet_id uuid,
+  visibilite text not null default 'partage',
+  cree_le timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table mails_programmes adopted {
+  id uuid not null default fresh,
+  personne_id uuid not null,
+  envoyer_le timestamp not null,
+  statut text not null default 'prevu',
+  erreur text,
+  envoye_le timestamp,
+  cree_le timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table medias adopted {
+  id uuid not null default fresh,
+  espace_id uuid not null,
+  chemin text not null,
+  type text not null default 'image',
+  mime text,
+  nom_fichier text,
+  taille bigint,
+  largeur int,
+  hauteur int,
+  apercu_chemin text,
+  dossier text,
+  etiquettes text[] not null,
+  depose_par uuid default @uid,
+  visibilite text not null default 'partage',
+  corbeille_le timestamp,
+  notion_id text,
+  cree_le timestamp not null default @now;
+  primary_key (id);
+  unique (chemin);
+  assume ('rls not_forced')
+}
+
+table membres adopted {
+  espace_id uuid not null,
+  personne_id uuid not null,
+  role text not null default 'client',
+  fonction text,
+  notifier_mail bool not null default true,
+  cree_le timestamp not null default @now;
+  primary_key (espace_id, personne_id);
+  assume ('rls not_forced')
+}
+
+table messages adopted {
+  id uuid not null default fresh,
+  espace_id uuid not null,
+  auteur_id uuid default @uid,
+  contenu text not null,
+  cree_le timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table meta_application adopted {
+  id bool not null default true,
+  app_id text,
+  app_secret text,
+  config_id text,
+  modifie_le timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table meta_comptes adopted {
+  id uuid not null default fresh,
+  liaison_id uuid,
+  reseau text not null,
+  meta_id text not null,
+  page_id text,
+  nom text,
+  identifiant text,
+  photo_url text,
+  jeton_page text,
+  espace_id uuid,
+  cree_le timestamp not null default @now,
+  modifie_le timestamp not null default @now;
+  primary_key (id);
+  unique (reseau, meta_id);
+  assume ('rls not_forced')
+}
+
+table meta_liaison adopted {
+  id uuid not null default fresh,
+  personne_id uuid default @uid,
+  meta_user_id text,
+  nom text,
+  jeton text,
+  expire_le timestamp,
+  derniere_erreur text,
+  cree_le timestamp not null default @now,
+  modifie_le timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table notes_internes adopted {
+  id uuid not null default fresh,
+  espace_id uuid not null,
+  publication_id uuid,
+  contenu text not null,
+  cree_le timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table notifications adopted {
+  id bigint not null default fresh,
+  personne_id uuid not null,
+  journal_id bigint,
+  lue_le timestamp,
+  mail_le timestamp,
+  push_le timestamp,
+  cree_le timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table operations adopted {
+  id uuid not null default fresh,
+  espace_id uuid not null,
+  libelle text not null,
+  debut date,
+  fin date,
+  couleur text,
+  visibilite text not null default 'partage',
+  notion_id text;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table partages adopted {
+  objet_type text not null,
+  objet_id uuid not null,
+  personne_id uuid not null,
+  cree_le timestamp not null default @now;
+  primary_key (objet_type, objet_id, personne_id);
+  assume ('rls not_forced')
+}
+
+table partenaires adopted {
+  id uuid not null default fresh,
+  espace_id uuid,
+  nom text not null,
+  compte text,
+  reseau text,
+  audience int,
+  contact text,
+  statut text not null default 'repere',
+  contreparties text,
+  visibilite text not null default 'interne',
+  cree_le timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table personnes adopted {
+  id uuid not null,
+  nom text not null default '',
+  email text,
+  avatar_path text,
+  role text not null default 'client',
+  cree_le timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table prospects adopted {
+  id uuid not null default fresh,
+  nom text not null,
+  contact text,
+  email text,
+  telephone text,
+  source text,
+  etape text not null default 'contact',
+  notes text,
+  prochaine_action text,
+  prochaine_action_le date,
+  espace_id uuid,
+  cree_le timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table publication_medias adopted {
+  publication_id uuid not null,
+  media_id uuid not null;
+  primary_key (publication_id, media_id);
+  assume ('rls not_forced', 'inlined function est_proprietaire() md5 43f1806e982992c6071159bc76fc65ab', 'inlined function peut_lire_publication(uuid) md5 c6355fe31b3a40d71be099235bf8fde0')
+}
+
+table publications adopted {
+  id uuid not null default fresh,
+  espace_id uuid not null,
+  titre text not null default '',
+  reseaux text[] not null,
+  compte_id uuid,
+  format text not null default 'post',
+  date_prevue timestamp,
+  fin timestamp,
+  legende text not null default '',
+  hashtags text[] not null,
+  mentions text[] not null,
+  lien text,
+  script text,
+  statut text not null default 'idee',
+  etapes text[] not null,
+  etiquettes text[] not null,
+  operation_id uuid,
+  lien_en_ligne text,
+  rang_grille int,
+  auteur_id uuid,
+  visibilite text not null default 'interne',
+  version_courante int not null default 0,
+  envoye_le timestamp,
+  valide_par uuid,
+  valide_le timestamp,
+  corbeille_le timestamp,
+  notion_id text,
+  cree_le timestamp not null default @now,
+  modifie_le timestamp not null default @now;
+  primary_key (id);
+  unique (notion_id);
+  assume ('rls not_forced')
+}
+
+table push_abonnements adopted {
+  endpoint text not null,
+  personne_id uuid not null,
+  appareil text,
+  cree_le timestamp not null default @now;
+  primary_key (endpoint);
+  assume ('rls not_forced')
+}
+
+table rapports adopted {
+  id uuid not null default fresh,
+  espace_id uuid not null,
+  mois date not null,
+  reseau text not null,
+  abonnes int,
+  portee int,
+  impressions int,
+  interactions int,
+  commentaire text,
+  source text not null default 'saisie',
+  visibilite text not null default 'interne';
+  primary_key (id);
+  unique (espace_id, mois, reseau);
+  assume ('rls not_forced')
+}
+
+table reglages adopted {
+  cle text not null,
+  modifie_le timestamp not null default @now;
+  primary_key (cle);
+  assume ('rls not_forced')
+}
+
+table rendez_vous adopted {
+  id uuid not null default fresh,
+  espace_id uuid,
+  titre text not null,
+  debut timestamp not null,
+  fin timestamp,
+  lieu text,
+  notes text,
+  cree_par uuid default @uid,
+  cree_le timestamp not null default @now,
+  modifie_le timestamp not null default @now,
+  partage bool not null default false;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table securite_alertes adopted {
+  id bigint not null default fresh,
+  cle text not null,
+  niveau text not null,
+  titre text not null,
+  vu_le timestamp,
+  cree_le timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table securite_evenements adopted {
+  id bigint not null default fresh,
+  type text not null,
+  compte text,
+  compte_empreinte text,
+  ip text,
+  agent text,
+  cree_le timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table signature_images adopted {
+  cle text not null,
+  personne_id uuid not null default @uid,
+  type text not null,
+  contenu text not null,
+  cree_le timestamp not null default @now;
+  primary_key (cle);
+  assume ('rls not_forced')
+}
+
+table taches adopted {
+  id uuid not null default fresh,
+  espace_id uuid,
+  publication_id uuid,
+  titre text not null,
+  notes text,
+  statut text not null default 'a-faire',
+  echeance date,
+  priorite text not null default 'moyenne',
+  categorie text,
+  fait_le timestamp,
+  notion_id text,
+  cree_le timestamp not null default @now;
+  primary_key (id);
+  unique (notion_id);
+  assume ('rls not_forced')
+}
+
+table temps adopted {
+  id uuid not null default fresh,
+  espace_id uuid not null,
+  jour date not null,
+  minutes int not null,
+  publication_id uuid,
+  tache_id uuid,
+  note text;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table temps_forts adopted {
+  id uuid not null default fresh,
+  espace_id uuid,
+  libelle text not null,
+  debut date not null,
+  fin date,
+  type text not null default 'commercial',
+  visibilite text not null default 'partage',
+  notion_id text;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table veille adopted {
+  id uuid not null default fresh,
+  espace_id uuid not null,
+  compte text,
+  lien text,
+  capture_media_id uuid,
+  note text,
+  publication_id uuid,
+  visibilite text not null default 'interne',
+  cree_le timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table versions adopted {
+  id uuid not null default fresh,
+  publication_id uuid not null,
+  numero int not null,
+  titre text,
+  legende text,
+  hashtags text[],
+  auteur_id uuid,
+  cree_le timestamp not null default @now;
+  primary_key (id);
+  unique (publication_id, numero);
+  assume ('rls not_forced', 'inlined function est_proprietaire() md5 43f1806e982992c6071159bc76fc65ab', 'inlined function peut_lire_publication(uuid) md5 c6355fe31b3a40d71be099235bf8fde0')
+}
+
+relation personnes = personnes(id, role)
+relation membres = membres(personne_id, espace_id)
+relation clients = membres(personne_id, espace_id) where role = 'client'
+relation invites = membres(personne_id, espace_id) where role = 'invite'
+relation live_pubs = publications(id) where corbeille_le is null
+relation client_shared = clients . publications(espace_id, id) where visibilite = 'partage' and corbeille_le is null
+relation client_pubs = clients . publications(espace_id, id) where corbeille_le is null
+relation client_all_pubs = clients . publications(espace_id, id)
+relation authored = publications(auteur_id, id) where corbeille_le is null
+relation my_ideas = publications(auteur_id, id) where statut = 'idee'
+relation invite_pubs = invites . publications(espace_id, id) where corbeille_le is null
+relation shared_pubs = partages(personne_id, objet_id) where objet_type = 'publication'
+relation shared_medias = partages(personne_id, objet_id) where objet_type = 'media'
+relation client_devis = clients . devis(espace_id, id)
+relation comembres = membres . membres(espace_id, personne_id)
+
+opaque deposer_check_2 on medias (chemin, espace_id, id) relations () sql $$ (chemin ~~ ((((espace_id)::text || '/'::text) || (id)::text) || '.%'::text)) $$
+opaque deposer_check_3 on medias (chemin, espace_id) relations () sql $$ (POSITION(('/'::text) IN (substr(chemin, (length((espace_id)::text) + 2)))) = 0) $$
+opaque deposer_check_4 on medias (apercu_chemin, espace_id, id) relations () sql $$ (apercu_chemin = ((((espace_id)::text || '/'::text) || (id)::text) || '-apercu.jpg'::text)) $$
+opaque client_joint_idee_check_2 on publication_medias (@uid) relations () sql $$ (EXISTS ( SELECT 1
+   FROM medias m
+  WHERE ((m.id = publication_medias.media_id) AND (m.depose_par = auth.uid()) AND (m.espace_id = ( SELECT p2.espace_id
+           FROM publications p2
+          WHERE (p2.id = publication_medias.publication_id)))))) $$
+
+rules {
+  G1 column_rule garder_place_commentaires on commentaires: authenticated write id, contenu, resolu, cree_le, modifie_le when not (personnes(@uid, 'proprietaire') and @aal = 'aal2')
+  G2 column_rule garder_place_medias on medias: authenticated write id, type, mime, nom_fichier, taille, largeur, hauteur, dossier, etiquettes, corbeille_le, notion_id, cree_le when not (personnes(@uid, 'proprietaire') and @aal = 'aal2')
+  R1 policy proprietaire on assistant_journal: authenticated all permissive using (personnes(@uid, 'proprietaire') and @aal = 'aal2')
+  R2 policy proprietaire_select on banque_liaisons: authenticated select permissive using (personnes(@uid, 'proprietaire') and @aal = 'aal2')
+  R3 policy proprietaire_delete on banque_liaisons: authenticated delete permissive using (personnes(@uid, 'proprietaire') and @aal = 'aal2')
+  R4 column_rule banque_liaisons_authenticated_read on banque_liaisons: authenticated read cree_le, derniere_erreur, derniere_synchro, fournisseur, id, nom
+  R5 check banque_liaisons_fournisseur_check on banque_liaisons: fournisseur = 'revolut'
+  R6 policy proprietaire on banque_operations: authenticated all permissive using (personnes(@uid, 'proprietaire') and @aal = 'aal2')
+  R7 column_rule banque_operations_authenticated_write on banque_operations: authenticated write categorie, facture_id
+  R8 policy partage on briefs: authenticated select permissive using ((personnes(@uid, 'proprietaire') and @aal = 'aal2') or (visibilite = 'partage' and clients(@uid, espace_id)))
+  R9 policy proprietaire on briefs: authenticated all permissive using (personnes(@uid, 'proprietaire') and @aal = 'aal2')
+  R10 check briefs_visibilite_check on briefs: visibilite in ('interne', 'partage')
+  R11 policy proprietaire on briefs_jour: authenticated all permissive using (personnes(@uid, 'proprietaire') and @aal = 'aal2')
+  R12 policy ecrire on commentaires: authenticated insert permissive check visibilite = 'partage' and (((personnes(@uid, 'proprietaire') and @aal = 'aal2') and live_pubs(publication_id)) or client_shared(@uid, publication_id) or (authored(@uid, publication_id) and client_pubs(@uid, publication_id)) or (invite_pubs(@uid, publication_id) and shared_pubs(@uid, publication_id) and @aal = 'aal2')) and (auteur_id is null or auteur_id = @uid)
+  R13 policy les_miens on commentaires: authenticated update permissive using auteur_id = @uid check auteur_id = @uid and visibilite = 'partage'
+  R14 policy partage on commentaires: authenticated select permissive using visibilite = 'partage' and (((personnes(@uid, 'proprietaire') and @aal = 'aal2') and live_pubs(publication_id)) or client_shared(@uid, publication_id) or (authored(@uid, publication_id) and client_pubs(@uid, publication_id)) or (invite_pubs(@uid, publication_id) and shared_pubs(@uid, publication_id) and @aal = 'aal2'))
+  R15 policy proprietaire on commentaires: authenticated all permissive using (personnes(@uid, 'proprietaire') and @aal = 'aal2')
+  R16 check commentaires_cible_check on commentaires: cible in ('visuel', 'legende', 'general')
+  R17 check commentaires_visibilite_check on commentaires: visibilite in ('interne', 'partage')
+  R18 policy membres on comptes: authenticated select permissive using membres(@uid, espace_id)
+  R19 policy proprietaire on comptes: authenticated all permissive using (personnes(@uid, 'proprietaire') and @aal = 'aal2')
+  R20 check comptes_reseau_check on comptes: reseau in ('instagram', 'facebook', 'linkedin', 'tiktok', 'pinterest', 'google')
+  R21 policy proprietaire_select on comptes_mail: authenticated select permissive using (personnes(@uid, 'proprietaire') and @aal = 'aal2')
+  R22 policy proprietaire_delete on comptes_mail: authenticated delete permissive using (personnes(@uid, 'proprietaire') and @aal = 'aal2')
+  R23 column_rule comptes_mail_authenticated_read on comptes_mail: authenticated read cree_le, derniere_erreur, droits, email, fournisseur, id, personne_id
+  R24 check comptes_mail_fournisseur_check on comptes_mail: fournisseur = 'google'
+  R25 policy client_lit on devis: authenticated select permissive using not espace_id is null and statut in ('envoye', 'accepte', 'refuse') and clients(@uid, espace_id)
+  R26 policy proprietaire on devis: authenticated all permissive using (personnes(@uid, 'proprietaire') and @aal = 'aal2')
+  R27 check devis_statut_check on devis: statut in ('brouillon', 'envoye', 'accepte', 'refuse')
+  R28 policy client_lit on devis_signatures: authenticated select permissive using client_devis(@uid, devis_id)
+  R29 policy proprietaire on devis_signatures: authenticated all permissive using (personnes(@uid, 'proprietaire') and @aal = 'aal2')
+  R30 policy proprietaire on diffusions: authenticated all permissive using (personnes(@uid, 'proprietaire') and @aal = 'aal2')
+  R31 column_rule diffusions_authenticated_write on diffusions: authenticated write compte_id, erreur, etat, modifie_le, prevue_le, tentatives
+  R32 check diffusions_etat_check on diffusions: etat in ('programmee', 'en-cours', 'publiee', 'erreur', 'annulee')
+  R33 check diffusions_reseau_check on diffusions: reseau in ('instagram', 'facebook')
+  R34 policy membres on espaces: authenticated select permissive using membres(@uid, id)
+  R35 policy proprietaire on espaces: authenticated all permissive using (personnes(@uid, 'proprietaire') and @aal = 'aal2')
+  R36 check espaces_statut_check on espaces: statut in ('actif', 'pause', 'archive')
+  R37 check espaces_vue_client_check on espaces: vue_client in ('classique', 'planning')
+  R38 policy proprietaire on espaces_prive: authenticated all permissive using (personnes(@uid, 'proprietaire') and @aal = 'aal2')
+  R39 policy client_lit on factures: authenticated select permissive using not espace_id is null and statut in ('emise', 'payee') and clients(@uid, espace_id)
+  R40 policy proprietaire on factures: authenticated all permissive using (personnes(@uid, 'proprietaire') and @aal = 'aal2')
+  R41 check factures_statut_check on factures: statut in ('brouillon', 'emise', 'payee', 'annulee')
+  R42 policy partage on journal: authenticated select permissive using not espace_id is null and ((personnes(@uid, 'proprietaire') and @aal = 'aal2') or (visibilite = 'partage' and clients(@uid, espace_id)))
+  R43 policy proprietaire on journal: authenticated all permissive using (personnes(@uid, 'proprietaire') and @aal = 'aal2')
+  R44 check journal_visibilite_check on journal: visibilite in ('interne', 'partage')
+  R45 policy proprietaire on mails_programmes: authenticated all permissive using (personnes(@uid, 'proprietaire') and @aal = 'aal2')
+  R46 check mails_programmes_statut_check on mails_programmes: statut in ('prevu', 'envoye', 'erreur', 'annule')
+  R47 policy deposer on medias: authenticated insert permissive check clients(@uid, espace_id) and visibilite = 'partage' and depose_par = @uid and opaque(deposer_check_2) and opaque(deposer_check_3) and (apercu_chemin is null or opaque(deposer_check_4))
+  R48 policy les_miens on medias: authenticated update permissive using depose_par = @uid and clients(@uid, espace_id) check depose_par = @uid and visibilite = 'partage'
+  R49 policy partage on medias: authenticated select permissive using corbeille_le is null and (((personnes(@uid, 'proprietaire') and @aal = 'aal2') or (visibilite = 'partage' and clients(@uid, espace_id))) or invites(@uid, espace_id) and (shared_medias(@uid, id) and @aal = 'aal2'))
+  R50 policy proprietaire on medias: authenticated all permissive using (personnes(@uid, 'proprietaire') and @aal = 'aal2')
+  R51 check medias_type_check on medias: type in ('image', 'video', 'document')
+  R52 check medias_visibilite_check on medias: visibilite in ('interne', 'partage')
+  R53 policy moi on membres: authenticated select permissive using personne_id = @uid or clients(@uid, espace_id)
+  R54 policy proprietaire on membres: authenticated all permissive using (personnes(@uid, 'proprietaire') and @aal = 'aal2')
+  R55 check membres_role_check on membres: role in ('client', 'invite')
+  R56 policy clients on messages: authenticated select permissive using clients(@uid, espace_id)
+  R57 policy ecrire on messages: authenticated insert permissive check clients(@uid, espace_id) and auteur_id = @uid
+  R58 policy proprietaire on messages: authenticated all permissive using (personnes(@uid, 'proprietaire') and @aal = 'aal2')
+  R59 policy proprietaire on meta_application: authenticated select permissive using (personnes(@uid, 'proprietaire') and @aal = 'aal2')
+  R60 column_rule meta_application_authenticated_read on meta_application: authenticated read app_id, config_id, id, modifie_le
+  R61 check meta_application_id_check on meta_application: id = true
+  R62 policy proprietaire_select on meta_comptes: authenticated select permissive using (personnes(@uid, 'proprietaire') and @aal = 'aal2')
+  R63 policy proprietaire_update on meta_comptes: authenticated update permissive using (personnes(@uid, 'proprietaire') and @aal = 'aal2') check (personnes(@uid, 'proprietaire') and @aal = 'aal2')
+  R64 column_rule meta_comptes_authenticated_read on meta_comptes: authenticated read cree_le, espace_id, id, identifiant, liaison_id, meta_id, modifie_le, nom, page_id, photo_url, reseau
+  R65 column_rule meta_comptes_authenticated_write on meta_comptes: authenticated write espace_id
+  R66 check meta_comptes_reseau_check on meta_comptes: reseau in ('instagram', 'facebook')
+  R67 policy proprietaire_select on meta_liaison: authenticated select permissive using (personnes(@uid, 'proprietaire') and @aal = 'aal2')
+  R68 policy proprietaire_delete on meta_liaison: authenticated delete permissive using (personnes(@uid, 'proprietaire') and @aal = 'aal2')
+  R69 column_rule meta_liaison_authenticated_read on meta_liaison: authenticated read cree_le, derniere_erreur, expire_le, id, meta_user_id, modifie_le, nom, personne_id
+  R70 policy proprietaire on notes_internes: authenticated all permissive using (personnes(@uid, 'proprietaire') and @aal = 'aal2')
+  R71 policy les_miennes on notifications: authenticated select permissive using personne_id = @uid
+  R72 policy les_miennes_lues on notifications: authenticated update permissive using personne_id = @uid
+  R73 policy proprietaire on notifications: authenticated all permissive using (personnes(@uid, 'proprietaire') and @aal = 'aal2')
+  R74 column_rule notifications_authenticated_write on notifications: authenticated write lue_le
+  R75 policy partage on operations: authenticated select permissive using ((personnes(@uid, 'proprietaire') and @aal = 'aal2') or (visibilite = 'partage' and clients(@uid, espace_id)))
+  R76 policy proprietaire on operations: authenticated all permissive using (personnes(@uid, 'proprietaire') and @aal = 'aal2')
+  R77 check operations_visibilite_check on operations: visibilite in ('interne', 'partage')
+  R78 policy moi on partages: authenticated select permissive using personne_id = @uid
+  R79 policy proprietaire on partages: authenticated all permissive using (personnes(@uid, 'proprietaire') and @aal = 'aal2')
+  R80 check partages_objet_type_check on partages: objet_type in ('publication', 'media')
+  R81 policy partage on partenaires: authenticated select permissive using not espace_id is null and ((personnes(@uid, 'proprietaire') and @aal = 'aal2') or (visibilite = 'partage' and clients(@uid, espace_id)))
+  R82 policy proprietaire on partenaires: authenticated all permissive using (personnes(@uid, 'proprietaire') and @aal = 'aal2')
+  R83 check partenaires_statut_check on partenaires: statut in ('repere', 'contacte', 'en-discussion', 'accord', 'realise', 'refuse')
+  R84 check partenaires_visibilite_check on partenaires: visibilite in ('interne', 'partage')
+  R85 policy proprietaire on personnes: authenticated all permissive using (personnes(@uid, 'proprietaire') and @aal = 'aal2')
+  R86 policy soi on personnes: authenticated select permissive using id = @uid
+  R87 policy soi_modifier on personnes: authenticated update permissive using id = @uid
+  R88 policy voisins on personnes: authenticated select permissive using role = 'proprietaire' and membres(@uid, _) or comembres(@uid, id)
+  R89 column_rule personnes_authenticated_write on personnes: authenticated write avatar_path, nom
+  R90 check personnes_role_check on personnes: role in ('proprietaire', 'client', 'invite')
+  R91 policy proprietaire on prospects: authenticated all permissive using (personnes(@uid, 'proprietaire') and @aal = 'aal2')
+  R92 check prospects_etape_check on prospects: etape in ('contact', 'premier-echange', 'proposition', 'signe', 'perdu')
+  R93 policy client_joint_idee on publication_medias: authenticated insert permissive check (my_ideas(@uid, publication_id) and client_all_pubs(@uid, publication_id)) and opaque(client_joint_idee_check_2)
+  R94 policy partage on publication_medias: authenticated select permissive using (((personnes(@uid, 'proprietaire') and @aal = 'aal2') and live_pubs(publication_id)) or client_shared(@uid, publication_id) or (authored(@uid, publication_id) and client_pubs(@uid, publication_id)) or (invite_pubs(@uid, publication_id) and shared_pubs(@uid, publication_id) and @aal = 'aal2'))
+  R95 policy proprietaire on publication_medias: authenticated all permissive using (personnes(@uid, 'proprietaire') and @aal = 'aal2')
+  R96 policy idee_client on publications: authenticated insert permissive check clients(@uid, espace_id) and statut = 'idee' and auteur_id = @uid and visibilite = 'partage'
+  R97 policy partage on publications: authenticated select permissive using corbeille_le is null and (visibilite = 'partage' and clients(@uid, espace_id) or auteur_id = @uid and clients(@uid, espace_id) or invites(@uid, espace_id) and (shared_pubs(@uid, id) and @aal = 'aal2'))
+  R98 policy proprietaire on publications: authenticated all permissive using (personnes(@uid, 'proprietaire') and @aal = 'aal2')
+  R99 check publications_format_check on publications: format in ('post', 'carrousel', 'reel', 'story', 'article', 'couverture', 'video')
+  R100 check publications_statut_check on publications: statut in ('idee', 'en-creation', 'a-valider', 'modifs-demandees', 'valide', 'programme', 'publie')
+  R101 check publications_visibilite_check on publications: visibilite in ('interne', 'partage')
+  R102 policy les_miens on push_abonnements: authenticated all permissive using personne_id = @uid
+  R103 policy proprietaire on push_abonnements: authenticated all permissive using (personnes(@uid, 'proprietaire') and @aal = 'aal2')
+  R104 policy partage on rapports: authenticated select permissive using ((personnes(@uid, 'proprietaire') and @aal = 'aal2') or (visibilite = 'partage' and clients(@uid, espace_id)))
+  R105 policy proprietaire on rapports: authenticated all permissive using (personnes(@uid, 'proprietaire') and @aal = 'aal2')
+  R106 check rapports_source_check on rapports: source in ('saisie', 'metricool', 'meta')
+  R107 check rapports_visibilite_check on rapports: visibilite in ('interne', 'partage')
+  R108 policy proprietaire on reglages: authenticated all permissive using (personnes(@uid, 'proprietaire') and @aal = 'aal2')
+  R109 policy proprietaire on rendez_vous: authenticated all permissive using (personnes(@uid, 'proprietaire') and @aal = 'aal2')
+  R110 policy proprietaire on securite_alertes: authenticated all permissive using (personnes(@uid, 'proprietaire') and @aal = 'aal2')
+  R111 check securite_alertes_niveau_check on securite_alertes: niveau in ('info', 'alerte', 'critique')
+  R112 policy proprietaire on securite_evenements: authenticated select permissive using (personnes(@uid, 'proprietaire') and @aal = 'aal2')
+  R113 check securite_evenements_type_check on securite_evenements: type in ('echec_connexion', 'echec_code', 'piege', 'automate', 'trop_rapide')
+  R114 policy proprietaire on signature_images: authenticated all permissive using (personnes(@uid, 'proprietaire') and @aal = 'aal2') and personne_id = @uid
+  R115 check signature_images_contenu_check on signature_images: char_length(contenu) >= 100 and char_length(contenu) <= 2000000
+  R116 check signature_images_type_check on signature_images: type in ('image/jpeg', 'image/png')
+  R117 policy proprietaire on taches: authenticated all permissive using (personnes(@uid, 'proprietaire') and @aal = 'aal2')
+  R118 check taches_priorite_check on taches: priorite in ('haute', 'moyenne', 'basse')
+  R119 check taches_statut_check on taches: statut in ('a-faire', 'en-cours', 'en-revision', 'fait')
+  R120 policy proprietaire on temps: authenticated all permissive using (personnes(@uid, 'proprietaire') and @aal = 'aal2')
+  R121 check temps_minutes_check on temps: minutes > 0
+  R122 policy partage on temps_forts: authenticated select permissive using not espace_id is null and ((personnes(@uid, 'proprietaire') and @aal = 'aal2') or (visibilite = 'partage' and clients(@uid, espace_id)))
+  R123 policy pour_tous on temps_forts: authenticated select permissive using espace_id is null and visibilite = 'partage'
+  R124 policy proprietaire on temps_forts: authenticated all permissive using (personnes(@uid, 'proprietaire') and @aal = 'aal2')
+  R125 check temps_forts_type_check on temps_forts: type in ('ferie', 'commercial', 'evenement', 'absence')
+  R126 check temps_forts_visibilite_check on temps_forts: visibilite in ('interne', 'partage')
+  R127 policy partage on veille: authenticated select permissive using ((personnes(@uid, 'proprietaire') and @aal = 'aal2') or (visibilite = 'partage' and clients(@uid, espace_id)))
+  R128 policy proprietaire on veille: authenticated all permissive using (personnes(@uid, 'proprietaire') and @aal = 'aal2')
+  R129 check veille_visibilite_check on veille: visibilite in ('interne', 'partage')
+  R130 policy partage on versions: authenticated select permissive using (((personnes(@uid, 'proprietaire') and @aal = 'aal2') and live_pubs(publication_id)) or client_shared(@uid, publication_id) or (authored(@uid, publication_id) and client_pubs(@uid, publication_id)) or (invite_pubs(@uid, publication_id) and shared_pubs(@uid, publication_id) and @aal = 'aal2'))
+  R131 policy proprietaire on versions: authenticated all permissive using (personnes(@uid, 'proprietaire') and @aal = 'aal2')
+}
+
+properties {
+}

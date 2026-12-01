@@ -1,0 +1,153 @@
+mls 0.1
+comment 'imported by mls import from schema ''public'' on 2026-12-01: 11 tables (9 adopted, 2 observed), 13 policy and CHECK expressions lifted into the fragment, 10 opaque blocks; see the import notes for what was left out'
+
+identity supabase { uid: auth.uid uuid unset for anon; sub: jwt.claims.sub text unset for anon }
+roles anon, authenticated
+
+table chat_conversations adopted {
+  user_id text not null,
+  claimed_by uuid,
+  claimed_at timestamp,
+  created_at timestamp default @now,
+  updated_at timestamp default @now;
+  primary_key (user_id);
+  assume ('rls not_forced')
+}
+
+table customers adopted {
+  uid uuid not null,
+  home_address text not null,
+  tax_id text not null;
+  primary_key (uid);
+  unique (tax_id);
+  assume ('rls not_forced')
+}
+
+table discount_campaigns observed {
+  did int not null,
+  rate numeric(3, 2) not null;
+  primary_key (did)
+}
+
+table order_cancellations adopted {
+  cancellation_id uuid not null default fresh,
+  order_id uuid not null,
+  user_id uuid,
+  cancelled_at timestamp default @now,
+  cancellation_reason text,
+  order_total numeric(10, 2),
+  items_count int,
+  stock_restored bool default true,
+  cancelled_by_role text,
+  notes text,
+  created_at timestamp default @now;
+  primary_key (cancellation_id);
+  assume ('rls not_forced')
+}
+
+table orders adopted {
+  id uuid not null default fresh,
+  user_id uuid,
+  subtotal numeric(10, 2) not null,
+  tax_amount numeric(10, 2) not null,
+  total numeric(10, 2) not null,
+  status text not null default 'processing',
+  shipping_address text not null,
+  payment_method text not null,
+  created_at timestamp default @now,
+  customer_name text,
+  customer_email text;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table product_managers adopted {
+  uid uuid not null;
+  primary_key (uid);
+  assume ('rls not_forced')
+}
+
+table profiles adopted {
+  uid uuid not null,
+  name text;
+  primary_key (uid);
+  assume ('rls not_forced')
+}
+
+table sales_managers adopted {
+  uid uuid not null;
+  primary_key (uid);
+  assume ('rls not_forced')
+}
+
+table shopping_cart_assigned_to observed {
+  cart_id int not null,
+  uid uuid;
+  primary_key (cart_id);
+  unique (uid)
+}
+
+table support_agents adopted {
+  uid uuid not null;
+  primary_key (uid);
+  assume ('rls not_forced')
+}
+
+table wishlist adopted {
+  id int not null default fresh,
+  user_id uuid not null,
+  product_id text not null,
+  created_at timestamp default @now;
+  primary_key (id);
+  unique (user_id, product_id);
+  assume ('rls not_forced')
+}
+
+relation customer_of = customers(uid, tax_id)
+relation product_managers_set = product_managers(uid)
+relation sales_managers_set = sales_managers(uid)
+relation support_agents_set = support_agents(uid)
+opaque users_can_view_their_own_conversation_using_2 on chat_conversations (user_id) relations () sql $$ (user_id ~~ 'guest_%'::text) $$
+
+rules {
+  R1 policy support_agents_can_claim_conversations on chat_conversations: authenticated update permissive using support_agents_set(@uid)
+  R2 policy support_agents_can_insert_conversations on chat_conversations: authenticated insert permissive check support_agents_set(@uid)
+  R3 policy support_agents_can_view_all_conversations on chat_conversations: authenticated select permissive using support_agents_set(@uid)
+  R4 policy users_can_view_their_own_conversation on chat_conversations: authenticated select permissive using user_id = @sub or opaque(users_can_view_their_own_conversation_using_2)
+  R5 policy users_can_check_if_they_are_a_customer on customers: anon select permissive using uid = @uid
+  R6 policy users_can_check_if_they_are_a_customer_authenticated on customers: authenticated select permissive using uid = @uid
+  R7 policy system_can_insert_cancellations on order_cancellations: anon insert permissive check true
+  R8 policy system_can_insert_cancellations_authenticated on order_cancellations: authenticated insert permissive check true
+  R9 policy users_can_view_own_cancellations on order_cancellations: anon select permissive using user_id = @uid
+  R10 policy users_can_view_own_cancellations_authenticated on order_cancellations: authenticated select permissive using user_id = @uid
+  R11 policy anyone_can_create_orders on orders: anon insert permissive check true
+  R12 policy anyone_can_create_orders_authenticated on orders: authenticated insert permissive check true
+  R13 policy anyone_can_view_orders on orders: anon select permissive using true
+  R14 policy anyone_can_view_orders_authenticated on orders: authenticated select permissive using true
+  R15 policy customers_can_cancel_their_own_orders on orders: anon update permissive using user_id = @uid and customer_of(@uid, _) check user_id = @uid and customer_of(@uid, _) and status = 'cancelled'
+  R16 policy customers_can_cancel_their_own_orders_authenticated on orders: authenticated update permissive using user_id = @uid and customer_of(@uid, _) check user_id = @uid and customer_of(@uid, _) and status = 'cancelled'
+  R17 policy product_managers_can_update_orders on orders: anon update permissive using product_managers_set(@uid)
+  R18 policy product_managers_can_update_orders_authenticated on orders: authenticated update permissive using product_managers_set(@uid)
+  R19 check orders_status_check on orders: status in ('processing', 'in-transit', 'delivered', 'cancelled')
+  R20 policy users_can_check_if_they_are_a_product_manager on product_managers: anon select permissive using uid = @uid
+  R21 policy users_can_check_if_they_are_a_product_manager_authenticated on product_managers: authenticated select permissive using uid = @uid
+  R22 policy product_managers_can_read_customer_profiles on profiles: anon select permissive using product_managers_set(@uid)
+  R23 policy product_managers_can_read_customer_profiles_authenticated on profiles: authenticated select permissive using product_managers_set(@uid)
+  R24 policy sales_managers_can_read_customer_profiles on profiles: anon select permissive using sales_managers_set(@uid)
+  R25 policy sales_managers_can_read_customer_profiles_authenticated on profiles: authenticated select permissive using sales_managers_set(@uid)
+  R26 policy users_can_view_own_profile on profiles: anon select permissive using uid = @uid
+  R27 policy users_can_view_own_profile_authenticated on profiles: authenticated select permissive using uid = @uid
+  R28 policy users_can_check_if_they_are_a_sales_manager on sales_managers: anon select permissive using uid = @uid
+  R29 policy users_can_check_if_they_are_a_sales_manager_authenticated on sales_managers: authenticated select permissive using uid = @uid
+  R30 policy users_can_check_if_they_are_a_support_agent on support_agents: anon select permissive using uid = @uid
+  R31 policy users_can_check_if_they_are_a_support_agent_authenticated on support_agents: authenticated select permissive using uid = @uid
+  R32 policy users_can_delete_own_wishlist_items on wishlist: anon delete permissive using user_id = @uid
+  R33 policy users_can_delete_own_wishlist_items_authenticated on wishlist: authenticated delete permissive using user_id = @uid
+  R34 policy users_can_insert_own_wishlist_items on wishlist: anon insert permissive check user_id = @uid
+  R35 policy users_can_insert_own_wishlist_items_authenticated on wishlist: authenticated insert permissive check user_id = @uid
+  R36 policy users_can_view_own_wishlist on wishlist: anon select permissive using user_id = @uid
+  R37 policy users_can_view_own_wishlist_authenticated on wishlist: authenticated select permissive using user_id = @uid
+}
+
+properties {
+}

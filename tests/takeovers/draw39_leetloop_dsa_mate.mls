@@ -1,0 +1,133 @@
+mls 0.1
+comment 'imported by mls import from schema ''public'' on 2026-12-01: 5 tables (5 adopted, 0 observed), 20 policy and CHECK expressions lifted into the fragment, 0 opaque blocks; see the import notes for what was left out'
+
+identity supabase { uid: auth.uid uuid unset for anon }
+roles anon, authenticated
+
+table concept_reviews adopted {
+  id uuid not null default fresh,
+  user_id uuid not null,
+  concept_name text not null,
+  tag_slug text not null,
+  last_solved_date timestamp not null,
+  next_review_date timestamp not null,
+  difficulty text not null,
+  repetition_count int default 0,
+  interval int default 1,
+  ease_factor numeric(3, 2) default '2.5',
+  created_at timestamp default @now,
+  updated_at timestamp default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table leetcode_data adopted {
+  id uuid not null default fresh,
+  profile_id uuid not null,
+  leetcode_username text not null,
+  last_synced_at timestamp default @now,
+  created_at timestamp default @now,
+  updated_at timestamp default @now;
+  primary_key (id);
+  unique (profile_id);
+  assume ('rls not_forced')
+}
+
+table problem_analysis adopted {
+  id uuid not null default fresh,
+  profile_id uuid not null,
+  problem_title text not null,
+  problem_url text not null,
+  difficulty text not null,
+  created_at timestamp default @now,
+  updated_at timestamp default @now;
+  primary_key (id);
+  unique (profile_id, problem_title);
+  assume ('rls not_forced')
+}
+
+table profiles adopted {
+  id uuid not null,
+  email text not null,
+  full_name text,
+  username text,
+  avatar_url text,
+  leetcode_username text,
+  github_url text,
+  twitter_url text,
+  linkedin_url text,
+  created_at timestamp default @now,
+  updated_at timestamp default @now,
+  daily_goal int default 1,
+  difficulty_preference text default 'Mixed';
+  primary_key (id);
+  unique (email);
+  unique (username);
+  assume ('rls not_forced')
+}
+
+table user_progress adopted {
+  id uuid not null default fresh,
+  user_id uuid not null,
+  total_solved int default 0,
+  easy_solved int default 0,
+  medium_solved int default 0,
+  hard_solved int default 0,
+  acceptance_rate numeric(5, 2) default 0,
+  global_ranking int default 0,
+  last_synced timestamp default @now,
+  created_at timestamp default @now,
+  updated_at timestamp default @now;
+  primary_key (id);
+  unique (user_id);
+  assume ('rls not_forced')
+}
+
+relation profiles = profiles(id)
+
+
+rules {
+  R1 policy users_can_delete_own_concept_reviews on concept_reviews: anon delete permissive using user_id = @uid
+  R2 policy users_can_delete_own_concept_reviews_authenticated on concept_reviews: authenticated delete permissive using user_id = @uid
+  R3 policy users_can_insert_own_concept_reviews on concept_reviews: anon insert permissive check user_id = @uid
+  R4 policy users_can_insert_own_concept_reviews_authenticated on concept_reviews: authenticated insert permissive check user_id = @uid
+  R5 policy users_can_update_own_concept_reviews on concept_reviews: anon update permissive using user_id = @uid
+  R6 policy users_can_update_own_concept_reviews_authenticated on concept_reviews: authenticated update permissive using user_id = @uid
+  R7 policy users_can_view_own_concept_reviews on concept_reviews: anon select permissive using user_id = @uid
+  R8 policy users_can_view_own_concept_reviews_authenticated on concept_reviews: authenticated select permissive using user_id = @uid
+  R9 check concept_reviews_difficulty_check on concept_reviews: difficulty in ('Easy', 'Medium', 'Hard')
+  R10 policy users_can_delete_own_leetcode_data on leetcode_data: anon delete permissive using (profile_id = @uid and profiles(profile_id))
+  R11 policy users_can_delete_own_leetcode_data_authenticated on leetcode_data: authenticated delete permissive using (profile_id = @uid and profiles(profile_id))
+  R12 policy users_can_insert_own_leetcode_data on leetcode_data: anon insert permissive check (profile_id = @uid and profiles(profile_id))
+  R13 policy users_can_insert_own_leetcode_data_authenticated on leetcode_data: authenticated insert permissive check (profile_id = @uid and profiles(profile_id))
+  R14 policy users_can_update_own_leetcode_data on leetcode_data: anon update permissive using (profile_id = @uid and profiles(profile_id))
+  R15 policy users_can_update_own_leetcode_data_authenticated on leetcode_data: authenticated update permissive using (profile_id = @uid and profiles(profile_id))
+  R16 policy users_can_view_own_leetcode_data on leetcode_data: anon select permissive using (profile_id = @uid and profiles(profile_id))
+  R17 policy users_can_view_own_leetcode_data_authenticated on leetcode_data: authenticated select permissive using (profile_id = @uid and profiles(profile_id))
+  R18 policy users_can_delete_own_problem_analysis on problem_analysis: anon delete permissive using (profile_id = @uid and profiles(profile_id))
+  R19 policy users_can_delete_own_problem_analysis_authenticated on problem_analysis: authenticated delete permissive using (profile_id = @uid and profiles(profile_id))
+  R20 policy users_can_insert_own_problem_analysis on problem_analysis: anon insert permissive check (profile_id = @uid and profiles(profile_id))
+  R21 policy users_can_insert_own_problem_analysis_authenticated on problem_analysis: authenticated insert permissive check (profile_id = @uid and profiles(profile_id))
+  R22 policy users_can_update_own_problem_analysis on problem_analysis: anon update permissive using (profile_id = @uid and profiles(profile_id))
+  R23 policy users_can_update_own_problem_analysis_authenticated on problem_analysis: authenticated update permissive using (profile_id = @uid and profiles(profile_id))
+  R24 policy users_can_view_own_problem_analysis on problem_analysis: anon select permissive using (profile_id = @uid and profiles(profile_id))
+  R25 policy users_can_view_own_problem_analysis_authenticated on problem_analysis: authenticated select permissive using (profile_id = @uid and profiles(profile_id))
+  R26 check problem_analysis_difficulty_check on problem_analysis: difficulty in ('Easy', 'Medium', 'Hard')
+  R27 policy users_can_insert_own_profile on profiles: anon insert permissive check id = @uid
+  R28 policy users_can_insert_own_profile_authenticated on profiles: authenticated insert permissive check id = @uid
+  R29 policy users_can_update_own_profile on profiles: anon update permissive using id = @uid
+  R30 policy users_can_update_own_profile_authenticated on profiles: authenticated update permissive using id = @uid
+  R31 policy users_can_view_own_profile on profiles: anon select permissive using id = @uid
+  R32 policy users_can_view_own_profile_authenticated on profiles: authenticated select permissive using id = @uid
+  R33 policy users_can_insert_own_progress on user_progress: anon insert permissive check user_id = @uid
+  R34 policy users_can_insert_own_progress_authenticated on user_progress: authenticated insert permissive check user_id = @uid
+  R35 policy users_can_update_own_progress on user_progress: anon update permissive using user_id = @uid
+  R36 policy users_can_update_own_progress_authenticated on user_progress: authenticated update permissive using user_id = @uid
+  R37 policy users_can_view_own_progress on user_progress: anon select permissive using user_id = @uid
+  R38 policy users_can_view_own_progress_authenticated on user_progress: authenticated select permissive using user_id = @uid
+  X1 check check_daily_goal on profiles: daily_goal is null or (daily_goal >= 1 and daily_goal <= 20)
+  X2 check check_difficulty_preference on profiles: difficulty_preference is null or difficulty_preference in ('Easy', 'Medium', 'Hard')
+}
+
+properties {
+}

@@ -1,0 +1,189 @@
+mls 0.1
+comment 'imported by mls import from schema ''public'' on 2026-12-01: 9 tables (8 adopted, 1 observed), 37 policy and CHECK expressions lifted into the fragment, 0 opaque blocks; see the import notes for what was left out'
+
+identity supabase { uid: auth.uid uuid unset for anon }
+roles anon, authenticated
+
+table alerts adopted {
+  id uuid not null default fresh,
+  user_id uuid not null,
+  group_id uuid,
+  type text not null default 'system',
+  title text not null,
+  body text,
+  is_read bool not null default false,
+  deep_link text,
+  created_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table app_settings adopted {
+  key text not null,
+  value text not null;
+  primary_key (key);
+  assume ('rls not_forced')
+}
+
+table contributions adopted {
+  id uuid not null default fresh,
+  group_id uuid not null,
+  user_id uuid not null,
+  currency text not null default 'HTG',
+  payment_status text not null default 'pending',
+  proof_url text,
+  paid_at timestamp,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced', 'inlined function is_group_member(uuid, uuid) md5 de2d70c64b74b5f5801fd5954b916b62', 'inlined function is_group_organizer(uuid, uuid) md5 60f50b802aff6343853882d458c2750a')
+}
+
+table group_members adopted {
+  id uuid not null default fresh,
+  group_id uuid not null,
+  user_id uuid not null,
+  status text not null default 'confirmed',
+  joined_at timestamp not null default @now;
+  primary_key (id);
+  unique (group_id, user_id);
+  assume ('rls not_forced', 'inlined function is_group_organizer(uuid, uuid) md5 60f50b802aff6343853882d458c2750a')
+}
+
+table groups adopted {
+  id uuid not null default fresh,
+  organizer_id uuid not null,
+  name text not null,
+  "description" text,
+  category text default 'Général',
+  currency text not null default 'HTG',
+  frequency text not null default 'monthly',
+  order_type text not null default 'random',
+  start_date date,
+  status text not null default 'draft',
+  invite_code text,
+  whatsapp_link text,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  unique (invite_code);
+  assume ('rls not_forced', 'inlined function is_group_member(uuid, uuid) md5 de2d70c64b74b5f5801fd5954b916b62')
+}
+
+table payouts adopted {
+  id uuid not null default fresh,
+  group_id uuid not null,
+  recipient_id uuid not null,
+  currency text not null default 'HTG',
+  status text not null default 'scheduled',
+  scheduled_date date,
+  paid_at timestamp,
+  created_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced', 'inlined function is_group_member(uuid, uuid) md5 de2d70c64b74b5f5801fd5954b916b62', 'inlined function is_group_organizer(uuid, uuid) md5 60f50b802aff6343853882d458c2750a')
+}
+
+table penalty_log observed {
+  id bigint not null,
+  user_id uuid not null,
+  group_id uuid not null,
+  turn_number int not null,
+  penalty_slot int not null,
+  penalty_points int not null,
+  applied_at timestamp not null;
+  primary_key (id);
+  unique (user_id, group_id, turn_number, penalty_slot)
+}
+
+table profiles adopted {
+  id uuid not null,
+  username text,
+  full_name text,
+  phone text,
+  avatar_url text,
+  fcm_token text,
+  phone_verified bool not null default false,
+  id_verified bool not null default false,
+  payout_method text,
+  payout_details text,
+  completed_cycles int not null default 0,
+  disputes_count int not null default 0,
+  plan text not null default 'free',
+  plan_expires_at timestamp,
+  language text not null default 'fr',
+  push_enabled bool not null default true,
+  biometric_enabled bool not null default true,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  unique (username);
+  assume ('rls not_forced')
+}
+
+table subscriptions adopted {
+  id uuid not null default fresh,
+  user_id uuid not null,
+  product_id text not null,
+  entitlement text not null default 'pro',
+  status text not null default 'active',
+  started_at timestamp not null default @now,
+  expires_at timestamp,
+  cancelled_at timestamp,
+  revenuecat_tx_id text,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  unique (revenuecat_tx_id);
+  assume ('rls not_forced')
+}
+
+relation groups = groups(organizer_id, id)
+relation group_members = group_members(user_id, group_id)
+
+relation pro_users = profiles(id) where plan = 'pro'
+relation pro_groups = pro_users . groups(organizer_id, id)
+
+rules {
+  Q1 cardinality group_quota on groups: organizer_id -> profiles max 1 where status in ('draft', 'active') and not pro_users(organizer_id)
+  Q2 cardinality member_quota on group_members: group_id -> groups max 5 where status <> 'left' and not pro_groups(group_id)
+  R1 policy users_can_update_their_own_alerts__mark_read_ on alerts: authenticated update permissive using user_id = @uid
+  R2 policy users_can_view_their_own_alerts on alerts: authenticated select permissive using user_id = @uid
+  R3 policy contributions_delete on contributions: authenticated delete permissive using groups(@uid, group_id)
+  R4 policy contributions_insert on contributions: authenticated insert permissive check user_id = @uid or groups(@uid, group_id)
+  R5 policy contributions_select on contributions: authenticated select permissive using user_id = @uid or groups(@uid, group_id) or group_members(@uid, group_id)
+  R6 policy contributions_update on contributions: authenticated update permissive using user_id = @uid or groups(@uid, group_id)
+  R7 check contributions_payment_status_check on contributions: payment_status in ('pending', 'confirmed', 'late', 'disputed')
+  R8 policy members_can_view_participants_of_their_groups on group_members: authenticated select permissive using group_members(@uid, group_id) or groups(@uid, group_id)
+  R9 policy organizers_or_users_can_add_members on group_members: authenticated insert permissive check user_id = @uid or groups(@uid, group_id)
+  R10 policy group_members_delete on group_members: authenticated delete permissive using user_id = @uid or groups(@uid, group_id)
+  R11 policy group_members_insert on group_members: authenticated insert permissive check user_id = @uid or groups(@uid, group_id)
+  R12 policy group_members_select on group_members: authenticated select permissive using user_id = @uid or groups(@uid, group_id)
+  R13 policy group_members_update on group_members: authenticated update permissive using groups(@uid, group_id)
+  R14 check group_members_status_check on group_members: status in ('pending', 'confirmed', 'left')
+  R15 policy organizers_can_create_groups on groups: authenticated insert permissive check organizer_id = @uid
+  R16 policy organizers_can_update_their_groups on groups: authenticated update permissive using organizer_id = @uid
+  R17 policy users_can_view_groups_they_are_part_of_or_organize on groups: authenticated select permissive using organizer_id = @uid or group_members(@uid, id)
+  R18 policy groups_delete on groups: authenticated delete permissive using organizer_id = @uid
+  R19 policy groups_insert on groups: authenticated insert permissive check organizer_id = @uid
+  R20 policy groups_select on groups: authenticated select permissive using organizer_id = @uid or group_members(@uid, id)
+  R21 policy groups_update on groups: authenticated update permissive using organizer_id = @uid
+  R22 check groups_currency_check on groups: currency in ('HTG', 'USD', 'EUR', 'CAD')
+  R23 check groups_frequency_check on groups: frequency in ('weekly', 'biweekly', 'monthly')
+  R24 check groups_order_type_check on groups: order_type in ('random', 'fixed')
+  R25 check groups_status_check on groups: status in ('draft', 'active', 'completed', 'cancelled')
+  R26 policy users_can_view_payouts_of_their_groups on payouts: authenticated select permissive using recipient_id = @uid or groups(@uid, group_id)
+  R27 policy payouts_insert on payouts: authenticated insert permissive check groups(@uid, group_id)
+  R28 policy payouts_select on payouts: authenticated select permissive using group_members(@uid, group_id) or groups(@uid, group_id)
+  R29 policy payouts_update on payouts: authenticated update permissive using groups(@uid, group_id)
+  R30 check payouts_status_check on payouts: status in ('scheduled', 'paid', 'disputed')
+  R31 policy public_profiles_are_viewable_by_authenticated_users on profiles: authenticated select permissive using true
+  R32 policy users_can_delete_their_own_profile on profiles: authenticated delete permissive using id = @uid
+  R33 policy users_can_update_their_own_profile on profiles: authenticated update permissive using id = @uid
+  R34 check profiles_language_check on profiles: language in ('fr', 'en', 'ht')
+  R35 check profiles_plan_check on profiles: plan in ('free', 'pro')
+  R36 policy users_can_view_their_own_subscriptions on subscriptions: authenticated select permissive using user_id = @uid
+  R37 check subscriptions_status_check on subscriptions: status in ('active', 'expired', 'cancelled', 'grace_period')
+}
+
+properties {
+}

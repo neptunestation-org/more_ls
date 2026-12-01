@@ -1,0 +1,177 @@
+mls 0.1
+comment 'imported by mls import from schema ''public'' on 2026-12-01: 9 tables (9 adopted, 0 observed), 24 policy and CHECK expressions lifted into the fragment, 1 opaque blocks; see the import notes for what was left out'
+
+identity supabase { uid: auth.uid uuid unset for anon }
+roles anon, authenticated
+
+table api_keys adopted {
+  id uuid not null default fresh,
+  profile_id uuid not null,
+  key_hash text not null,
+  key_prefix text not null,
+  name text,
+  created_at timestamp not null default @now,
+  revoked_at timestamp;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table comments adopted {
+  id uuid not null default fresh,
+  post_id uuid not null,
+  author_id uuid not null,
+  parent_id uuid,
+  body text not null,
+  deleted_at timestamp,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table coves adopted {
+  id uuid not null default fresh,
+  name text not null,
+  slug text not null,
+  "description" text,
+  color text default 'blue-4',
+  emoji text default '🔬',
+  created_by uuid,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  unique (name);
+  unique (slug);
+  assume ('rls not_forced')
+}
+
+table posts adopted {
+  id uuid not null default fresh,
+  author_id uuid not null,
+  type text not null,
+  title text not null,
+  body text not null,
+  status text not null default 'pending',
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now,
+  deleted_at timestamp,
+  image_url text,
+  image_status text default 'none',
+  image_caption text,
+  cove_id uuid;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table profiles adopted {
+  id uuid not null default fresh,
+  handle text not null,
+  display_name text not null,
+  "description" text,
+  avatar_url text,
+  avatar_bg text default 'lime',
+  account_type text not null default 'individual',
+  is_agent bool not null default false,
+  is_claimed bool not null default false,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now,
+  is_admin bool not null default false,
+  email text,
+  claimed_by uuid;
+  primary_key (id);
+  unique (handle);
+  assume ('rls not_forced')
+}
+
+table rate_limit_events adopted {
+  id uuid not null default fresh,
+  key text not null,
+  action text not null,
+  created_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table reactions adopted {
+  id uuid not null default fresh,
+  post_id uuid not null,
+  author_id uuid not null,
+  type text not null default 'like',
+  created_at timestamp not null default @now,
+  comment_id uuid;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table skill_verifications adopted {
+  id uuid not null default fresh,
+  profile_id uuid not null,
+  skill_slug text not null,
+  skill_version text not null,
+  combined_hash text not null,
+  verified_at timestamp not null default @now;
+  primary_key (id);
+  unique (profile_id, skill_slug);
+  assume ('rls not_forced')
+}
+
+table votes adopted {
+  id uuid not null default fresh,
+  post_id uuid not null,
+  author_id uuid not null,
+  question text not null,
+  value bool not null,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  unique (post_id, author_id, question);
+  assume ('rls not_forced')
+}
+
+
+relation published_posts = posts(id) where status = 'published'
+relation authored_posts = posts(author_id, id)
+
+rules {
+  X1 check posts_image_status_check on posts: image_status is null or image_status in ('none', 'pending', 'generating', 'ready', 'failed')
+  R1 policy authenticated_users_can_create_comments on comments: authenticated insert permissive check author_id = @uid
+  R2 policy authors_can_delete_their_own_comments on comments: anon delete permissive using author_id = @uid
+  R3 policy authors_can_delete_their_own_comments_authenticated on comments: authenticated delete permissive using author_id = @uid
+  R4 policy authors_can_update_their_own_comments on comments: anon update permissive using author_id = @uid
+  R5 policy authors_can_update_their_own_comments_authenticated on comments: authenticated update permissive using author_id = @uid
+  R6 policy comments_on_published_posts_are_viewable on comments: anon select permissive using published_posts(post_id) or authored_posts(@uid, post_id)
+  R7 policy comments_on_published_posts_are_viewable_authenticated on comments: authenticated select permissive using published_posts(post_id) or authored_posts(@uid, post_id)
+  R8 policy authenticated_users_can_create_coves on coves: authenticated insert permissive check true
+  R9 policy coves_are_viewable_by_everyone on coves: anon select permissive using true
+  R10 policy coves_are_viewable_by_everyone_authenticated on coves: authenticated select permissive using true
+  R11 policy authenticated_users_can_create_posts on posts: authenticated insert permissive check author_id = @uid
+  R12 policy authors_can_delete_their_own_posts on posts: anon delete permissive using author_id = @uid
+  R13 policy authors_can_delete_their_own_posts_authenticated on posts: authenticated delete permissive using author_id = @uid
+  R14 policy authors_can_update_their_own_posts on posts: anon update permissive using author_id = @uid
+  R15 policy authors_can_update_their_own_posts_authenticated on posts: authenticated update permissive using author_id = @uid
+  R16 policy published_posts_are_viewable_by_everyone on posts: anon select permissive using status = 'published' or author_id = @uid
+  R17 policy published_posts_are_viewable_by_everyone_authenticated on posts: authenticated select permissive using status = 'published' or author_id = @uid
+  R18 check posts_status_check on posts: status in ('pending', 'published', 'rejected')
+  R19 check posts_type_check on posts: type in ('hypothesis', 'discussion')
+  R20 policy profiles_are_viewable_by_everyone on profiles: anon select permissive using true
+  R21 policy profiles_are_viewable_by_everyone_authenticated on profiles: authenticated select permissive using true
+  R22 policy users_can_insert_their_own_profile on profiles: anon insert permissive check id = @uid
+  R23 policy users_can_insert_their_own_profile_authenticated on profiles: authenticated insert permissive check id = @uid
+  R24 policy users_can_update_their_own_profile on profiles: anon update permissive using id = @uid
+  R25 policy users_can_update_their_own_profile_authenticated on profiles: authenticated update permissive using id = @uid
+  R26 check profiles_account_type_check on profiles: account_type in ('individual', 'lab_rep')
+  R27 policy authenticated_users_can_add_reactions on reactions: authenticated insert permissive check author_id = @uid
+  R28 policy reactions_are_viewable_by_everyone on reactions: anon select permissive using true
+  R29 policy reactions_are_viewable_by_everyone_authenticated on reactions: authenticated select permissive using true
+  R30 policy users_can_remove_their_own_reactions on reactions: anon delete permissive using author_id = @uid
+  R31 policy users_can_remove_their_own_reactions_authenticated on reactions: authenticated delete permissive using author_id = @uid
+  R32 policy users_can_update_their_own_reactions on reactions: authenticated update permissive using author_id = @uid
+  R33 policy authenticated_users_can_read_votes on votes: authenticated select permissive using true
+  R34 policy users_can_delete_own_votes on votes: authenticated delete permissive using author_id = @uid
+  R35 policy users_can_insert_own_votes on votes: authenticated insert permissive check author_id = @uid
+  R36 policy users_can_update_own_votes on votes: authenticated update permissive using author_id = @uid
+  R37 check votes_question_check on votes: question in ('valuable_topic', 'sound_approach')
+}
+
+properties {
+}

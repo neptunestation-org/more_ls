@@ -1,0 +1,105 @@
+mls 0.1
+comment 'imported by mls import from schema ''public'' on 2026-11-30: 5 tables (5 adopted, 0 observed), 24 policy and CHECK expressions lifted into the fragment, 6 opaque blocks; see the import notes for what was left out'
+
+identity supabase { uid: auth.uid uuid unset for anon }
+roles admin, anon, authenticated, manager
+
+table sales adopted {
+  id uuid not null default fresh,
+  subtotal numeric(10, 2) not null,
+  tax_amount numeric(10, 2) default 0,
+  total numeric(10, 2) not null,
+  payment_method text,
+  cashier_id uuid not null,
+  status text default 'completed',
+  created_at timestamp default @now,
+  updated_at timestamp default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table sales_taxes adopted {
+  id uuid not null default fresh,
+  sale_id uuid not null,
+  tax_type_id uuid not null,
+  tax_rate numeric(5, 2) not null,
+  tax_amount numeric(15, 2) not null,
+  created_at timestamp not null,
+  updated_at timestamp not null;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table settings adopted {
+  id uuid not null default fresh,
+  key text not null,
+  created_at timestamp not null,
+  updated_at timestamp not null;
+  primary_key (id);
+  unique (key);
+  assume ('rls not_forced')
+}
+
+table tax_types adopted {
+  id uuid not null default fresh,
+  code text not null,
+  name text not null,
+  "description" text,
+  rate numeric(5, 2) not null,
+  enabled bool not null default true,
+  created_at timestamp not null,
+  updated_at timestamp not null;
+  primary_key (id);
+  unique (code);
+  assume ('rls not_forced')
+}
+
+table users adopted {
+  id uuid not null,
+  email text,
+  role text default 'cashier',
+  status text default 'ACTIVE',
+  created_at timestamp default @now,
+  updated_at timestamp default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+relation sales = sales(cashier_id, id)
+relation user_role = users(id, role)
+
+
+rules {
+  R1 policy enable_all_access_for_authenticated_users_on_sales on sales: authenticated all permissive using (cashier_id = @uid or (user_role(@uid, 'admin') or user_role(@uid, 'manager')))
+  R2 policy enable_insert_access_for_authenticated_users on sales: authenticated insert permissive check true
+  R3 policy enable_insert_for_authenticated_users on sales: authenticated insert permissive check cashier_id = @uid
+  R4 policy enable_read_access_for_authenticated_users on sales: authenticated select permissive using true
+  R5 policy enable_read_access_for_own_sales_and_managers on sales: authenticated select permissive using cashier_id = @uid or (user_role(@uid, 'admin') or user_role(@uid, 'manager'))
+  R6 policy enable_read_for_authenticated_users on sales: authenticated select permissive using true
+  R7 policy enable_update_for_managers_and_admins on sales: authenticated update permissive using (user_role(@uid, 'admin') or user_role(@uid, 'manager'))
+  R8 policy enable_update_for_own_sales_and_managers on sales: authenticated update permissive using cashier_id = @uid or (user_role(@uid, 'admin') or user_role(@uid, 'manager'))
+  R9 policy enable_insert_access_for_authenticated_users on sales_taxes: authenticated insert permissive check true
+  R10 policy enable_insert_for_authenticated_users on sales_taxes: authenticated insert permissive check true
+  R11 policy enable_insert_for_sales_owner on sales_taxes: authenticated insert permissive check sales(@uid, sale_id)
+  R12 policy enable_read_access_for_authenticated_users on sales_taxes: authenticated select permissive using true
+  R13 policy enable_read_access_for_authenticated_users_on_sales_taxes on sales_taxes: authenticated select permissive using (sales(@uid, sale_id) or (user_role(@uid, 'admin') or user_role(@uid, 'manager')))
+  R14 policy enable_read_for_authenticated_users on sales_taxes: authenticated select permissive using true
+  R15 policy enable_update_for_authenticated_users on sales_taxes: authenticated update permissive using true
+  R16 policy allow_authenticated_users_to_read_settings on settings: authenticated select permissive using true
+  R17 policy enable_access_for_authenticated_users_on_settings on settings: authenticated all permissive using true
+  R18 policy enable_all_for_admin_and_manager on tax_types: authenticated all permissive using (user_role(@uid, 'admin') or user_role(@uid, 'manager'))
+  R19 policy enable_delete_for_authenticated_users on tax_types: authenticated delete permissive using true
+  R20 policy enable_insert_for_authenticated_users on tax_types: authenticated insert permissive check true
+  R21 policy enable_read_access_for_all_users on tax_types: authenticated select permissive using true
+  R22 policy enable_read_access_for_authenticated_users on tax_types: authenticated select permissive using true
+  R23 policy enable_update_for_authenticated_users on tax_types: authenticated update permissive using true
+  R24 check tax_types_rate_check on tax_types: rate >= 0 and rate <= 100
+  R25 policy enable_read_access_for_all_authenticated_users on users: authenticated select permissive using true
+  R26 policy enable_read_for_all_authenticated_users on users: authenticated select permissive using true
+  R27 policy enable_select_for_authenticated_users on users: authenticated select permissive using true
+  R28 policy enable_update_for_self on users: authenticated update permissive using id = @uid
+  R29 policy enable_update_for_users_themselves on users: authenticated update permissive using id = @uid
+}
+
+properties {
+}

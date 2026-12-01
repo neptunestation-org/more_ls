@@ -1,0 +1,385 @@
+mls 0.1
+comment 'imported by mls import from schema ''fulfillment'' on 2026-11-30: 22 tables (22 adopted, 0 observed), 52 policy and CHECK expressions lifted into the fragment, 1 opaque blocks; see the import notes for what was left out'
+
+identity session_setting { program_id: app.program_id uuid; program_ids: app.program_ids uuid[]; vndr_id: app.vndr_id uuid }
+roles fulfillment_engine, fulfillment_ops_read, fulfillment_read, fulfillment_relay, fulfillment_vendor_read, fulfillment_write
+
+table bank_composition_config adopted {
+  id uuid not null default fresh,
+  tenant_id uuid not null,
+  bank_code text not null,
+  logo_master_ref text,
+  logo_derivative_ref text,
+  branch_code text not null default '',
+  soundbox_template_ref text,
+  collateral_template_ref text,
+  header_banner_ref text;
+  primary_key (id)
+}
+
+table batch adopted {
+  id uuid not null,
+  tenant_id uuid not null,
+  program_id uuid not null,
+  print_vndr uuid,
+  trigger_reason text not null,
+  triggered_by_actor uuid,
+  unit_count int not null,
+  trigger_note text,
+  status text not null default 'BATCHED';
+  primary_key (id)
+}
+
+table batch_pool adopted {
+  id uuid not null default fresh,
+  tenant_id uuid not null,
+  program_id uuid not null,
+  pm_instance_id uuid not null;
+  primary_key (id)
+}
+
+table batch_status_event adopted {
+  id uuid not null default fresh,
+  batch_id uuid not null,
+  program_id uuid not null,
+  status text not null,
+  status_source text not null,
+  actor_id uuid,
+  trace_id text not null,
+  actor_display text;
+  primary_key (id)
+}
+
+table batching_config adopted {
+  id uuid not null default fresh,
+  tenant_wire text not null default '',
+  program_wire text not null default '',
+  min_lot_size int not null,
+  max_wait_seconds int,
+  bank_reference_code text not null default '';
+  primary_key (id)
+}
+
+table composed_artifact adopted {
+  id uuid not null default fresh,
+  asgn_id uuid not null,
+  btch_id uuid not null,
+  tenant_id uuid not null,
+  program_id uuid not null,
+  artifact_type text not null,
+  asset_reference text not null,
+  label_display_name text not null,
+  label_qr text not null,
+  bank_config_ref uuid,
+  superseded_by uuid;
+  primary_key (id)
+}
+
+table courier_status_exception adopted {
+  id uuid not null default fresh,
+  vndr_id uuid not null,
+  channel text not null,
+  subject_ref text not null,
+  file_id text,
+  row_ref text,
+  reason_code text not null,
+  resolved_by_actor uuid;
+  primary_key (id)
+}
+
+table credential_projection adopted {
+  api_id uuid not null,
+  peppered_hash text not null,
+  vndr_id uuid not null,
+  work_queue text not null,
+  permission_set_ref text not null,
+  mode text not null,
+  status text not null,
+  epoch int not null;
+  primary_key (api_id)
+}
+
+table device_inventory_upload adopted {
+  id uuid not null default fresh,
+  file_id text not null,
+  uploader uuid not null,
+  manufacturer_vndr uuid not null,
+  row_total int not null,
+  row_accepted int not null,
+  row_flagged int not null,
+  row_invalid int not null,
+  status text not null;
+  primary_key (id)
+}
+
+table inbox adopted {
+  consumer text not null,
+  dedup_key text not null;
+  primary_key (consumer, dedup_key)
+}
+
+table intake_exception adopted {
+  id uuid not null default fresh,
+  vndr_id uuid not null,
+  file_id text not null,
+  row_ref text not null,
+  reason_code text not null,
+  resolved_by_actor uuid;
+  primary_key (id)
+}
+
+table outbox adopted {
+  id uuid not null default fresh,
+  aggregate_type text not null,
+  aggregate_id text not null,
+  event_type text not null,
+  partition_key text not null,
+  attempts int not null default 0;
+  primary_key (id)
+}
+
+table pending_pool_entry adopted {
+  id uuid not null default fresh,
+  asgn_id uuid not null,
+  tenant_id uuid not null,
+  program_id uuid not null,
+  soundbox bool not null,
+  standee_count int not null,
+  sticker_count int not null,
+  billable bool not null,
+  merchant_display_name text not null,
+  merchant_legal_name text not null,
+  merchant_mcc text not null,
+  bank_reference_code text not null,
+  bank_display_name text not null,
+  ship_to_address text not null,
+  qr_value text not null,
+  vpa_value text not null,
+  pool_status text not null,
+  batch uuid,
+  source_event_id text not null,
+  trace_id text not null,
+  held_by_actor uuid,
+  dispatch_state text,
+  merchant_id uuid,
+  ship_to_amendment_seq int,
+  ship_to_superseded bool not null default false,
+  superseded_ship_to text,
+  ship_to_contact_name text,
+  ship_to_mobile text,
+  released_by_actor uuid,
+  branch_code text,
+  collateral_shipment uuid,
+  dispatch_group text,
+  hold_reason text,
+  replacement_of uuid;
+  primary_key (id)
+}
+
+table pool_entry_status_event adopted {
+  id uuid not null default fresh,
+  pool_entry_id uuid not null,
+  program_id uuid not null,
+  status text not null,
+  status_source text not null,
+  actor_id uuid,
+  trace_id text not null,
+  actor_display text;
+  primary_key (id)
+}
+
+table saga_instance adopted {
+  id uuid not null,
+  flow_type text not null,
+  flow_version int not null,
+  current_step text,
+  status text not null;
+  primary_key (id)
+}
+
+table saga_step adopted {
+  instance_id uuid not null,
+  name text not null,
+  status text not null,
+  attempts int not null default 0,
+  last_error_class text,
+  idempotency_key text not null;
+  primary_key (instance_id, name)
+}
+
+table saga_timer adopted {
+  id uuid not null default fresh,
+  instance_id uuid not null,
+  purpose text not null,
+  status text not null default 'pending';
+  primary_key (id)
+}
+
+table shpt adopted {
+  id uuid not null,
+  awb text not null,
+  courier_partner uuid,
+  status text not null,
+  tenant_id uuid not null,
+  program_id uuid not null,
+  status_source text;
+  primary_key (id)
+}
+
+table shpt_status_event adopted {
+  id uuid not null default fresh,
+  shpt_id uuid not null,
+  program_id uuid not null,
+  status text not null,
+  status_source text not null,
+  source_ref text not null,
+  trace_id text not null,
+  override_reason text,
+  actor_display text;
+  primary_key (id)
+}
+
+table unit adopted {
+  id uuid not null,
+  kind text not null,
+  product_type text not null,
+  manufacturer_vndr uuid not null,
+  batch uuid,
+  status text not null,
+  device_serial text,
+  shipment uuid,
+  printed_for_merchant uuid,
+  location text,
+  qr_string text,
+  procured int,
+  allocated int,
+  printed int,
+  dispatched int,
+  delivered int,
+  returned int,
+  scrapped int,
+  sim_no text,
+  asgn_id uuid,
+  activated_by uuid;
+  primary_key (id)
+}
+
+table unit_status_event adopted {
+  id uuid not null default fresh,
+  unit_id uuid not null,
+  status text not null,
+  status_source text not null,
+  actor_id uuid,
+  trace_id text not null,
+  actor_display text;
+  primary_key (id)
+}
+
+table vndr adopted {
+  id uuid not null,
+  type text not null,
+  display_name text not null,
+  status text not null,
+  courier_code text,
+  integration_mode text,
+  print_layout text not null default 'ONE_PER_PAGE';
+  primary_key (id)
+}
+
+relation batch = batch(print_vndr, id)
+
+relation vndr_shipments = batch . unit(batch, id) . unit(id, shipment)
+
+rules {
+  R1 policy bank_composition_config_v1_fulfillment_ops_read on bank_composition_config: fulfillment_ops_read select permissive using true
+  R2 policy bank_composition_config_v1_fulfillment_write on bank_composition_config: fulfillment_write all permissive using true
+  R3 policy batch_ops_read on batch: fulfillment_ops_read select permissive using true
+  R4 policy batch_scoped_fulfillment_ops_read on batch: fulfillment_ops_read select permissive using true
+  R5 policy batch_scoped_fulfillment_read on batch: fulfillment_read select permissive using true
+  R6 policy batch_scoped_fulfillment_vendor_read on batch: fulfillment_vendor_read select permissive using true
+  R7 policy batch_scoped_fulfillment_write on batch: fulfillment_write all permissive using true check program_id = @program_id
+  R8 policy batch_tenant_read on batch: fulfillment_read select restrictive using program_id = any(@program_ids)
+  R9 policy batch_vendor_read on batch: fulfillment_vendor_read select restrictive using print_vndr = @vndr_id
+  R10 check batch_status_check on batch: status in ('BATCHED', 'SENT_TO_PRINT_VENDOR', 'CLOSED')
+  R11 policy batch_pool_scoped_fulfillment_write on batch_pool: fulfillment_write all permissive using true check program_id = @program_id
+  R12 policy batch_status_event_ops_read on batch_status_event: fulfillment_ops_read select permissive using true
+  R13 policy batch_status_event_scoped_fulfillment_ops_read on batch_status_event: fulfillment_ops_read select permissive using true
+  R14 policy batch_status_event_scoped_fulfillment_read on batch_status_event: fulfillment_read select permissive using true
+  R15 policy batch_status_event_scoped_fulfillment_write_select on batch_status_event: fulfillment_write select permissive using true
+  R16 policy batch_status_event_scoped_fulfillment_write_insert on batch_status_event: fulfillment_write insert permissive check program_id = @program_id
+  R17 policy batch_status_event_tenant_read on batch_status_event: fulfillment_read select restrictive using program_id = any(@program_ids)
+  R18 policy batching_config_v1_fulfillment_ops_read on batching_config: fulfillment_ops_read select permissive using true
+  R19 policy batching_config_v1_fulfillment_write on batching_config: fulfillment_write all permissive using true
+  R20 check batching_config_bank_tier_scope on batching_config: bank_reference_code = '' or tenant_wire <> ''
+  R21 policy composed_artifact_ops_read on composed_artifact: fulfillment_ops_read select permissive using true
+  R22 policy composed_artifact_scoped_fulfillment_ops_read on composed_artifact: fulfillment_ops_read select permissive using true
+  R23 policy composed_artifact_scoped_fulfillment_read on composed_artifact: fulfillment_read select permissive using true
+  R24 policy composed_artifact_scoped_fulfillment_write on composed_artifact: fulfillment_write all permissive using true check program_id = @program_id
+  R25 policy composed_artifact_tenant_read on composed_artifact: fulfillment_read select restrictive using program_id = any(@program_ids)
+  R26 policy courier_status_exception_v1_fulfillment_ops_read on courier_status_exception: fulfillment_ops_read select permissive using true
+  R27 policy courier_status_exception_v1_fulfillment_write on courier_status_exception: fulfillment_write all permissive using true
+  R28 policy credential_projection_v1_fulfillment_write on credential_projection: fulfillment_write all permissive using true
+  R29 policy device_inventory_upload_v1_fulfillment_ops_read on device_inventory_upload: fulfillment_ops_read select permissive using true
+  R30 policy device_inventory_upload_v1_fulfillment_write_select on device_inventory_upload: fulfillment_write select permissive using true
+  R31 policy device_inventory_upload_v1_fulfillment_write_insert on device_inventory_upload: fulfillment_write insert permissive check true
+  R32 policy inbox_platform_fulfillment_write on inbox: fulfillment_write all permissive using true
+  R33 policy intake_exception_v1_fulfillment_ops_read on intake_exception: fulfillment_ops_read select permissive using true
+  R34 policy intake_exception_v1_fulfillment_write on intake_exception: fulfillment_write all permissive using true
+  R35 policy outbox_platform_fulfillment_relay_select on outbox: fulfillment_relay select permissive using true
+  R36 policy outbox_platform_fulfillment_relay_update on outbox: fulfillment_relay update permissive using true check true
+  R37 policy outbox_platform_fulfillment_write on outbox: fulfillment_write all permissive using true
+  R38 policy pending_pool_entry_ops_read on pending_pool_entry: fulfillment_ops_read select permissive using true
+  R39 policy pending_pool_entry_scoped_fulfillment_ops_read on pending_pool_entry: fulfillment_ops_read select permissive using true
+  R40 policy pending_pool_entry_scoped_fulfillment_read on pending_pool_entry: fulfillment_read select permissive using true
+  R41 policy pending_pool_entry_scoped_fulfillment_vendor_read on pending_pool_entry: fulfillment_vendor_read select permissive using true
+  R42 policy pending_pool_entry_scoped_fulfillment_write on pending_pool_entry: fulfillment_write all permissive using true check program_id = @program_id
+  R43 policy pending_pool_entry_tenant_read on pending_pool_entry: fulfillment_read select restrictive using program_id = any(@program_ids)
+  R44 policy pending_pool_entry_vendor_read on pending_pool_entry: fulfillment_vendor_read select restrictive using batch(@vndr_id, batch)
+  R45 check pending_pool_entry_pool_status_check on pending_pool_entry: pool_status in ('POOLED', 'HELD', 'BATCHED', 'CANCELLED')
+  R46 policy pool_entry_status_event_ops_read on pool_entry_status_event: fulfillment_ops_read select permissive using true
+  R47 policy pool_entry_status_event_scoped_fulfillment_ops_read on pool_entry_status_event: fulfillment_ops_read select permissive using true
+  R48 policy pool_entry_status_event_scoped_fulfillment_read on pool_entry_status_event: fulfillment_read select permissive using true
+  R49 policy pool_entry_status_event_scoped_fulfillment_write_select on pool_entry_status_event: fulfillment_write select permissive using true
+  R50 policy pool_entry_status_event_scoped_fulfillment_write_insert on pool_entry_status_event: fulfillment_write insert permissive check program_id = @program_id
+  R51 policy pool_entry_status_event_tenant_read on pool_entry_status_event: fulfillment_read select restrictive using program_id = any(@program_ids)
+  R52 policy saga_instance_v1_select on saga_instance: fulfillment_engine select permissive using true
+  R53 policy saga_instance_v1_insert on saga_instance: fulfillment_engine insert permissive check true
+  R54 policy saga_instance_v1_update on saga_instance: fulfillment_engine update permissive using true check true
+  R55 policy saga_instance_v1_fulfillment_write on saga_instance: fulfillment_write all permissive using true
+  R56 policy saga_step_v1_select on saga_step: fulfillment_engine select permissive using true
+  R57 policy saga_step_v1_insert on saga_step: fulfillment_engine insert permissive check true
+  R58 policy saga_step_v1_update on saga_step: fulfillment_engine update permissive using true check true
+  R59 policy saga_step_v1_fulfillment_write on saga_step: fulfillment_write all permissive using true
+  R60 policy saga_timer_v1_select on saga_timer: fulfillment_engine select permissive using true
+  R61 policy saga_timer_v1_insert on saga_timer: fulfillment_engine insert permissive check true
+  R62 policy saga_timer_v1_update on saga_timer: fulfillment_engine update permissive using true check true
+  R63 policy saga_timer_v1_fulfillment_write on saga_timer: fulfillment_write all permissive using true
+  R64 policy shpt_ops_read on shpt: fulfillment_ops_read select permissive using true
+  R65 policy shpt_scoped_fulfillment_ops_read on shpt: fulfillment_ops_read select permissive using true
+  R66 policy shpt_scoped_fulfillment_read on shpt: fulfillment_read select permissive using true
+  R67 policy shpt_scoped_fulfillment_vendor_read on shpt: fulfillment_vendor_read select permissive using true
+  R68 policy shpt_scoped_fulfillment_write on shpt: fulfillment_write all permissive using true check program_id = @program_id
+  R69 policy shpt_tenant_read on shpt: fulfillment_read select restrictive using program_id = any(@program_ids)
+  R70 policy shpt_vendor_read on shpt: fulfillment_vendor_read select restrictive using vndr_shipments(@vndr_id, id)
+  R71 check shpt_status_check on shpt: status in ('DISPATCHED_BY_VENDOR', 'PICKED_UP', 'IN_TRANSIT', 'OUT_FOR_DELIVERY', 'DELIVERED', 'FAILED', 'RETURNED')
+  R72 policy shpt_status_event_ops_read on shpt_status_event: fulfillment_ops_read select permissive using true
+  R73 policy shpt_status_event_scoped_fulfillment_ops_read on shpt_status_event: fulfillment_ops_read select permissive using true
+  R74 policy shpt_status_event_scoped_fulfillment_read on shpt_status_event: fulfillment_read select permissive using true
+  R75 policy shpt_status_event_scoped_fulfillment_write on shpt_status_event: fulfillment_write all permissive using true check program_id = @program_id
+  R76 policy shpt_status_event_tenant_read on shpt_status_event: fulfillment_read select restrictive using program_id = any(@program_ids)
+  R77 policy unit_v1_fulfillment_ops_read on unit: fulfillment_ops_read select permissive using true
+  R78 policy unit_v1_fulfillment_vendor_read on unit: fulfillment_vendor_read select permissive using true
+  R79 policy unit_v1_fulfillment_write on unit: fulfillment_write all permissive using true
+  R80 policy unit_vendor_read on unit: fulfillment_vendor_read select restrictive using batch(@vndr_id, batch)
+  R81 column_rule unit_fulfillment_ops_read_read on unit: fulfillment_ops_read read allocated, asgn_id, batch, delivered, device_serial, dispatched, id, kind, location, manufacturer_vndr, printed, printed_for_merchant, procured, product_type, returned, scrapped, shipment, sim_no, status
+  R82 column_rule unit_fulfillment_vendor_read_read on unit: fulfillment_vendor_read read allocated, batch, delivered, device_serial, dispatched, id, kind, location, manufacturer_vndr, printed, printed_for_merchant, procured, product_type, qr_string, returned, scrapped, shipment, status
+  R83 check unit_status_check on unit: status in ('IN_STOCK', 'PRINTED', 'DISPATCHED', 'DELIVERED', 'DAMAGED', 'RETURNED')
+  R84 policy unit_status_event_v1_fulfillment_ops_read on unit_status_event: fulfillment_ops_read select permissive using true
+  R85 policy unit_status_event_v1_fulfillment_write_select on unit_status_event: fulfillment_write select permissive using true
+  R86 policy unit_status_event_v1_fulfillment_write_insert on unit_status_event: fulfillment_write insert permissive check true
+  R87 policy vndr_v1_fulfillment_ops_read on vndr: fulfillment_ops_read select permissive using true
+  R88 policy vndr_v1_fulfillment_write on vndr: fulfillment_write all permissive using true
+}
+
+properties {
+}

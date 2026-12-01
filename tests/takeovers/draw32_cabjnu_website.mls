@@ -1,0 +1,156 @@
+mls 0.1
+comment 'imported by mls import from schema ''public'' on 2026-12-01: 9 tables (9 adopted, 0 observed), 10 policy and CHECK expressions lifted into the fragment, 14 opaque blocks; see the import notes for what was left out'
+
+identity supabase { uid: auth.uid uuid unset for anon }
+roles anon, authenticated
+
+table compound_targets adopted {
+  compound_id uuid not null,
+  target_id uuid not null,
+  evidence_status text not null default 'hypothesized';
+  primary_key (compound_id, target_id);
+  assume ('rls not_forced')
+}
+
+table compounds adopted {
+  compound_id uuid not null default fresh,
+  name text not null,
+  pubchem_cid text,
+  source_plant_id uuid,
+  biological_activity text,
+  created_by uuid,
+  created_at timestamp default @now;
+  primary_key (compound_id);
+  assume ('rls not_forced')
+}
+
+table disease_targets adopted {
+  disease_id uuid not null,
+  target_id uuid not null;
+  primary_key (disease_id, target_id);
+  assume ('rls not_forced')
+}
+
+table diseases adopted {
+  disease_id uuid not null default fresh,
+  name text not null,
+  created_at timestamp default @now;
+  primary_key (disease_id);
+  assume ('rls not_forced')
+}
+
+table paper_evidence adopted {
+  paper_id uuid not null,
+  compound_id uuid not null,
+  target_id uuid not null;
+  primary_key (paper_id, compound_id, target_id);
+  assume ('rls not_forced')
+}
+
+table plants adopted {
+  plant_id uuid not null default fresh,
+  scientific_name text not null,
+  common_name text,
+  sanskrit_name text,
+  family text,
+  botanical_description text,
+  rasa text,
+  guna text,
+  virya text,
+  vipaka text,
+  dosha_effect text,
+  qr_slug text,
+  published bool not null default false,
+  verified_by uuid,
+  created_by uuid,
+  created_at timestamp default @now;
+  primary_key (plant_id);
+  unique (qr_slug);
+  assume ('rls not_forced')
+}
+
+table profiles adopted {
+  id uuid not null,
+  full_name text,
+  role text not null default 'visitor',
+  created_at timestamp default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table research_papers adopted {
+  paper_id uuid not null default fresh,
+  title text not null,
+  authors text,
+  journal text,
+  year int,
+  doi text,
+  pubmed_id text,
+  evidence_status text not null default 'hypothesized',
+  added_by uuid,
+  created_at timestamp default @now;
+  primary_key (paper_id);
+  assume ('rls not_forced')
+}
+
+table targets adopted {
+  target_id uuid not null default fresh,
+  name text not null,
+  uniprot_id text,
+  pathway text,
+  kegg_id text,
+  created_at timestamp default @now;
+  primary_key (target_id);
+  assume ('rls not_forced')
+}
+
+
+relation user_role = profiles(id, role)
+rules {
+  R1 policy public_read_compound_targets on compound_targets: anon select permissive using true
+  R2 policy public_read_compound_targets_authenticated on compound_targets: authenticated select permissive using true
+  R3 policy researcher__write_compound_targets on compound_targets: anon insert permissive check (user_role(@uid, 'researcher') or user_role(@uid, 'faculty') or user_role(@uid, 'admin'))
+  R4 policy researcher__write_compound_targets_authenticated on compound_targets: authenticated insert permissive check (user_role(@uid, 'researcher') or user_role(@uid, 'faculty') or user_role(@uid, 'admin'))
+  R5 check compound_targets_evidence_status_check on compound_targets: evidence_status in ('experimentally_demonstrated', 'proposed', 'hypothesized', 'not_established')
+  R6 policy public_read_compounds on compounds: anon select permissive using true
+  R7 policy public_read_compounds_authenticated on compounds: authenticated select permissive using true
+  R8 policy researcher__update_own_compounds on compounds: anon update permissive using created_by = @uid or (user_role(@uid, 'faculty') or user_role(@uid, 'admin'))
+  R9 policy researcher__update_own_compounds_authenticated on compounds: authenticated update permissive using created_by = @uid or (user_role(@uid, 'faculty') or user_role(@uid, 'admin'))
+  R10 policy researcher__write_compounds on compounds: anon insert permissive check (user_role(@uid, 'researcher') or user_role(@uid, 'faculty') or user_role(@uid, 'admin'))
+  R11 policy researcher__write_compounds_authenticated on compounds: authenticated insert permissive check (user_role(@uid, 'researcher') or user_role(@uid, 'faculty') or user_role(@uid, 'admin'))
+  R12 policy public_read_disease_targets on disease_targets: anon select permissive using true
+  R13 policy public_read_disease_targets_authenticated on disease_targets: authenticated select permissive using true
+  R14 policy researcher__write_disease_targets on disease_targets: anon insert permissive check (user_role(@uid, 'researcher') or user_role(@uid, 'faculty') or user_role(@uid, 'admin'))
+  R15 policy researcher__write_disease_targets_authenticated on disease_targets: authenticated insert permissive check (user_role(@uid, 'researcher') or user_role(@uid, 'faculty') or user_role(@uid, 'admin'))
+  R16 policy public_read_diseases on diseases: anon select permissive using true
+  R17 policy public_read_diseases_authenticated on diseases: authenticated select permissive using true
+  R18 policy researcher__write_diseases on diseases: anon insert permissive check (user_role(@uid, 'researcher') or user_role(@uid, 'faculty') or user_role(@uid, 'admin'))
+  R19 policy researcher__write_diseases_authenticated on diseases: authenticated insert permissive check (user_role(@uid, 'researcher') or user_role(@uid, 'faculty') or user_role(@uid, 'admin'))
+  R20 policy public_read_paper_evidence on paper_evidence: anon select permissive using true
+  R21 policy public_read_paper_evidence_authenticated on paper_evidence: authenticated select permissive using true
+  R22 policy researcher__write_paper_evidence on paper_evidence: anon insert permissive check (user_role(@uid, 'researcher') or user_role(@uid, 'faculty') or user_role(@uid, 'admin'))
+  R23 policy researcher__write_paper_evidence_authenticated on paper_evidence: authenticated insert permissive check (user_role(@uid, 'researcher') or user_role(@uid, 'faculty') or user_role(@uid, 'admin'))
+  R24 policy read_published_plants on plants: anon select permissive using published = true or created_by = @uid or (user_role(@uid, 'researcher') or user_role(@uid, 'faculty') or user_role(@uid, 'admin'))
+  R25 policy read_published_plants_authenticated on plants: authenticated select permissive using published = true or created_by = @uid or (user_role(@uid, 'researcher') or user_role(@uid, 'faculty') or user_role(@uid, 'admin'))
+  R26 policy researcher__can_insert_plants on plants: anon insert permissive check (user_role(@uid, 'researcher') or user_role(@uid, 'faculty') or user_role(@uid, 'admin'))
+  R27 policy researcher__can_insert_plants_authenticated on plants: authenticated insert permissive check (user_role(@uid, 'researcher') or user_role(@uid, 'faculty') or user_role(@uid, 'admin'))
+  R28 policy researcher__can_update_own_or_faculty_can_update_any on plants: anon update permissive using created_by = @uid and (user_role(@uid, 'researcher') or user_role(@uid, 'faculty') or user_role(@uid, 'admin')) or (user_role(@uid, 'faculty') or user_role(@uid, 'admin'))
+  R29 policy researcher__can_update_own_or_faculty_can_update__authenticated on plants: authenticated update permissive using created_by = @uid and (user_role(@uid, 'researcher') or user_role(@uid, 'faculty') or user_role(@uid, 'admin')) or (user_role(@uid, 'faculty') or user_role(@uid, 'admin'))
+  R30 policy admin_manages_roles on profiles: anon update permissive using user_role(@uid, 'admin')
+  R31 policy admin_manages_roles_authenticated on profiles: authenticated update permissive using user_role(@uid, 'admin')
+  R32 policy read_own_profile on profiles: anon select permissive using id = @uid or user_role(@uid, 'admin')
+  R33 policy read_own_profile_authenticated on profiles: authenticated select permissive using id = @uid or user_role(@uid, 'admin')
+  R34 check profiles_role_check on profiles: role in ('admin', 'faculty', 'researcher', 'student', 'visitor')
+  R35 policy public_read_research_papers on research_papers: anon select permissive using true
+  R36 policy public_read_research_papers_authenticated on research_papers: authenticated select permissive using true
+  R37 policy researcher__write_research_papers on research_papers: anon insert permissive check (user_role(@uid, 'researcher') or user_role(@uid, 'faculty') or user_role(@uid, 'admin'))
+  R38 policy researcher__write_research_papers_authenticated on research_papers: authenticated insert permissive check (user_role(@uid, 'researcher') or user_role(@uid, 'faculty') or user_role(@uid, 'admin'))
+  R39 check research_papers_evidence_status_check on research_papers: evidence_status in ('experimentally_demonstrated', 'proposed', 'hypothesized', 'not_established')
+  R40 policy public_read_targets on targets: anon select permissive using true
+  R41 policy public_read_targets_authenticated on targets: authenticated select permissive using true
+  R42 policy researcher__write_targets on targets: anon insert permissive check (user_role(@uid, 'researcher') or user_role(@uid, 'faculty') or user_role(@uid, 'admin'))
+  R43 policy researcher__write_targets_authenticated on targets: authenticated insert permissive check (user_role(@uid, 'researcher') or user_role(@uid, 'faculty') or user_role(@uid, 'admin'))
+}
+
+properties {
+}
