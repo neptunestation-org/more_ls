@@ -259,8 +259,9 @@ Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 | 52 | sailenceresw/landlord-compliance (b8b0975) | 2 | taken over (all 116 statements load; 15 eligible policies on 10 tables) |
 | 53 | 2514-Aditi/Brave (fead573) | 6 | taken over (all 38 statements load; 13 eligible policies on 5 tables) |
 | 54 | horaciococodrilo-alt/PRAXA (704933f) | 21 | taken over (all 917 statements load; 31 eligible policies on 26 tables) |
+| 55 | The-AI-Aces/LocalPulse (005b597) | 1 | skipped (rule 1: 122 of 131 statements load, the draft `db/schema.sql` then the dump `schema.sql`; of 17 policies only two have a condition, both on `profiles`) |
 
-Language closure after draw 54: **not met**.  Over the last 20 drawn takeovers (draws 27 to
+Language closure after draw 55 (skipped): **not met**.  Over the last 20 drawn takeovers (draws 27 to
 54), 753 / 864 objects are expressible as loaded (87.2%, 95% lower bound 80.7%); 3 of the 20 needed
 a language change (95% upper bound on the chance, 34%).  Draw 54 alone holds 245 of the 864: the
 share is pooled by object, so a large schema weighs as its rules do.  Pooled share
