@@ -175,6 +175,7 @@ project's rules; it was not established policy by policy, as step 5 now does.
 | studio-lili (12-01) | drawn 36 | Supabase JWT, L, a content studio: an owner who must have signed in with a second factor (`personnes.role` and the token's `aal`), clients and guests per space (`role_dans()`, a scalar of `membres`), publications readable through four arms (owner, shared to a client, a client's own, a guest's share), co-members, column guards and identity triggers; 21 migrations (329 of 330 statements load: the two-factor file reads `auth.mfa_factors`, which the image lacks) | 43, 77 | 82 / — (import not fixed: `role_dans()` returns a role, not a boolean) | partly: all but a media upload's path test (LIKE and `position()`, declined), a regular-expression CHECK (declined) and the trigger that fills a publication's validator on a status change; as relations (filtered memberships, composed through `publications` with hop conditions, `partages` keyed by type, co-members), two guards on the owner, a default of the caller's id with the policies' own check for three triggers that overwrite the author (a foreign id refused, not corrected), and after a schema change (comment pins as `numeric(p, s)`; a publication's media in its space by an `espace_id` column with two inclusions) | 0 | 125 / 128 | 0 | 0 (#111) | 0 | not run (step 6 skipped) | — | steps 2–5 |
 | Maven-AI (12-01) | drawn 37 | Supabase JWT, S, two app templates: a to-do list's own tasks, and organizations seen by their members (writes left to a trusted back end); two migrations (all 22 statements load) | 3, 6 | 0 / 0 | yes, as imported | 0 | 9 / 9 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
 | luck-journal (12-01) | drawn 38 | Supabase JWT, S, a personal journal builder: own pages, blocks, items and habit logs, each written only under the user's own parent row; two migrations (all 28 statements load) | 5, 5 | 0 / 0 | yes, as imported | 0 | 6 / 6 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
+| LeetLoop-DSA-MATE (12-01) | drawn 39 | Supabase JWT, S, a coding-practice tracker: own profiles, progress and reviews, and two tables owned through `profile_id IN (SELECT id FROM profiles WHERE auth.uid() = id)`; four migrations (all 50 statements load) | 5, 18 | import failed (it paired `profiles.id` with itself) / 8 (fixed: read as `profile_id = @uid and profiles(profile_id)`, kept as the caller's read, whose visibility it cannot show) | yes: the eight as that, the two nullable CHECKs as `c is null or ..` | 0 | 22 / 22 | 0 | 1 (#126) | 0 | not run (step 6 skipped) | — | steps 2–5 |
 
 Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 
@@ -218,15 +219,15 @@ Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 | 36 | ar-conseil/studio-lili (da7a6f2) | 7 | taken over (329 of 330 statements load; 77 eligible policies on 43 tables) |
 | 37 | wesleialvessantos39/Maven-AI (28d9cbb) | 3 | taken over (all 22 statements load; 6 eligible policies on 3 tables) |
 | 38 | Tijana0/luck-journal (edeaf24) | 4 | taken over (all 28 statements load; 5 eligible policies on 5 tables) |
+| 39 | NIrmalpat3l/LeetLoop-DSA-MATE (1ddf866) | 4 | taken over (all 50 statements load; 18 eligible policies on 5 tables) |
 
-Language closure after draw 38: **n = 4** (draws 35 to 38 needed no language change; draw 34
+Language closure after draw 39: **n = 5** (draws 35 to 39 needed no language change; draw 34
 needed one, the user among a set), so the bound on the next drawn project needing one is
-1 − 0.05^(1/4) = 53%.  The share over those four, the one the closure reads: 169 / 172 (98.3%:
-29 / 29, 125 / 128, 9 / 9, 6 / 6).  Pooled share over every drawn takeover, with the language as each
-found it:
-1,444 / 1,587 (91.0%: 438 / 442, 47 / 47, 83 / 125, 41 / 41, 37 / 37, 33 / 40, 87 / 87, 53 / 97,
-31 / 31, 36 / 36, 15 / 15, 66 / 66, 34 / 34, 85 / 95, 14 / 14, 16 / 16, 31 / 32, 34 / 34, 55 / 80,
-23 / 23, 16 / 23, 29 / 29, 125 / 128, 9 / 9, 6 / 6).  Draws 9 to 16 had
+1 − 0.05^(1/5) = 45%.  The share over those five, the one the closure reads: 191 / 194 (98.5%:
+29 / 29, 125 / 128, 9 / 9, 6 / 6, 22 / 22).  Pooled share over every drawn takeover, with the language
+as each found it: 1,466 / 1,609 (91.1%: 438 / 442, 47 / 47, 83 / 125, 41 / 41, 37 / 37, 33 / 40,
+87 / 87, 53 / 97, 31 / 31, 36 / 36, 15 / 15, 66 / 66, 34 / 34, 85 / 95, 14 / 14, 16 / 16, 31 / 32,
+34 / 34, 55 / 80, 23 / 23, 16 / 23, 29 / 29, 125 / 128, 9 / 9, 6 / 6, 22 / 22).  Draws 9 to 16 had
 been loaded without the stock image's `extensions` and `storage`; re-run with them, only
 Egie-Ecommerce's schema changed (12 more policies load), and its row is the re-run's.
 

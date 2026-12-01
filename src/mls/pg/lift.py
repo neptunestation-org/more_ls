@@ -1251,7 +1251,8 @@ class Lifter:
         recorded, and refused when the import found those policies hide rows of the relation."""
         atom = self._member(value_node, sel, correlated, outer_value)
         if not {DEFINER_ALIAS, SET_ALIAS} & {sel.table_alias, *(a for _, a, _ in sel.joins)}:
-            rel = atom["member"]["relation"]
+            # a key compared with itself is `x = k and set(x)`: its membership is the last part
+            rel = (atom["and"][-1] if "and" in atom else atom)["member"]["relation"]
             if rel in self.env.hidden:
                 raise Unreadable(f"the subquery runs as the caller, and the policies on {sel.table} hide some of "
                                  f"the rows of {rel} it reads, so the membership would claim more than the "
@@ -1329,6 +1330,12 @@ class Lifter:
         if rel_table not in self.env.governed:
             raise Unreadable(f"the relation table {rel_table} is observed (not governed): no relation can be declared "
                              f"on it")
+        if key_col is not None and key_col == val_col and value_json is not None and \
+                frozenset((key_col,)) in self.env.keys.get(rel_table, []):
+            # `x in (select id from T where id = k)`: no relation pairs a column with itself, so x is
+            # k, and among T's keys (`profile_id in (select id from profiles where auth.uid() = id)`)
+            name = self.declare(rel_table, None, val_col, where)
+            return {"and": [{"cmp": [value_json, "=", key_term]}, {"member": member_body(name, None, value_json)}]}
         if key_col is not None and not pair_unique(self.env.keys.get(rel_table, []), key_col, val_col):
             raise Unreadable(f"({key_col}, {val_col}) is not unique in {rel_table} (neither the pair nor one of its "
                              f"columns is a key); a relation is a set of pairs (add a unique constraint on the pair "

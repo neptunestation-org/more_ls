@@ -1198,6 +1198,19 @@ def test_a_column_among_a_session_list_lifts():
 
 
 
+
+def test_a_key_compared_with_itself_lifts_as_equal_and_among_the_set():
+    """`x in (select id from T where id = k)`: no relation pairs a column with itself, so it is
+    `x = k` and x among T's keys (`profile_id in (select id from profiles where auth.uid() = id)`)."""
+    from tests.templates.specs import staff_set_spec
+
+    env = Env.of_spec(staff_set_spec())
+    r, _ = do("(user_id IN ( SELECT staff.uid FROM staff WHERE (staff.uid = (current_setting('app.uid'::text, true))::uuid)))",
+              env=env, table="orders")
+    assert r.kind == "lifted", r.reasons
+    assert r.pred == {"and": [{"cmp": [{"col": "user_id"}, "=", {"ctx": "uid"}]},
+                              {"member": {"relation": "staff", "value": {"col": "user_id"}}}]}, r.pred
+
 def test_the_user_among_a_role_table_lifts_as_a_set():
     """#124 (cs308's `EXISTS (SELECT 1 FROM sales_managers WHERE uid = auth.uid())`): an uncorrelated
     EXISTS whose one filter puts the user's value on a key of the table is the user among the set of
