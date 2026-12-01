@@ -753,6 +753,27 @@ def test_a_set_membership_may_name_the_users_own_value():
     bad["rules"][0]["using"] = {"member": {"relation": "staff", "value": {"const": "00000000-0000-0000-0000-000000000001"}}}
     assert has(errors(bad), "$.rules[0].using.member.value", "a column or a context value")
 
+
+def test_a_cardinality_condition_reads_its_group_among_a_set():
+    """#127: a limit may exempt the groups a set names (`not pro_tenants(tenant_id)`); any other
+    membership is refused, and such a limit is no invariant."""
+    from tests.templates import specs
+
+    d = json.loads(specs.exempt_count_spec().model_dump_json(by_alias=True, exclude_none=True))
+    assert errors(d) == []
+    i = next(i for i, r in enumerate(d["rules"]) if r["id"] == "R5")
+    bad = copy.deepcopy(d)
+    bad["rules"][i]["where"] = {"member": {"relation": "pro_tenants", "value": {"col": "group_id"}}}
+    assert has(errors(bad), f"$.rules[{i}].where", "only as its group 'tenant_id' among a set")
+    bad = copy.deepcopy(d)
+    bad["rules"][i]["where"] = {"member": {"relation": "group_member", "key": {"const": "00000000-0000-0000-0000-000000000001"},
+                                           "value": {"col": "group_id"}}}
+    assert has(errors(bad), f"$.rules[{i}].where", "'group_member' is not read so")
+    bad = copy.deepcopy(d)
+    p = next(p for p in bad["properties"] if p["id"] == "P3")
+    p["invariants"].append({"rule": "R5"})
+    assert has(errors(bad), "$.properties[2].invariants[1].rule", "is no invariant")
+
 def test_array_columns_are_tested_by_a_constant_label():
     """#65: `has` takes an array column (text[], or enum[] of a declared type) and a text label, one
     of the enum's for an enum array; an array column compares with nothing, and needs an adopted

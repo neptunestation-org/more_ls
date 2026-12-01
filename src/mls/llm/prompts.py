@@ -115,7 +115,9 @@ triggers, grants).  You never write SQL.
 - cardinality: {"kind": "cardinality", "group": col, "parent": table, "max": N}  at most N rows per group value.
   "min": N instead (or as well): no transaction removes or changes the rows of a parent so that fewer
   than N are left, unless it deletes the parent too ("a squad always keeps a captain"; a new parent may
-  start with none); "where": p counts only the rows p is TRUE of (the row's own columns and constants).
+  start with none); "where": p counts only the rows p is TRUE of (the row's own columns and constants;
+  and the group among a set, {"not": {"member": {"relation": "big_squads", "value": {"col": "squad_id"}}}},
+  to exempt the groups the set names).
 - column_rule: {"kind": "column_rule", "role", "columns": [...], "access": read|write}  the role may read or
   write only these columns of the table (without a column rule the role's policies cover all columns)
 - column_rule with "when": p (access write, a name required): when p holds of the row being edited (p as

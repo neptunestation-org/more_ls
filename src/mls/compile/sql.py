@@ -143,8 +143,11 @@ class SqlCompiler:
                 return lookup_call_sql(self.spec, m.relation,
                                        None if m.key is None else self.term(m.key, table, kt),
                                        None if m.value is None else self.term(m.value, table))
-            key_match = f"{q(lv[0].key)} = {self.term(m.key, table, kt)}"
-            if Mutation.RELATION_NULL_KEY_MATCHES in self.mutations:
+            if lv[0].key is None:  # #127: a set read whole, in a definer trigger (a cardinality condition)
+                key_match = "true"
+            else:
+                key_match = f"{q(lv[0].key)} = {self.term(m.key, table, kt)}"
+            if Mutation.RELATION_NULL_KEY_MATCHES in self.mutations and lv[0].key is not None:
                 key_match = f"({key_match} or {q(lv[0].key)} is null)"
             inner = f"select {q(lv[0].value)} from {q(lv[0].table)} where {key_match}"
             cond = condition(self.spec, m.relation)

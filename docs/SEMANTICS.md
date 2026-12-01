@@ -119,8 +119,12 @@ where the count uses the transaction's snapshot (stated as an assumption in ever
 proof side uses integer functions `cnt@before`, `cnt@after` (SEMANTICS §7).
 
 With `where p`, a row counts when its group is set and `p` is TRUE of it (`p` reads the row's
-own columns and constants); the `max` trigger then fires on every update, and an update that keeps
-a counted row counted in its group returns.  `min M`: a constraint trigger AFTER DELETE OR UPDATE,
+own columns and constants, and the group among a set, `s(group)` or `not s(group)`, with `s` a
+relation without a key, so `p` is the same for every row of a group); the `max` trigger then fires
+on every update, and an update that keeps a counted row counted in its group returns.  When `p`
+reads a set, the trigger reads it when the row is written: a write to the set's tables can change
+which groups count without a write to `table`, so the bound is a property of the writes that add a
+counted row, not an invariant of the stored rows, and the proofs do not use it.  `min M`: a constraint trigger AFTER DELETE OR UPDATE,
 deferred to commit, for a row that counted and no longer counts in its group: if the parent row
 still exists, it is locked `FOR UPDATE` and the counted rows of the group must number at least `M`.
 A parent row inserted, or never lowered, may have fewer.  So `min` is a transition property of the

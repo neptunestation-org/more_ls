@@ -11,7 +11,7 @@ from mls.compile.hardening import APP_ROLE_ATTRIBUTES, role_attributes_ddl
 from mls.compile.sql import q
 from mls.spec.chain import levels
 from mls.spec.model import PolicyRule, Lit, Spec
-from mls.spec.recursion import routed
+from mls.spec.recursion import members, routed
 from mls.sqltext import pg_name
 
 INTERNAL_ROLE = "mls_internal"
@@ -26,6 +26,9 @@ def internal_reads(spec: Spec) -> dict[str, set[str]]:
     for c in spec.cardinalities():
         out.setdefault(c.table, set()).add("select")
         out.setdefault(c.parent, set()).update({"select", "update"})
+        for m in members(c.where, []):  # #127: the trigger reads the set its condition names
+            for lvl in levels(spec, m.relation):
+                out.setdefault(lvl.table, set()).add("select")
     for rel in lookup_relations(spec):  # D67: the lookup helpers read every level's table
         for lvl in levels(spec, rel):
             out.setdefault(lvl.table, set()).add("select")

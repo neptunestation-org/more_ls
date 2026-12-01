@@ -22,6 +22,7 @@ from pydantic import ValidationError
 
 from mls.errors import ErrorSink, MlsError, SpecError
 from mls.spec.chain import is_set
+from mls.spec.recursion import members
 from mls.spec.model import (
     MAX_HOPS, ComposedRelation, Relation,
     CONTEXT_NOW, And, BypassAssumed, CardinalityRule, CheckRule, ColRef, ColType, ColumnRule, Cmp, Const, CtxRef,
@@ -1473,7 +1474,17 @@ class Checker:
         elif r.max is not None and r.min is not None and r.min > r.max:
             self.err(path + ".min", f"min {r.min} is above max {r.max}", "make min at most max")
         if r.where is not None:  # #61: which rows count, read of the row alone
-            self.pred(r.where, Scope("cardinality condition", r.table, cols=True), path + ".where")
+            # #127: or of its group, through a set: `not pro_users(organizer_id)`, the groups of a
+            # free plan (the trigger reads the set when the row is written)
+            self.pred(r.where, Scope("cardinality condition", r.table, cols=True, member=True), path + ".where")
+            for m in members(r.where, []):
+                if not (self.base_resolves(m.relation) and is_set(self.spec, m.relation)) \
+                        or m.value != ColRef(col=r.group):
+                    self.err(path + ".where", f"a cardinality condition may read a membership only as its group "
+                                              f"'{r.group}' among a set (a relation without a key): "
+                                              f"'{m.relation}' is not read so",
+                             f"declare a set of the groups the condition names, e.g. relation s = "
+                             f"{r.parent}(<key>) where .., and write s({r.group})")
         if r.group not in t.columns:
             self.err(path + ".group", f"unknown column '{r.group}' of table '{r.table}'")
             return
@@ -1650,6 +1661,14 @@ class Checker:
                             self.err(ipath + ".rule", f"inclusion '{inv.rule}' is into '{rule.relation}', which has "
                                                       f"a condition; an invariant cannot read one, and the "
                                                       f"inclusion holds only when a transaction commits",
+                                     "leave it out of the invariants (the compiler enforces it)")
+                        elif isinstance(rule, CardinalityRule) and rule.where is not None \
+                                and members(rule.where, []):
+                            # #127: its condition reads other tables, which a write there changes
+                            self.err(ipath + ".rule", f"cardinality rule '{inv.rule}' counts by a membership of "
+                                                      f"its group, which a write to the relation's tables "
+                                                      f"changes without a write to '{rule.table}'; it is "
+                                                      f"checked when a row is written, and is no invariant",
                                      "leave it out of the invariants (the compiler enforces it)")
                         elif isinstance(rule, CardinalityRule) and rule.max is None:
                             # #61: a new parent may start with fewer than `min`, so it is no invariant

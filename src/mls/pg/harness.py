@@ -211,7 +211,8 @@ class ValueGen:
             parents = self.rows.get(fk.parent, [])
             if parents and self.rnd.random() < 0.85:
                 # counted groups crowd into a few parents so cardinality limits are actually reached
-                pool = parents[:2] if fk.column in crowded and self.rnd.random() < 0.6 else parents
+                pool = self.crowd(table, fk.column, fk.parent, parents) \
+                    if fk.column in crowded and self.rnd.random() < 0.6 else parents
                 r[fk.column] = self.rnd.choice(pool)[fk.parent_column]
         for fk in self.foreign:  # the schema's own keys: an existing parent value, kept when it is one
             col = t.columns.get(fk["column"]) if fk["table"] == table else None
@@ -230,6 +231,24 @@ class ValueGen:
             if col.type == "int" and isinstance(r[c], int) and not INT_RANGE["int"][0] <= r[c] <= INT_RANGE["int"][1]:
                 r[c] = self.value("int", False)
         return r
+
+    def crowd(self, table: str, column: str, parent: str, parents: list[Row]) -> list[Row]:
+        """The few parents counted rows crowd into: the first two; or (#127) when a limit on
+        `column` counts by a set of the parent's rows, the first parent in the set and the first
+        outside it, so that both an exemption and its absence meet a crowded parent."""
+        from mls.spec.model import Relation
+        from mls.spec.recursion import members
+
+        for c in self.spec.cardinalities():
+            if c.table != table or c.group != column:
+                continue
+            for m in members(c.where, []):
+                rel = self.spec.relations.get(m.relation)
+                if isinstance(rel, Relation) and rel.table == parent and rel.where is not None:
+                    inside = [p for p in parents if holds(rel.where, p, {CONTEXT_NOW: self.now}, Database({}))]
+                    outside = [p for p in parents if p not in inside]
+                    return inside[:1] + outside[:1] or parents[:2]
+        return parents[:2]
 
     def context(self, role: str) -> dict[str, Any]:
         ctx: dict[str, Any] = {CONTEXT_NOW: self.now}

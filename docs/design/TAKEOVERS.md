@@ -178,6 +178,7 @@ project's rules; it was not established policy by policy, as step 5 now does.
 | LeetLoop-DSA-MATE (12-01) | drawn 39 | Supabase JWT, S, a coding-practice tracker: own profiles, progress and reviews, and two tables owned through `profile_id IN (SELECT id FROM profiles WHERE auth.uid() = id)`; four migrations (all 50 statements load) | 5, 18 | import failed (it paired `profiles.id` with itself) / 8 (fixed: read as `profile_id = @uid and profiles(profile_id)`, kept as the caller's read, whose visibility it cannot show) | yes: the eight as that, the two nullable CHECKs as `c is null or ..` | 0 | 22 / 22 | 0 | 1 (#126) | 0 | not run (step 6 skipped) | — | steps 2–5 |
 | Agriconnect-Liberia (12-01) | drawn 40 | Supabase JWT, S, a farm-produce market: farmers' products (writes by a farmer profile), buyers' enquiries, payment profiles a buyer sees once a farmer has answered their enquiry, payments whose status each party moves; 19 migrations (all 203 statements load) | 6, 19 | 2 / — (import not fixed) | yes: the payment profile through the buyer's answered enquiries to their farmer (`enquiries(buyer_id, id) where status in (..)` then `enquiries(id, farmer_id)`: the buyer–farmer pair is not unique, the chain through the enquiry's id is), and a payment's enquiry is the buyer's and names its farmer (an inclusion of `(enquiry_id, farmer_id)` in `enquiries(id, farmer_id)`, stricter: every writer) | 0 | 25 / 25 | 0 | 0 (#111) | 0 | not run (step 6 skipped) | — | steps 2–5 |
 | owner (12-01) | drawn 42 | Supabase JWT, S, a sales CRM: each rep's opportunities, activities, interactions and goals, managers and admins by `papel_atual()` (a profile's role, a scalar), shared clients and documents for anyone signed in; six unnumbered scripts loaded by name (75 of 79 statements load: the security fixes sort before the scripts that create their tables, so their drops are not run and their creates clash with the old policies, which stay in force) | 8, 18 | 11 / — (import not fixed: the scalar role helper) | yes: `papel_atual() in ('gestor', 'admin')` as `papel(@uid, 'gestor') or papel(@uid, 'admin')` over `perfis(id, papel)` | 0 | 26 / 26 | 0 | 0 (#111) | 0 | not run (step 6 skipped) | — | steps 2–5 |
+| kotizz (12-01) | drawn 45 | Supabase JWT, M, rotating savings groups (a Haitian *sòl*): organizers and members through definer helpers, contributions and payouts, a free plan limited by two quota triggers (one draft or active group per organizer, five members per group, unless the organizer's plan is 'pro'); sixteen unnumbered scripts loaded by name (147 of 170 statements load: pg_cron and a byte-order mark keep some out) | 7, 27 | 0 / 0 | partly, then yes: every policy as imported, the CHECKs on two `smallint` columns after a schema change (`integer`) and on two unscaled `numeric` ones after another (`numeric(p, s)`), and the two quotas after one language change (a limit exempting the groups a set names: `not pro_users(organizer_id)`, and through `groups` for the members) | 1 (#127) | 41 / 43 (43 / 43 after it) | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
 
 Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 
@@ -227,15 +228,14 @@ Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 | 42 | elofavoritos-glitch/owner (d6b87be) | 3 | taken over (75 of 79 statements load; 18 eligible policies on 8 tables) |
 | 43 | 1st-Petaling-Jaya-Boys-Brigade/1stPetalingJayaBoys-Brigade- (d7bf7be) | 2 | skipped (rule 1: one eligible policy loads; 324 of 462 statements load, the migrations never create `bb_members`, `bb_config`, `bb_orders`, `bb_tasks` and the other tables their policies govern; what loads is four `false` policies and `active = true` on stories) |
 | 44 | kazumasaxx/pg (fa958eb) | 4 | skipped (rule 1: three eligible policies load, on one table; 37 of 40 statements load, the rest restate policies an earlier migration made; the other six policies are `true`) |
+| 45 | LlMrc/kotizz (c97a3b7) | 3 | taken over (147 of 170 statements load; 26 eligible policies on 7 tables) |
 
-Language closure after draw 44: **n = 7** (draws 35 to 40 and 42 needed no language change, draws
-41, 43 and 44 were skipped; draw 34 needed one, the user among a set), so the bound on the next drawn project
-needing one is 1 − 0.05^(1/7) = 35%.  The share over those seven, the one the closure reads: 242 / 245
-(98.8%: 29 / 29, 125 / 128, 9 / 9, 6 / 6, 22 / 22, 25 / 25, 26 / 26).  Pooled share over every drawn
-takeover, with the language as each found it: 1,517 / 1,660 (91.4%: 438 / 442, 47 / 47, 83 / 125,
-41 / 41, 37 / 37, 33 / 40, 87 / 87, 53 / 97, 31 / 31, 36 / 36, 15 / 15, 66 / 66, 34 / 34, 85 / 95,
-14 / 14, 16 / 16, 31 / 32, 34 / 34, 55 / 80, 23 / 23, 16 / 23, 29 / 29, 125 / 128, 9 / 9, 6 / 6,
-22 / 22, 25 / 25, 26 / 26).  Draws 9 to 16 had
+Language closure after draw 45: **n = 0**: draw 45 needed one, a limit exempting the groups a set
+names (the seven draws before it, 35 to 40 and 42, had needed none, at 242 / 245).  Pooled share
+over every drawn takeover, with the language as each found it: 1,558 / 1,703 (91.5%: 438 / 442,
+47 / 47, 83 / 125, 41 / 41, 37 / 37, 33 / 40, 87 / 87, 53 / 97, 31 / 31, 36 / 36, 15 / 15, 66 / 66,
+34 / 34, 85 / 95, 14 / 14, 16 / 16, 31 / 32, 34 / 34, 55 / 80, 23 / 23, 16 / 23, 29 / 29, 125 / 128,
+9 / 9, 6 / 6, 22 / 22, 25 / 25, 26 / 26, 41 / 43).  Draws 9 to 16 had
 been loaded without the stock image's `extensions` and `storage`; re-run with them, only
 Egie-Ecommerce's schema changed (12 more policies load), and its row is the re-run's.
 

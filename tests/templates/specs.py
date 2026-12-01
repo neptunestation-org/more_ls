@@ -882,6 +882,28 @@ def min_count_spec() -> Spec:
     return make(d)
 
 
+
+def exempt_count_spec() -> Spec:
+    """#127 (kotizz's free-plan quota: at most N groups unless the organizer's plan is 'pro'): the
+    cardinality fixture whose limit counts only the files of tenants not on a paid tier, through
+    the set `pro_tenants`, read by the trigger when a file is written.  Its condition's mutation
+    drops `tier >= 2` (every tenant exempt); dropping the whole condition limits paid tenants too.
+    The limit is no invariant (a tenant leaving 'pro' keeps its files), so P3 keeps only R6."""
+    d = json.loads(cardinality_spec().model_dump_json(by_alias=True, exclude_none=True))
+    # a tier, not a plan name: the generator draws ints from -1 to 4, so about half the tenants are
+    # exempt and both mutations meet a crowded tenant of the kind they get wrong
+    d["tables"]["tenants"]["columns"]["tier"] = {"type": "int", "nullable": True}
+    d["relations"]["pro_tenants"] = {"table": "tenants", "value": "id",
+                                     "where": {"cmp": [{"col": "tier"}, ">=", {"const": 2}]}}
+    for r in d["rules"]:
+        if r["id"] == "R5":
+            r["where"] = {"not": {"member": {"relation": "pro_tenants", "value": {"col": "tenant_id"}}}}
+    for p in d["properties"]:
+        if p["id"] == "P3":
+            p["invariants"] = [{"rule": "R6"}]
+            p["description"] = "sizes stay non-negative"
+    return make(d)
+
 def org_base_spec() -> Spec:
     return make(org_base())
 

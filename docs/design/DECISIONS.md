@@ -2737,3 +2737,27 @@ fragment's negation rule).**
   a filter on a column that is no key not read); fixture `specs.staff_set_spec` (the role reads no row
   of `staff` itself), mutation `SET_HELPER_INVOKER` (the helper as the caller: a staff member is
   no one), caught on PG 15-18.
+
+**D133. A cardinality limit may exempt the groups a set names (#127).**
+
+- *Context:* takeover draw 45 (kotizz, rotating savings groups on Supabase) limits a free plan with
+  two triggers. An organizer may have at most one draft or active group, and a group at most five
+  members who have not left, unless the organizer's `profiles.plan` is 'pro'. A cardinality
+  condition read only the counted row's columns, so the exemption, a fact of the group's parent or
+  of the parent's own parent, could not be stated. A plan, tier or account flag that lifts a quota
+  is a common shape on any Postgres.
+- *Decision (the user's choice, over declining it as a billing rule):* a cardinality `where` may
+  read the rule's group among a set, `s(group)` or `not s(group)`. `s` is a relation without a key,
+  composed ones included, so the condition is the same for every row of a group and the count stays
+  per group. Any other membership in a cardinality condition is refused.
+- *Enforcement:* the trigger reads the set when a row is written. Its SQL is the set inline, since
+  the trigger is SECURITY DEFINER and `internal_reads` grants `mls_internal` the set's tables. A
+  write to those tables can change which groups count without a write to the counted table (a user
+  leaving 'pro' keeps their groups). So the bound holds for the writes that add a counted row and
+  is no invariant: `invariant_preserved` refuses the rule, as it refuses a minimum, and the proofs
+  do not use it. The fragment is unchanged.
+- *Tests:* `test_check.py` (accepted; a membership of another column, or a keyed one, refused; no
+  invariant). Fixture `specs.exempt_count_spec` (the cardinality fixture with `pro_tenants =
+  tenants(id) where tier >= 2`), mutations `RELATION_CONDITION_DROPPED` (every tenant exempt) and
+  `CARDINALITY_WHERE_DROPPED` (none), caught on PG 15-18. To make both reachable, the harness crowds
+  counted rows into one parent inside the set and one outside (`ValueGen.crowd`).

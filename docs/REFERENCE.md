@@ -879,8 +879,19 @@ COMMITTED (stated in the proof report); the parent table gets an `mls_internal_<
     C1 cardinality keep_an_owner on org_members: org_id -> orgs min 1 where role = 'owner'
 
 `max` and `min` are each optional, and a rule has at least one (`min` at most `max`).  `where`
-counts only the rows it is TRUE of; it reads the row's own columns and constants.  With `where`,
-the `max` trigger fires on every update, since a changed column can bring a row into the count.
+counts only the rows it is TRUE of; it reads the row's own columns and constants, and the group
+among a set (a relation without a key, §6), which exempts the groups the set names:
+
+    relation pro_users = profiles(id) where plan = 'pro'
+    Q1 cardinality group_quota on groups: organizer_id -> profiles max 1
+      where status in ('draft', 'active') and not pro_users(organizer_id)
+
+A user on the free plan organizes at most one draft or active group; a 'pro' user is not limited.
+The set is read when a row is written, so the limit holds for the writes that add a row to a
+count; a later change of the set's tables (a user leaving the 'pro' plan) can leave more.  Such a
+rule is therefore no invariant: `invariant_preserved` refuses it, and the proofs do not use it.
+With `where`, the `max` trigger fires on every update, since a changed column can bring a row into
+the count.
 
 `min` keeps at least that many counted rows per parent row, against the transactions that remove
 or change them: a transaction that deletes a counted row, moves it to another group or makes

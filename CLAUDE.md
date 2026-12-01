@@ -214,6 +214,11 @@ union member the renderer does not cover.
 - D132 (#124): a set membership may name a context value (`staff(@uid)`, a role table of one column; `check`'s set
   branch), compiled through the set's helper; import reads an uncorrelated `EXISTS` whose one filter puts a context
   value on a key (`Lifter.member`); fixture `specs.staff_set_spec`, mutation `SET_HELPER_INVOKER`.
+- D133 (#127): a cardinality `where` may read its group among a set (`not pro_users(organizer_id)`, `check_cardinality`;
+  composed sets too), read by the trigger when a row is written (`compile/sql.py` reads a set whole there;
+  `internal_reads` grants its tables); no invariant (`invariant_preserved` refuses it), unused by the proofs; the
+  harness crowds one parent inside the set and one outside (`ValueGen.crowd`); fixture `specs.exempt_count_spec`,
+  mutations `RELATION_CONDITION_DROPPED`, `CARDINALITY_WHERE_DROPPED`; Lean known gap.
 - D84 (#63): a relation may have no key, a set (`Relation.key`/`MemberBody.key` None, `chain.is_set`;
   value a single-column key), encoded with one key `tvl.SET_KEY`; always routed to a no-argument
   `mls_lookup_<R>()`; import reads keyless subqueries over a parent key as sets (`SET_ALIAS` marks the

@@ -95,7 +95,9 @@ triggers, grants).  You never write SQL.
   is the table col refers to).  `min N` instead (or as well): no transaction removes or changes the
   rows of a parent so that fewer than N are left, unless it deletes the parent too ("a squad always
   keeps a captain"; a new parent may start with none); `where p` counts only the rows p is TRUE of
-  (p reads the row's own columns and constants), e.g. `squad_id -> squads min 1 where role = 'captain'`.
+  (p reads the row's own columns and constants), e.g. `squad_id -> squads min 1 where role = 'captain'`;
+  p may also exempt the groups a set names: `squad_id -> squads max 10 where not big_squads(squad_id)`
+  with `relation big_squads = squads(id) where tier = 'big'`.
 - R6 column_rule name on t: role read|write c1, c2         the role may read or write only these
   columns of the table (without a column rule the role's policies cover all columns)
 - R7 column_rule name on t: role write c1, c2 when p       when p holds of the row being edited (p
