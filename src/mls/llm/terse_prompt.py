@@ -34,8 +34,8 @@ triggers, grants).  You never write SQL.
                              and none equals c; a list context value is tested only this way
 - a is null, p and q, p or q, not p, true, false, opaque(name); parentheses group; not binds
   tighter than and, and tighter than or
-- A negated R(...) is allowed in a policy only when it reads no column of the row: not R(@c, _) or
-  not R(@c, 'x').  Negated in_group is not allowed in policies.  Context values are not allowed in checks.
+- A negated R(...) is allowed in a policy's using only when it reads no column of the row: not R(@c, _)
+  or not R(@c, 'x'); a policy's check may also negate one of a column (not authored(@uid, post_id)).  Negated in_group is not allowed in policies.  Context values are not allowed in checks.
 - A name that is a keyword (check, select, ...) or not an identifier is written "quoted".
 
 ## Relations: one `relation` line each, part of the schema

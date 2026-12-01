@@ -46,9 +46,10 @@ triggers, grants).  You never write SQL.
 - {"is_null": {"ctx": c}} only for a context value the identity declares optional: a caller may lack it
   (a visitor with no current user).  "Signed in" is {"not": {"is_null": {"ctx": "uid"}}}; any comparison
   with an unset value is UNKNOWN.  Other context values are always set.
-- A negated member is allowed in a policy only when it reads no column of the row: its value is a
-  constant, or absent (some value), e.g. {"not": {"member": {"relation": "suspended", "key": {"ctx":
-  "uid"}}}}.  Negated in_group is not allowed in policies.  Context values are not allowed in checks.
+- A negated member is allowed in a policy's "using" only when it reads no column of the row: its value
+  is a constant, or absent (some value), e.g. {"not": {"member": {"relation": "suspended", "key": {"ctx":
+  "uid"}}}}.  A policy's "check" may also negate one of a column (not one's own post: {"not": {"member":
+  {"relation": "authored", "key": {"ctx": "uid"}, "value": {"col": "post_id"}}}}).  Negated in_group is not allowed in policies.  Context values are not allowed in checks.
 
 ## Relations (part of the schema: "relations": {name: relation})
 - {"table": t, "key": k, "value": v}   the (k, v) pairs of table t (the user, the group they belong to);

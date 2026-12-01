@@ -1362,9 +1362,9 @@ Some other outcomes:
 `.mls` file, the line, and the allowed alternative.  Two of them:
 
     $ uv run mls check posts.mls
-    error at $.rules[1].using.and[1].not (posts.mls:39:100): negated membership in a policy is an anti-join and cannot be index-driven
+    error at $.rules[1].using.and[1].not (posts.mls:39:100): negated membership of a column in a policy's using is an anti-join and cannot be index-driven
         R2 policy author_update on posts: authenticated update permissive using author_id = @uid and not member_of(@uid, team_id)
-      fix: restate positively, negate one that reads no column of the row (a constant value, or `_` for some value), or wrap it in an opaque block
+      fix: restate positively, negate one that reads no column of the row (a constant value, or `_` for some value), move the test to the policy's check (an insert or update tests the written row only), or wrap it in an opaque block
 
     $ uv run mls check posts.mls
     error at $.rules[0].applies_to (posts.mls:38:34): rule 'R1' applies to no table (has column tenant_id of type int)

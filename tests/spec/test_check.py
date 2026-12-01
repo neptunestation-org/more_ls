@@ -775,6 +775,29 @@ def test_a_cardinality_condition_reads_its_group_among_a_set():
     assert has(errors(bad), "$.properties[2].invariants[1].rule", "is no invariant")
 
 
+
+def test_a_policy_check_may_negate_a_column_membership():
+    """#133: a policy's check tests the one row written, so it may negate a membership of a column
+    (`not authored(@uid, post_id)`); its using may not (an anti-join), and the relation's value
+    column must be NOT NULL (a NULL among the values makes the test UNKNOWN, not FALSE)."""
+    from tests.templates import specs
+
+    d = json.loads(specs.not_own_spec().model_dump_json(by_alias=True, exclude_none=True))
+    assert errors(d) == []
+    i = next(i for i, r in enumerate(d["rules"]) if r["id"] == "R4")
+    bad = copy.deepcopy(d)
+    bad["rules"][i]["using"] = {"and": [bad["rules"][i]["using"],
+                                        {"not": {"member": {"relation": "authored", "key": {"ctx": "uid"},
+                                                            "value": {"col": "post_id"}}}}]}
+    assert has(errors(bad), f"$.rules[{i}].using.and[1].not", "anti-join")
+    bad = copy.deepcopy(d)
+    bad["relations"]["authored"] = {"table": "posts", "key": "author_id", "value": "body"}
+    bad["tables"]["posts"]["columns"]["body"]["nullable"] = True
+    bad["tables"]["posts"]["unique"] = [["body"]]
+    bad["tables"]["post_reports"]["columns"]["post_id"]["type"] = "text"
+    j = next(i for i, r in enumerate(d["rules"]) if r["id"] == "R2")
+    assert has(errors(bad), f"$.rules[{j}].check.and[1].not", "NOT NULL")
+
 def test_a_relation_condition_may_say_when():
     """#132: a base relation's condition may read the current time (`now_between(-, expires_at)`, a
     grant that lapses); a hop's may not, and such a relation is no inclusion target and no set a

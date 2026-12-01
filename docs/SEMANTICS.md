@@ -62,11 +62,13 @@ relations alike, is evaluated at one `now`.
 Restrictions checked by the fragment checker: right-hand sides of comparisons are context or
 constants; membership keys are context or constants, not columns (no per-row correlated
 subqueries in policies), and a key read through an enum column is one of its labels;
-a negated membership whose value is a column is rejected in policies (anti-join) unless inside
-an `opaque` block.  A negated membership that reads no column of the row, its value `_` or a
-constant, is allowed: it is one test of the caller per statement, TRUE when the key has no pair
-(no value at all, or not the constant), and a constant's value column must be NOT NULL (a NULL
-would make `'c' = any(..)` UNKNOWN where the pair is absent).  A
+a negated membership whose value is a column is rejected in a policy's `using` (anti-join) unless
+inside an `opaque` block, and allowed in its `check`, which tests the one row being written (`not
+authored(@uid, post_id)`: not one's own post).  A negated membership that reads no column of the
+row, its value `_` or a constant, is allowed: it is one test of the caller per statement, TRUE when
+the key has no pair (no value at all, or not the constant).  A negated constant's or column's
+relation value column must be NOT NULL (a NULL would make `v = any(..)` UNKNOWN where the pair is
+absent).  A
 membership value column may be nullable: a NULL value makes the atom UNKNOWN, so the policy hides
 the row.  `in_group` follows the membership rules (key is context, value is a
 column of the hierarchy's id type, no negation in policies) and is not allowed in checks and

@@ -2787,3 +2787,24 @@ fragment's negation rule).**
 - *Tests:* `test_check.py` (accepted; refused as an inclusion target and in a cardinality condition).
   Fixture `specs.timed_grant_spec` (admins edit buildings while their session is unexpired),
   mutation `RELATION_CONDITION_DROPPED` (a lapsed session still grants), caught on PG 15-18.
+
+**D135. A policy's check may negate a membership of a column (#133).**
+
+- *Context:* takeover draw 60 (SEVIMLI, a shop and community app on Supabase) lets a user report
+  any post but their own: `with check (auth.uid() = user_id and not exists (select 1 from
+  community_posts p where p.id = post_id and p.author_id = auth.uid()))`. A negated membership of a
+  column was refused in every policy, because in `using` it is an anti-join the planner cannot drive
+  from an index. A `with check` drives no scan: it tests the one row being written. "Not your own"
+  (post, listing, review) is a common shape on any Postgres.
+- *Decision (the user's choice):* a policy's `check` may negate a membership whose value is a column,
+  `not authored(@uid, post_id)`; `using` keeps the refusal. As for a negated constant, the relation's
+  value column must be NOT NULL (`v = any(..)` over a NULL is UNKNOWN where the pair is absent) and
+  cannot end at an array's elements.
+- *Semantics and proofs:* unchanged; the encoding negates any membership as the three-valued `not`.
+  The compiled check is `not (post_id = any (array(select ..)))`, read as the caller as every
+  membership is, so the relation's visibility (the caller sees the rows of its own key) is what makes
+  it exact, as for the positive membership.
+- *Import:* the lifter still reads a `not exists` of a column as opaque; widening it is an import shape.
+- *Tests:* `test_check.py` (accepted in check; refused in using; a nullable value column refused).
+  Fixture `specs.not_own_spec`, mutation `MEMBER_NEGATION_DROPPED` (now dropping any negated
+  membership's `not`: only one's own posts could be reported), caught on PG 15-18.

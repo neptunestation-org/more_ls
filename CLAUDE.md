@@ -224,6 +224,9 @@ union member the renderer does not cover.
   lapses, `admin_sessions(user_id) where now_between(-, expires_at)`); facts at the obligation's `ctx.now`, the oracle at
   the harness's (`Dataset.database`); refused as an inclusion target or a cardinality condition's set (`check.reads_now`),
   and in hops; fixture `specs.timed_grant_spec`, mutation `RELATION_CONDITION_DROPPED`.
+- D135 (#133): a policy's `check` may negate a membership of a column (`not authored(@uid, post_id)`; `policy_scope(..,
+  check=True)`, `Scope.negated_col_ok`, `check.check_negated`; value column NOT NULL); `using` keeps the anti-join refusal;
+  fixture `specs.not_own_spec`, mutation `MEMBER_NEGATION_DROPPED`.
 - D84 (#63): a relation may have no key, a set (`Relation.key`/`MemberBody.key` None, `chain.is_set`;
   value a single-column key), encoded with one key `tvl.SET_KEY`; always routed to a no-argument
   `mls_lookup_<R>()`; import reads keyless subqueries over a parent key as sets (`SET_ALIAS` marks the

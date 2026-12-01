@@ -113,5 +113,15 @@
     "draw": 58,
     "repo": "abialobrodzki/10x-notes",
     "commit": "2240e3847e1ae81f5e0ce1d9797f3b70b05c29ee"
+  },
+  "draw60_sevimli.mls": {
+    "draw": 60,
+    "repo": "TERMINATOOOOOOOr/SEVIMLI",
+    "commit": "371f3560d300d2b1f31bfdc168ea784f6e922e72"
+  },
+  "draw62_gympro.mls": {
+    "draw": 62,
+    "repo": "Yung-Chi-Wu/gympro",
+    "commit": "14ff2872e353e05310c2c75642fd9f37786e9b24"
   }
 }

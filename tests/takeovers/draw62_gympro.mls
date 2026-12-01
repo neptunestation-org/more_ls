@@ -1,0 +1,179 @@
+mls 0.1
+comment 'takeover draw 62: Yung-Chi-Wu/gympro at 14ff287, hand spec of what loads'
+
+identity supabase { uid: auth.uid uuid unset for anon }
+roles anon, authenticated
+
+table ai_request_slots adopted {
+  user_id uuid not null,
+  request_id uuid not null,
+  started_at timestamp not null default @now;
+  primary_key (user_id);
+  assume ('rls not_forced')
+}
+
+table ai_trace_flags adopted {
+  id uuid not null default fresh,
+  created_at timestamp not null default @now,
+  trace_id uuid not null,
+  user_id uuid not null,
+  kind text not null;
+  primary_key (id);
+  unique (trace_id, kind);
+  assume ('rls not_forced')
+}
+
+table ai_traces adopted {
+  id uuid not null default fresh,
+  created_at timestamp not null default @now,
+  user_id uuid not null,
+  feature text not null,
+  model text not null,
+  served_model text,
+  status text not null,
+  error text,
+  latency_ms int not null,
+  api_calls int not null default 0,
+  input_tokens int not null default 0,
+  output_tokens int not null default 0,
+  cache_write_tokens int not null default 0,
+  cache_read_tokens int not null default 0,
+  cost_usd numeric(12, 8),
+  app_version text,
+  flagged_at timestamp,
+  audited_at timestamp;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table app_errors adopted {
+  id uuid not null default fresh,
+  created_at timestamp not null default @now,
+  level text not null,
+  source text not null,
+  message text not null,
+  user_id uuid,
+  app_version text;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table app_feedback adopted {
+  id uuid not null default fresh,
+  created_at timestamp not null default @now,
+  user_id uuid not null,
+  kind text not null,
+  message text not null,
+  language text,
+  user_agent text,
+  app_version text,
+  source text not null default 'settings';
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table day_notes adopted {
+  user_id uuid not null,
+  note_date date not null,
+  note text not null,
+  updated_at timestamp not null default @now;
+  primary_key (user_id, note_date);
+  assume ('rls not_forced')
+}
+
+table knowledge_notes adopted {
+  id text not null,
+  embedding_text text,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table period_notes adopted {
+  user_id uuid not null,
+  period_start date not null,
+  note text not null,
+  updated_at timestamp not null default @now;
+  primary_key (user_id, period_start);
+  assume ('rls not_forced')
+}
+
+table push_subscriptions adopted {
+  endpoint text not null,
+  user_id uuid not null,
+  p256dh text not null,
+  auth text not null,
+  created_at timestamp not null default @now,
+  reminded_on date;
+  primary_key (endpoint);
+  assume ('rls not_forced')
+}
+
+table ronnie_conversations adopted {
+  user_id uuid not null,
+  conversation_date date not null,
+  updated_at timestamp not null default @now;
+  primary_key (user_id, conversation_date);
+  assume ('rls not_forced')
+}
+
+table ronnie_memories adopted {
+  id uuid not null default fresh,
+  user_id uuid not null,
+  kind text not null,
+  subject text,
+  state text not null,
+  note text not null,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  unique (user_id, kind, subject);
+  assume ('rls not_forced')
+}
+
+table ronnie_pending_actions adopted {
+  id uuid not null default fresh,
+  user_id uuid not null,
+  status text not null default 'pending',
+  created_at timestamp not null default @now,
+  expires_at timestamp not null,
+  resolved_at timestamp;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+rules {
+  R1 check ai_trace_flags_kind_check on ai_trace_flags: kind in ('reply_check', 'correction', 'edit', 'card_cancelled', 'cleared', 'reported', 'audit')
+  R2 check ai_traces_feature_check on ai_traces: feature in ('ronnie', 'coach_chat', 'coach_routine', 'report', 'audit')
+  R3 check ai_traces_latency_ms_check on ai_traces: latency_ms >= 0
+  R4 check ai_traces_status_check on ai_traces: status in ('ok', 'error')
+  R5 check app_errors_level_check on app_errors: level in ('error', 'warning')
+  R6 check app_errors_message_check on app_errors: char_length(message) <= 1000
+  R7 check app_errors_source_check on app_errors: char_length(source) >= 1 and char_length(source) <= 100
+  R8 check app_feedback_kind_check on app_feedback: kind in ('bug', 'idea', 'exercise')
+  R9 check app_feedback_message_check on app_feedback: char_length(message) >= 1 and char_length(message) <= 2000
+  R10 check app_feedback_source_check on app_feedback: source in ('settings', 'ronnie')
+  R11 policy users_manage_their_own_day_notes on day_notes: anon all permissive using user_id = @uid
+  R12 policy users_manage_their_own_day_notes_authenticated on day_notes: authenticated all permissive using user_id = @uid
+  R13 check day_notes_note_length on day_notes: char_length(note) >= 1 and char_length(note) <= 200
+  R14 policy knowledge_notes_read on knowledge_notes: authenticated select permissive using true
+  R15 policy users_manage_their_own_period_notes on period_notes: anon all permissive using user_id = @uid
+  R16 policy users_manage_their_own_period_notes_authenticated on period_notes: authenticated all permissive using user_id = @uid
+  R17 check period_notes_note_check on period_notes: char_length(note) >= 1 and char_length(note) <= 1000
+  R18 policy users_manage_their_own_ronnie_conversations on ronnie_conversations: anon all permissive using user_id = @uid
+  R19 policy users_manage_their_own_ronnie_conversations_authenticated on ronnie_conversations: authenticated all permissive using user_id = @uid
+  R20 check ronnie_memories_kind on ronnie_memories: kind in ('injury', 'exercise', 'equipment', 'schedule', 'other')
+  R21 check ronnie_memories_note on ronnie_memories: char_length(note) >= 1 and char_length(note) <= 200
+  R22 policy users_create_their_own_pending_ronnie_actions on ronnie_pending_actions: anon insert permissive check user_id = @uid and status = 'pending' and resolved_at is null
+  R23 policy users_create_their_own_pending_ronnie_actions_authenticated on ronnie_pending_actions: authenticated insert permissive check user_id = @uid and status = 'pending' and resolved_at is null
+  R24 policy users_read_their_own_ronnie_actions on ronnie_pending_actions: anon select permissive using user_id = @uid
+  R25 policy users_read_their_own_ronnie_actions_authenticated on ronnie_pending_actions: authenticated select permissive using user_id = @uid
+  R26 check ronnie_pending_actions_status_check on ronnie_pending_actions: status in ('pending', 'confirmed', 'cancelled')
+  C1 check ronnie_memories_state on ronnie_memories: kind = 'injury' and state in ('active', 'resolved') or kind = 'exercise' and state in ('like', 'dislike') or not kind in ('injury', 'exercise') and state = 'active'
+  C2 check app_feedback_language_check on app_feedback: language is null or language in ('en', 'zh-TW')
+  C3 check app_feedback_user_agent_check on app_feedback: user_agent is null or char_length(user_agent) <= 300
+  C4 check app_feedback_app_version_check on app_feedback: app_version is null or char_length(app_version) <= 64
+}
+
+properties {
+}

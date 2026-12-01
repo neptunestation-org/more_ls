@@ -41,7 +41,7 @@ class Mutation(str, Enum):
     UP_STEP_DROPPED = "up_step_dropped"  # #101: a way up a hierarchy reads only the base relation's own groups
     SOME_ALWAYS_TRUE = "some_always_true"  # #101: `R(k, _)` counts the values with >= 0, so it always holds
     ELEMENTS_FIRST_ONLY = "elements_first_only"  # #101: a hop to an array's elements reads only the first
-    MEMBER_NEGATION_DROPPED = "member_negation_dropped"  # #101: `not R(k, _)` / `not R(k, 'c')` without its `not`
+    MEMBER_NEGATION_DROPPED = "member_negation_dropped"  # #101, #133: `not R(k, _)` / `not R(k, 'c')` / `not R(k, col)` without its `not`
     MEMBER_NULL_PASSES = "member_null_passes"  # a membership that holds when its value is NULL
     INCLUSION_NOT_DEFERRED = "inclusion_not_deferred"  # a deferred inclusion's foreign key checked per statement
     # #54: an inclusion into a relation with a condition, compiled to constraint triggers

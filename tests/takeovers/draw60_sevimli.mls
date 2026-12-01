@@ -1,0 +1,529 @@
+mls 0.1
+comment 'takeover draw 60: TERMINATOOOOOOOr/SEVIMLI at 371f356, hand spec of what loads (unscaled numeric as numeric(p, s))'
+
+identity supabase { uid: auth.uid uuid unset for anon }
+roles anon, authenticated
+
+table assistant_conversations adopted {
+  id uuid not null default fresh,
+  user_id uuid not null default @uid,
+  title text not null default '',
+  updated_at timestamp not null default @now,
+  created_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table authenticity_codes adopted {
+  code text not null,
+  product_id uuid,
+  shop_id uuid,
+  batch text,
+  supplier text,
+  declaration_no text,
+  imported_at date,
+  expires_at date,
+  checks_count int not null default 0,
+  first_checked_at timestamp,
+  last_checked_at timestamp,
+  created_at timestamp not null default @now;
+  primary_key (code);
+  assume ('rls not_forced')
+}
+
+table bookings adopted {
+  id uuid not null default fresh,
+  shop_id uuid,
+  user_id uuid,
+  service_name text,
+  booking_date date,
+  time_slot text,
+  status text default 'pending',
+  phone text,
+  created_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table categories adopted {
+  id int not null default fresh,
+  name_ru text not null,
+  name_uz text,
+  icon text,
+  slug text not null,
+  parent_id int,
+  sort_order int default 0;
+  primary_key (id);
+  unique (slug);
+  assume ('rls not_forced')
+}
+
+table circle_items adopted {
+  id uuid not null default fresh,
+  circle_id uuid not null,
+  user_id uuid not null default @uid,
+  product_id uuid not null,
+  qty int not null default 1,
+  created_at timestamp not null default @now;
+  primary_key (id);
+  unique (circle_id, user_id, product_id);
+  assume ('rls not_forced', 'inlined function is_circle_member(uuid, uuid) md5 87ccaa61bdd57fd5790cba957e48ba40')
+}
+
+table circle_members adopted {
+  circle_id uuid not null,
+  user_id uuid not null,
+  joined_at timestamp not null default @now;
+  primary_key (circle_id, user_id);
+  assume ('rls not_forced', 'inlined function is_circle_member(uuid, uuid) md5 87ccaa61bdd57fd5790cba957e48ba40')
+}
+
+table circles adopted {
+  id uuid not null default fresh,
+  name text not null,
+  owner_id uuid not null,
+  invite_code text not null,
+  created_at timestamp not null default @now;
+  primary_key (id);
+  unique (invite_code);
+  assume ('rls not_forced', 'inlined function is_circle_member(uuid, uuid) md5 87ccaa61bdd57fd5790cba957e48ba40')
+}
+
+table community_posts adopted {
+  id uuid not null default fresh,
+  author_id uuid default @uid,
+  author_name text not null,
+  author_city text,
+  kind text not null default 'review',
+  text text not null,
+  images text[],
+  "tags" text[],
+  product_id uuid,
+  likes int not null default 0,
+  created_at timestamp not null default @now,
+  hidden bool not null default false,
+  is_ad bool not null default false,
+  reports_count int not null default 0,
+  is_demo bool not null default false,
+  demo_key text,
+  author_avatar text,
+  seed_likes int not null default 0;
+  primary_key (id);
+  assume ('rls not_forced', 'inlined function is_admin() md5 cbcd9ee181b914532b68335088499145')
+}
+
+table events adopted {
+  id bigint not null default fresh,
+  user_id uuid,
+  session_id text,
+  type text not null,
+  product_id uuid,
+  shop_id uuid,
+  source text,
+  created_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced', 'inlined function is_admin() md5 cbcd9ee181b914532b68335088499145')
+}
+
+table loyalty_entries adopted {
+  id uuid not null default fresh,
+  user_id uuid,
+  points int not null,
+  reason text,
+  created_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table order_items adopted {
+  id uuid not null default fresh,
+  order_id uuid,
+  product_id uuid,
+  quantity int default 1,
+  product_name text,
+  expires_on date,
+  expires_precision text,
+  made_on date,
+  is_original bool not null default false;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table orders adopted {
+  id uuid not null default fresh,
+  buyer_id uuid,
+  shop_id uuid,
+  status text default 'pending',
+  address text,
+  "comment" text,
+  created_at timestamp not null default @now,
+  delivery_method text not null default 'seller',
+  recipient_name text,
+  recipient_phone text,
+  tracking_url text,
+  delivered_at timestamp,
+  source text,
+  dispute_status text not null default 'none',
+  dispute_note text,
+  updated_at timestamp default @now,
+  circle_id uuid,
+  payment_status text not null default 'unpaid',
+  payment_provider text,
+  paid_at timestamp,
+  payment_ref text;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table payments adopted {
+  id uuid not null default fresh,
+  order_id uuid not null,
+  shop_id uuid,
+  provider text not null,
+  amount numeric(14, 2) not null,
+  provider_txn_id text not null,
+  state text not null default 'created',
+  created_at timestamp not null default @now,
+  paid_at timestamp,
+  cancelled_at timestamp;
+  primary_key (id);
+  unique (provider, provider_txn_id);
+  assume ('rls not_forced', 'inlined function is_admin() md5 cbcd9ee181b914532b68335088499145')
+}
+
+table post_comments adopted {
+  id uuid not null default fresh,
+  post_id uuid,
+  author_id uuid default @uid,
+  author_name text not null,
+  text text not null,
+  created_at timestamp not null default @now,
+  is_demo bool not null default false,
+  demo_key text;
+  primary_key (id);
+  assume ('rls not_forced', 'inlined function is_admin() md5 cbcd9ee181b914532b68335088499145')
+}
+
+table post_likes adopted {
+  user_id uuid not null,
+  post_id uuid not null,
+  created_at timestamp not null default @now;
+  primary_key (user_id, post_id);
+  assume ('rls not_forced', 'inlined function is_admin() md5 cbcd9ee181b914532b68335088499145')
+}
+
+table post_reports adopted {
+  user_id uuid not null,
+  post_id uuid not null,
+  reason text,
+  created_at timestamp not null default @now;
+  primary_key (user_id, post_id);
+  assume ('rls not_forced', 'inlined function is_admin() md5 cbcd9ee181b914532b68335088499145')
+}
+
+table product_answers adopted {
+  id uuid not null default fresh,
+  question_id uuid,
+  author_id uuid default @uid,
+  author_name text not null,
+  is_seller bool default false,
+  text text not null,
+  created_at timestamp not null default @now,
+  is_demo bool not null default false,
+  demo_key text;
+  primary_key (id);
+  assume ('rls not_forced', 'inlined function is_admin() md5 cbcd9ee181b914532b68335088499145')
+}
+
+table product_questions adopted {
+  id uuid not null default fresh,
+  product_id uuid,
+  author_id uuid default @uid,
+  author_name text not null,
+  text text not null,
+  created_at timestamp not null default @now,
+  is_demo bool not null default false,
+  demo_key text;
+  primary_key (id);
+  assume ('rls not_forced', 'inlined function is_admin() md5 cbcd9ee181b914532b68335088499145')
+}
+
+table products adopted {
+  id uuid not null default fresh,
+  shop_id uuid,
+  name text not null,
+  "description" text,
+  currency text default 'UZS',
+  images text[],
+  category_slug text,
+  stock int default 0,
+  is_active bool default true,
+  created_at timestamp not null default @now,
+  brand text,
+  country text,
+  is_original bool default false,
+  expires_on date,
+  expires_precision text not null default 'month',
+  made_on date,
+  no_expiry bool not null default false,
+  expiry_set_at timestamp;
+  primary_key (id);
+  assume ('rls not_forced', 'inlined function is_admin() md5 cbcd9ee181b914532b68335088499145')
+}
+
+table profiles adopted {
+  id uuid not null,
+  name text,
+  phone text,
+  role text not null default 'buyer',
+  avatar_url text,
+  city text,
+  created_at timestamp not null default @now,
+  loyalty_points int not null default 0,
+  loyalty_tier text not null default 'bronze',
+  loyalty_card_no text;
+  primary_key (id);
+  assume ('rls not_forced', 'inlined function is_admin() md5 cbcd9ee181b914532b68335088499145')
+}
+
+table reviews adopted {
+  id uuid not null default fresh,
+  product_id uuid,
+  user_id uuid,
+  rating int,
+  text text,
+  created_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table shop_flag_log adopted {
+  id bigint not null default fresh,
+  shop_id uuid not null,
+  flag text not null,
+  old_value bool,
+  new_value bool,
+  actor_id uuid,
+  created_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced', 'inlined function is_admin() md5 cbcd9ee181b914532b68335088499145')
+}
+
+table shop_payment_secrets adopted {
+  shop_id uuid not null,
+  payme_key text,
+  click_secret_key text,
+  updated_at timestamp not null default @now;
+  primary_key (shop_id);
+  assume ('rls not_forced', 'inlined function is_admin() md5 cbcd9ee181b914532b68335088499145')
+}
+
+table shops adopted {
+  id uuid not null default fresh,
+  owner_id uuid,
+  name text not null,
+  "description" text,
+  category_slug text,
+  logo_url text,
+  city text default 'Ташкент',
+  phone text,
+  instagram text,
+  is_verified bool default false,
+  rating numeric(3, 2) default 0,
+  reviews_count int default 0,
+  created_at timestamp not null default @now,
+  delivery_days_text text,
+  pickup_enabled bool default false,
+  pickup_address text,
+  ships_to_regions bool default false,
+  plan text not null default 'free',
+  plan_until timestamp,
+  featured_until timestamp,
+  davra_enabled bool default false,
+  is_original_verified bool default false,
+  is_demo bool not null default false,
+  payment_provider text not null default 'none',
+  payme_merchant_id text,
+  payme_account_field text not null default 'order_id',
+  click_service_id text,
+  click_merchant_id text,
+  payment_url text,
+  payment_note text;
+  primary_key (id);
+  assume ('rls not_forced', 'inlined function is_admin() md5 cbcd9ee181b914532b68335088499145')
+}
+
+table waitlist adopted {
+  id uuid not null default fresh,
+  name text,
+  contact text not null,
+  city text,
+  interests text[],
+  source text,
+  created_at timestamp default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+relation shops = shops(owner_id, id)
+relation circle_members = circle_members(user_id, circle_id)
+relation profiles = profiles(id, role)
+relation orders = orders(buyer_id, id)
+relation community_posts_by_hidden = community_posts(id) where not hidden = true
+relation community_posts = community_posts(author_id, id)
+relation shop_orders = shops . orders(shop_id, id)
+relation done_orders = orders(buyer_id, id) where status = 'done'
+relation bought = done_orders . order_items(order_id, id) . order_items(id, product_id)
+
+opaque products_hide_expired_using_1 on products (expires_on) relations () sql $$ (expires_on > today_uz()) $$
+
+rules {
+  R1 policy assistant_conv_own on assistant_conversations: authenticated all permissive using user_id = @uid
+  R2 check assistant_conversations_title_check on assistant_conversations: char_length(title) <= 80
+  R3 policy bookings_insert_own on bookings: anon insert permissive check user_id = @uid
+  R4 policy bookings_insert_own_authenticated on bookings: authenticated insert permissive check user_id = @uid
+  R5 policy bookings_read on bookings: anon select permissive using user_id = @uid or shops(@uid, shop_id)
+  R6 policy bookings_read_authenticated on bookings: authenticated select permissive using user_id = @uid or shops(@uid, shop_id)
+  R7 policy bookings_update on bookings: anon update permissive using user_id = @uid or shops(@uid, shop_id)
+  R8 policy bookings_update_authenticated on bookings: authenticated update permissive using user_id = @uid or shops(@uid, shop_id)
+  R9 policy categories_read on categories: anon select permissive using true
+  R10 policy categories_read_authenticated on categories: authenticated select permissive using true
+  R11 policy circle_items_delete_own on circle_items: anon delete permissive using user_id = @uid
+  R12 policy circle_items_delete_own_authenticated on circle_items: authenticated delete permissive using user_id = @uid
+  R13 policy circle_items_insert_own on circle_items: authenticated insert permissive check user_id = @uid and (not @uid is null and @uid = @uid and circle_members(@uid, circle_id))
+  R14 policy circle_items_read on circle_items: anon select permissive using not @uid is null and @uid = @uid and circle_members(@uid, circle_id)
+  R15 policy circle_items_read_authenticated on circle_items: authenticated select permissive using not @uid is null and @uid = @uid and circle_members(@uid, circle_id)
+  R16 policy circle_items_update_own on circle_items: anon update permissive using user_id = @uid
+  R17 policy circle_items_update_own_authenticated on circle_items: authenticated update permissive using user_id = @uid
+  R18 check circle_items_qty_check on circle_items: qty >= 1 and qty <= 50
+  R19 policy circle_members_read on circle_members: anon select permissive using not @uid is null and @uid = @uid and circle_members(@uid, circle_id)
+  R20 policy circle_members_read_authenticated on circle_members: authenticated select permissive using not @uid is null and @uid = @uid and circle_members(@uid, circle_id)
+  R21 policy circles_delete_owner on circles: anon delete permissive using owner_id = @uid
+  R22 policy circles_delete_owner_authenticated on circles: authenticated delete permissive using owner_id = @uid
+  R23 policy circles_read_member on circles: anon select permissive using not @uid is null and @uid = @uid and circle_members(@uid, id)
+  R24 policy circles_read_member_authenticated on circles: authenticated select permissive using not @uid is null and @uid = @uid and circle_members(@uid, id)
+  R25 policy circles_update_owner on circles: anon update permissive using owner_id = @uid
+  R26 policy circles_update_owner_authenticated on circles: authenticated update permissive using owner_id = @uid
+  R27 policy posts_admin_delete on community_posts: anon delete permissive using profiles(@uid, 'admin')
+  R28 policy posts_admin_delete_authenticated on community_posts: authenticated delete permissive using profiles(@uid, 'admin')
+  R29 policy posts_admin_update on community_posts: anon update permissive using profiles(@uid, 'admin')
+  R30 policy posts_admin_update_authenticated on community_posts: authenticated update permissive using profiles(@uid, 'admin')
+  R31 policy posts_delete_own on community_posts: anon delete permissive using author_id = @uid
+  R32 policy posts_delete_own_authenticated on community_posts: authenticated delete permissive using author_id = @uid
+  R33 policy posts_insert_own on community_posts: anon insert permissive check author_id = @uid
+  R34 policy posts_insert_own_authenticated on community_posts: authenticated insert permissive check author_id = @uid
+  R35 policy posts_read on community_posts: anon select permissive using not hidden = true or author_id = @uid or profiles(@uid, 'admin')
+  R36 policy posts_read_authenticated on community_posts: authenticated select permissive using not hidden = true or author_id = @uid or profiles(@uid, 'admin')
+  R37 policy posts_update_own on community_posts: anon update permissive using author_id = @uid
+  R38 policy posts_update_own_authenticated on community_posts: authenticated update permissive using author_id = @uid
+  R39 check community_posts_kind_check on community_posts: kind in ('review', 'question', 'tip')
+  R40 policy events_insert_any on events: anon insert permissive check true
+  R41 policy events_insert_any_authenticated on events: authenticated insert permissive check true
+  R42 policy events_read_shop_or_admin on events: anon select permissive using profiles(@uid, 'admin') or shops(@uid, shop_id)
+  R43 policy events_read_shop_or_admin_authenticated on events: authenticated select permissive using profiles(@uid, 'admin') or shops(@uid, shop_id)
+  R44 check events_type_check on events: type in ('view_product', 'add_to_cart', 'order', 'assistant_reco', 'post_click', 'davra_join')
+  R45 policy loyalty_read_own on loyalty_entries: anon select permissive using user_id = @uid
+  R46 policy loyalty_read_own_authenticated on loyalty_entries: authenticated select permissive using user_id = @uid
+  R47 policy order_items_read on order_items: anon select permissive using orders(@uid, order_id) or shop_orders(@uid, order_id)
+  R48 policy order_items_read_authenticated on order_items: authenticated select permissive using orders(@uid, order_id) or shop_orders(@uid, order_id)
+  R49 policy orders_read on orders: anon select permissive using buyer_id = @uid or shops(@uid, shop_id)
+  R50 policy orders_read_authenticated on orders: authenticated select permissive using buyer_id = @uid or shops(@uid, shop_id)
+  R51 policy orders_update_buyer_dispute on orders: anon update permissive using buyer_id = @uid
+  R52 policy orders_update_buyer_dispute_authenticated on orders: authenticated update permissive using buyer_id = @uid
+  R53 policy orders_update_seller on orders: anon update permissive using shops(@uid, shop_id)
+  R54 policy orders_update_seller_authenticated on orders: authenticated update permissive using shops(@uid, shop_id)
+  R55 check orders_delivery_method_check on orders: delivery_method in ('seller', 'pickup', 'partner', 'point')
+  R56 check orders_dispute_status_check on orders: dispute_status in ('none', 'open', 'resolved')
+  R57 check orders_payment_status_check on orders: payment_status in ('unpaid', 'pending', 'paid', 'refunded', 'failed')
+  R58 policy payments_read_own on payments: anon select permissive using orders(@uid, order_id) or shops(@uid, shop_id) or profiles(@uid, 'admin')
+  R59 policy payments_read_own_authenticated on payments: authenticated select permissive using orders(@uid, order_id) or shops(@uid, shop_id) or profiles(@uid, 'admin')
+  R60 check payments_provider_check on payments: provider in ('payme', 'click')
+  R61 check payments_state_check on payments: state in ('created', 'paid', 'cancelled', 'failed')
+  R62 policy comments_delete_own_or_admin on post_comments: anon delete permissive using author_id = @uid or profiles(@uid, 'admin')
+  R63 policy comments_delete_own_or_admin_authenticated on post_comments: authenticated delete permissive using author_id = @uid or profiles(@uid, 'admin')
+  R64 policy comments_insert_own on post_comments: authenticated insert permissive check author_id = @uid and community_posts_by_hidden(post_id)
+  R65 policy comments_read on post_comments: anon select permissive using true
+  R66 policy comments_read_authenticated on post_comments: authenticated select permissive using true
+  R67 policy post_likes_read on post_likes: anon select permissive using user_id = @uid or profiles(@uid, 'admin')
+  R68 policy post_likes_read_authenticated on post_likes: authenticated select permissive using user_id = @uid or profiles(@uid, 'admin')
+  R69 policy post_reports_delete_admin on post_reports: anon delete permissive using profiles(@uid, 'admin')
+  R70 policy post_reports_delete_admin_authenticated on post_reports: authenticated delete permissive using profiles(@uid, 'admin')
+  R71 policy post_reports_insert_own on post_reports: authenticated insert permissive check user_id = @uid and not community_posts(@uid, post_id)
+  R72 policy post_reports_read_own on post_reports: anon select permissive using user_id = @uid or profiles(@uid, 'admin')
+  R73 policy post_reports_read_own_authenticated on post_reports: authenticated select permissive using user_id = @uid or profiles(@uid, 'admin')
+  R74 policy answers_delete_own_or_admin on product_answers: anon delete permissive using author_id = @uid or profiles(@uid, 'admin')
+  R75 policy answers_delete_own_or_admin_authenticated on product_answers: authenticated delete permissive using author_id = @uid or profiles(@uid, 'admin')
+  R76 policy answers_insert_own on product_answers: anon insert permissive check author_id = @uid
+  R77 policy answers_insert_own_authenticated on product_answers: authenticated insert permissive check author_id = @uid
+  R78 policy answers_read on product_answers: anon select permissive using true
+  R79 policy answers_read_authenticated on product_answers: authenticated select permissive using true
+  R80 policy questions_delete_own_or_admin on product_questions: anon delete permissive using author_id = @uid or profiles(@uid, 'admin')
+  R81 policy questions_delete_own_or_admin_authenticated on product_questions: authenticated delete permissive using author_id = @uid or profiles(@uid, 'admin')
+  R82 policy questions_insert_own on product_questions: anon insert permissive check author_id = @uid
+  R83 policy questions_insert_own_authenticated on product_questions: authenticated insert permissive check author_id = @uid
+  R84 policy questions_read on product_questions: anon select permissive using true
+  R85 policy questions_read_authenticated on product_questions: authenticated select permissive using true
+  R86 policy products_hide_expired on products: anon select restrictive using expires_on is null or opaque(products_hide_expired_using_1) or shops(@uid, shop_id) or profiles(@uid, 'admin')
+  R87 policy products_hide_expired_authenticated on products: authenticated select restrictive using expires_on is null or opaque(products_hide_expired_using_1) or shops(@uid, shop_id) or profiles(@uid, 'admin')
+  R88 policy products_read on products: anon select permissive using is_active = true or shops(@uid, shop_id) or profiles(@uid, 'admin')
+  R89 policy products_read_authenticated on products: authenticated select permissive using is_active = true or shops(@uid, shop_id) or profiles(@uid, 'admin')
+  R90 policy products_write_own on products: anon all permissive using shops(@uid, shop_id)
+  R91 policy products_write_own_authenticated on products: authenticated all permissive using shops(@uid, shop_id)
+  R92 policy profiles_read_own on profiles: anon select permissive using id = @uid or profiles(@uid, 'admin')
+  R93 policy profiles_read_own_authenticated on profiles: authenticated select permissive using id = @uid or profiles(@uid, 'admin')
+  R94 policy profiles_update_own on profiles: anon update permissive using id = @uid or profiles(@uid, 'admin')
+  R95 policy profiles_update_own_authenticated on profiles: authenticated update permissive using id = @uid or profiles(@uid, 'admin')
+  R96 check profiles_loyalty_tier_check on profiles: loyalty_tier in ('bronze', 'silver', 'gold', 'platinum')
+  R97 check profiles_role_check on profiles: role in ('buyer', 'seller', 'admin')
+  R98 policy reviews_delete_own on reviews: anon delete permissive using user_id = @uid
+  R99 policy reviews_delete_own_authenticated on reviews: authenticated delete permissive using user_id = @uid
+  R100 policy reviews_insert_own on reviews: anon insert permissive check user_id = @uid and bought(@uid, product_id)
+  R101 policy reviews_insert_own_authenticated on reviews: authenticated insert permissive check user_id = @uid and bought(@uid, product_id)
+  R102 policy reviews_read on reviews: anon select permissive using true
+  R103 policy reviews_read_authenticated on reviews: authenticated select permissive using true
+  R104 policy reviews_update_own on reviews: anon update permissive using user_id = @uid
+  R105 policy reviews_update_own_authenticated on reviews: authenticated update permissive using user_id = @uid
+  R106 policy shop_flag_log_admin_read on shop_flag_log: anon select permissive using profiles(@uid, 'admin')
+  R107 policy shop_flag_log_admin_read_authenticated on shop_flag_log: authenticated select permissive using profiles(@uid, 'admin')
+  R108 check shop_flag_log_flag_check on shop_flag_log: flag in ('is_original_verified', 'is_demo')
+  R109 policy shop_secrets_owner on shop_payment_secrets: authenticated all permissive using shops(@uid, shop_id) or profiles(@uid, 'admin')
+  R110 policy shops_admin_update on shops: anon update permissive using profiles(@uid, 'admin')
+  R111 policy shops_admin_update_authenticated on shops: authenticated update permissive using profiles(@uid, 'admin')
+  R112 policy shops_delete_own on shops: anon delete permissive using owner_id = @uid
+  R113 policy shops_delete_own_authenticated on shops: authenticated delete permissive using owner_id = @uid
+  R114 policy shops_insert_own on shops: anon insert permissive check owner_id = @uid and (is_verified = false and rating = 0 and reviews_count = 0 and plan = 'free' and plan_until is null and featured_until is null and is_original_verified = false and is_demo = false or profiles(@uid, 'admin'))
+  R115 policy shops_insert_own_authenticated on shops: authenticated insert permissive check owner_id = @uid and (is_verified = false and rating = 0 and reviews_count = 0 and plan = 'free' and plan_until is null and featured_until is null and is_original_verified = false and is_demo = false or profiles(@uid, 'admin'))
+  R116 policy shops_read on shops: anon select permissive using true
+  R117 policy shops_read_authenticated on shops: authenticated select permissive using true
+  R118 policy shops_update_own on shops: anon update permissive using owner_id = @uid
+  R119 policy shops_update_own_authenticated on shops: authenticated update permissive using owner_id = @uid
+  R120 check shops_payment_provider_check on shops: payment_provider in ('none', 'payme', 'click', 'link')
+  R121 check shops_plan_check on shops: plan in ('free', 'pro', 'premium', 'salon_pro')
+  R122 policy waitlist_admin_read on waitlist: authenticated select permissive using profiles(@uid, 'admin')
+  R123 policy waitlist_public_insert on waitlist: anon insert permissive check true
+  R124 policy waitlist_public_insert_authenticated on waitlist: authenticated insert permissive check true
+  C1 check orders_payment_provider_check on orders: payment_provider is null or payment_provider in ('cod', 'payme', 'click', 'link')
+  C2 check orders_status_check on orders: status is null or status in ('pending', 'confirmed', 'delivering', 'done', 'cancelled')
+  C3 check payments_amount_check on payments: amount >= 0
+  C4 check post_reports_reason_check on post_reports: reason is null or char_length(reason) <= 300
+  C5 check reviews_rating_check on reviews: rating is null or rating >= 1 and rating <= 5
+  C6 check shops_payment_note_check on shops: payment_note is null or char_length(payment_note) <= 200
+  T1 transition shop_flag_log_append_only on shop_flag_log: false
+  G1 column_rule protect_shop_columns on shops: anon write id, owner_id, name, "description", category_slug, logo_url, city, phone, instagram, created_at, delivery_days_text, pickup_enabled, pickup_address, ships_to_regions, davra_enabled, payment_provider, payme_merchant_id, payme_account_field, click_service_id, click_merchant_id, payment_url, payment_note, is_demo when not profiles(@uid, 'admin')
+  G2 column_rule protect_shop_demo on shops: anon write id, owner_id, name, "description", category_slug, logo_url, city, phone, instagram, created_at, delivery_days_text, pickup_enabled, pickup_address, ships_to_regions, davra_enabled, payment_provider, payme_merchant_id, payme_account_field, click_service_id, click_merchant_id, payment_url, payment_note, is_verified, rating, reviews_count, plan, plan_until, featured_until, is_original_verified when not profiles(@uid, 'admin')
+  G3 column_rule protect_profile_columns on profiles: anon write id, name, phone, avatar_url, city, created_at when not profiles(@uid, 'admin')
+  G4 column_rule protect_circle_columns on circles: anon write id, name when owner_id = @uid
+  G5 column_rule stamp_post_author on community_posts: anon write kind, text, images, "tags", product_id, author_avatar, likes when author_id = @uid
+  G7 column_rule stamp_circle_item on circle_items: anon write id, qty when user_id = @uid
+  G8 column_rule stamp_assistant_conversation on assistant_conversations: anon write id, title, updated_at when user_id = @uid
+  G1A column_rule protect_shop_columns_authenticated on shops: authenticated write id, owner_id, name, "description", category_slug, logo_url, city, phone, instagram, created_at, delivery_days_text, pickup_enabled, pickup_address, ships_to_regions, davra_enabled, payment_provider, payme_merchant_id, payme_account_field, click_service_id, click_merchant_id, payment_url, payment_note, is_demo when not profiles(@uid, 'admin')
+  G2A column_rule protect_shop_demo_authenticated on shops: authenticated write id, owner_id, name, "description", category_slug, logo_url, city, phone, instagram, created_at, delivery_days_text, pickup_enabled, pickup_address, ships_to_regions, davra_enabled, payment_provider, payme_merchant_id, payme_account_field, click_service_id, click_merchant_id, payment_url, payment_note, is_verified, rating, reviews_count, plan, plan_until, featured_until, is_original_verified when not profiles(@uid, 'admin')
+  G3A column_rule protect_profile_columns_authenticated on profiles: authenticated write id, name, phone, avatar_url, city, created_at when not profiles(@uid, 'admin')
+  G4A column_rule protect_circle_columns_authenticated on circles: authenticated write id, name when owner_id = @uid
+  G5A column_rule stamp_post_author_authenticated on community_posts: authenticated write kind, text, images, "tags", product_id, author_avatar, likes when author_id = @uid
+  G7A column_rule stamp_circle_item_authenticated on circle_items: authenticated write id, qty when user_id = @uid
+  G8A column_rule stamp_assistant_conversation_authenticated on assistant_conversations: authenticated write id, title, updated_at when user_id = @uid
+}
+
+properties {
+}

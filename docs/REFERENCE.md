@@ -701,11 +701,13 @@ predicate; "col key" means the membership key may be a column instead of a conte
 | `custom.goal` | yes | yes | no | yes | yes | yes | yes | yes | yes |
 | `must_allow.when` | yes | yes | update only | yes | yes | yes | yes | yes | yes |
 
-¹ Not under a `not` when its value is a column (a negated membership of a column is an anti-join
-the planner cannot drive from an index); use an opaque block if you need one.  A negated
-membership that reads no column of the row is allowed: `not suspended(@uid, _)` (the caller has
-no value) or `not restricted(@uid, 'comments')` (the caller does not have that one; the relation's
-value column must be NOT NULL).
+¹ Not under a `not` in `using` when its value is a column (a negated membership of a column is an
+anti-join the planner cannot drive from an index); use an opaque block if you need one.  A `check`
+tests the one row written, so it may negate one: `check user_id = @uid and not authored(@uid,
+post_id)` (anyone reports a post but their own).  A negated membership that reads no column of the
+row is allowed anywhere: `not suspended(@uid, _)` (the caller has no value) or `not
+restricted(@uid, 'comments')` (the caller does not have that one).  A negated constant's or
+column's relation value column must be NOT NULL.
 
 A `check` rule cannot mention membership; that is what `inclusion` is for (and it compiles to
 a foreign key, which a CHECK cannot express soundly).
@@ -1713,8 +1715,8 @@ Classes of error, with the typical message:
   constant that is not a UUID; `timestamp constants are not supported in v1`; `'in' needs at
   least one constant`;
 - **fragment**: `context values are not allowed in a check predicate`; `membership is not
-  allowed in a check predicate`; `negated membership in a policy is an anti-join and cannot be
-  ...`; `in_group is not allowed in a transition predicate`; `comparisons in policies must be
+  allowed in a check predicate`; `negated membership of a column in a policy's using is an
+  anti-join and cannot be ...`; `in_group is not allowed in a transition predicate`; `comparisons in policies must be
   column op (context | constant)`; `old/new references are only allowed in transition
   predicates and in the ...`;
 - **structure**: `a select policy needs 'using'`; `an insert policy has no 'using' (no existing

@@ -925,6 +925,15 @@ def timed_grant_spec() -> Spec:
 
     return make(parse(TIMED_GRANT).model_dump(mode="json", by_alias=True, exclude_none=True))
 
+
+def not_own_spec() -> Spec:
+    """#133 (SEVIMLI's post reports: anyone reports a post but their own): a policy's check negates a
+    membership of a column, `not authored(@uid, post_id)`, which tests the one row written.  The
+    mutation drops the `not`, so only one's own posts can be reported."""
+    from mls.spec.syntax import parse
+
+    return make(parse(NOT_OWN).model_dump(mode="json", by_alias=True, exclude_none=True))
+
 def org_base_spec() -> Spec:
     return make(org_base())
 
@@ -1163,6 +1172,38 @@ rules {
 properties {
   P1 must_allow buildings member select: admin_unlocked(@uid)
   P2 custom buildings member update old: admin_unlocked(@uid)
+}
+"""
+
+NOT_OWN = """mls 0.1
+identity session_setting { uid: app.uid uuid }
+roles member
+
+table posts owned {
+  id bigint not null,
+  author_id uuid not null,
+  body text not null;
+  primary_key (id)
+}
+
+table post_reports owned {
+  user_id uuid not null,
+  post_id bigint not null;
+  primary_key (user_id, post_id)
+}
+
+relation authored = posts(author_id, id)
+
+rules {
+  R1 policy read_posts on posts: member select permissive using true
+  R2 policy report_others on post_reports: member insert permissive check user_id = @uid and not authored(@uid, post_id)
+  R3 policy own_reports on post_reports: member select permissive using user_id = @uid
+  R4 policy withdraw_report on post_reports: member delete permissive using user_id = @uid
+}
+
+properties {
+  P1 must_allow post_reports member insert: user_id = @uid and not authored(@uid, post_id)
+  P2 custom post_reports member insert new: not authored(@uid, post_id)
 }
 """
 

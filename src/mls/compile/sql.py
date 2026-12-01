@@ -99,8 +99,7 @@ class SqlCompiler:
                 return f"({lhs} in ({', '.join(self.term(c, table, ty) for c in consts)}))"
             return "(" + " or ".join(self.pred(a, table) for a in p.or_) + ")"
         if isinstance(p, Not):
-            if Mutation.MEMBER_NEGATION_DROPPED in self.mutations and isinstance(p.not_, Member) \
-                    and (p.not_.member.value is None or isinstance(p.not_.member.value, Const)):
+            if Mutation.MEMBER_NEGATION_DROPPED in self.mutations and isinstance(p.not_, Member):
                 return self.pred(p.not_, table)
             return f"(not {self.pred(p.not_, table)})"
         if isinstance(p, IsNull):

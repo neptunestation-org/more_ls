@@ -5,7 +5,8 @@ Every error names the JSON path of the offending element and states the allowed 
 
 Scopes (SEMANTICS §2-3):
   policy      USING / WITH CHECK: cols of the table, ctx, const; member(key=ctx|const, value=col);
-              now_between; is_null; opaque.  Negated member is rejected (anti-join).
+              now_between; is_null; opaque.  Negated member of a column is rejected in USING
+              (anti-join), allowed in WITH CHECK (one written row).
   check       CHECK constraint: cols, const, is_null, opaque without context inputs.
   transition  BEFORE UPDATE trigger: old/new refs and const only.
   invariant   property goals / invariants: cols, const, member (key may be a column), is_null.
@@ -94,11 +95,12 @@ class Scope:
     opaque_ctx: bool = False
     reject_negated_member: bool = False
     is_policy: bool = False
+    negated_col_ok: bool = False  # #133: a policy's check tests one written row, no scan to drive
 
 
-def policy_scope(table: str) -> Scope:
+def policy_scope(table: str, check: bool = False) -> Scope:
     return Scope("policy", table, cols=True, ctx=True, member=True, now_between=True, opaque=True,
-                 opaque_ctx=True, reject_negated_member=True, is_policy=True)
+                 opaque_ctx=True, reject_negated_member=True, is_policy=True, negated_col_ok=check)
 
 
 def guard_scope(table: str) -> Scope:
@@ -533,7 +535,7 @@ class Checker:
                          f"one of: {', '.join(self.spec.relations)}")
                 return
             if negated and scope.reject_negated_member:
-                self.check_negated(m, path)
+                self.check_negated(m, path, scope)
             if isinstance(rel, Relation) and rel.where is not None and scope.name == "invariant":
                 self.err(f"{path}.member.relation", f"'{m.relation}' has a condition; an invariant cannot "
                                                     f"read one (an update of the row's other columns would "
@@ -1138,25 +1140,30 @@ class Checker:
         t = self.col_type(*ends[1])
         return "text" if t == "text[]" and self.ends_in_elements(name) else t
 
-    def check_negated(self, m, path: str) -> None:
+    def check_negated(self, m, path: str, scope: Scope) -> None:
         """#101: a policy may negate a membership that reads no column of the row (its value `_` or a
-        constant): one test per statement, not an anti-join.  A constant's value column is NOT NULL:
-        `'c' = any(..)` over a NULL is UNKNOWN, and its negation would not be TRUE (`_` checks it
-        itself)."""
-        if not (m.value is None or isinstance(m.value, Const)):
-            self.err(path, "negated membership in a policy is an anti-join and cannot be index-driven",
+        constant): one test per statement, not an anti-join.  #133: a policy's `check` may also negate
+        one of a column (`not posts(@uid, post_id)`, not your own post): it tests the one row written,
+        so no scan is driven.  A constant's or column's value column is NOT NULL: `v = any(..)` over a
+        NULL is UNKNOWN, and its negation would not be TRUE (`_` checks it itself)."""
+        if isinstance(m.value, ColRef) and scope.negated_col_ok:
+            pass
+        elif not (m.value is None or isinstance(m.value, Const)):
+            self.err(path, "negated membership of a column in a policy's using is an anti-join and cannot be "
+                           "index-driven",
                      "restate positively, negate one that reads no column of the row (a constant value, "
-                     "or `_` for some value), or wrap it in an opaque block")
+                     "or `_` for some value), move the test to the policy's check (an insert or update tests "
+                     "the written row only), or wrap it in an opaque block")
             return
         ends = self.relation_ends(m.relation)
         if m.value is not None and ends is not None:
             (_, _), (vt_, vc) = ends
             if self.ends_in_elements(m.relation):
-                self.err(path, f"a negated '{m.relation}(key, constant)' cannot end at an array's elements (a NULL "
+                self.err(path, f"a negated '{m.relation}(key, value)' cannot end at an array's elements (a NULL "
                                f"element makes the test UNKNOWN, not FALSE)",
                          "negate a relation that ends at a NOT NULL column, such as the table the elements name")
             elif self.spec.tables[vt_].columns[vc].nullable:
-                self.err(path, f"a negated '{m.relation}(key, constant)' needs the relation's value column "
+                self.err(path, f"a negated '{m.relation}(key, value)' needs the relation's value column "
                                f"{vt_}.{vc} NOT NULL (a NULL value makes the test UNKNOWN, not FALSE)",
                          f"end '{m.relation}' at a NOT NULL column of {vt_}")
 
@@ -1465,11 +1472,10 @@ class Checker:
             if r.using is None:
                 self.err(path, f"an {cmd} policy needs 'using' ('check' defaults to 'using' "
                                f"when omitted, as in Postgres)")
-        scope = policy_scope(r.table)
         if r.using is not None:
-            self.pred(r.using, scope, path + ".using")
+            self.pred(r.using, policy_scope(r.table), path + ".using")
         if r.check is not None:
-            self.pred(r.check, scope, path + ".check")
+            self.pred(r.check, policy_scope(r.table, check=True), path + ".check")
 
     def check_cardinality(self, r: CardinalityRule, path: str) -> None:
         t = self.spec.tables[r.table]
