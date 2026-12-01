@@ -13,7 +13,7 @@ import re
 import uuid
 from typing import Any
 
-from mls.identity.base import Adapter
+from mls.identity.base import Adapter, setting_text
 from mls.sqltext import q
 from mls.spec.model import Spec
 
@@ -61,10 +61,7 @@ class SessionSettingAdapter(Adapter):
         for n, cv in self.spec.identity.context.items():
             if ctx.get(n) is None:
                 continue  # no setting: the policies see NULL
-            v = str(ctx[n]).replace("'", "''")
-            if cv.type == "bool":
-                v = "true" if ctx[n] else "false"
-            out.append(f"select set_config('{cv.source}', '{v}', true)")
+            out.append(f"select set_config('{cv.source}', '{setting_text(cv, ctx[n])}', true)")
         out.append(f"set local role {q(role)}")
         return out
 

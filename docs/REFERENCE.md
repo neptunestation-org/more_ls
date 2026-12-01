@@ -174,7 +174,7 @@ the column is nullable.
 
     "identity": {
       "adapter": "supabase" | "pg_roles" | "session_setting" | "trusted_function",
-      "context": { "<name>": {"source": "<source>", "type": "<column type>", "md5": "<hex>"?, "optional": true?,
+      "context": { "<name>": {"source": "<source>", "type": "<column type>", "array": true?, "md5": "<hex>"?, "optional": true?,
                    "optional_for": ["<role>", ...]?, "unset_for": ["<role>", ...]?}, ... }
     }
 
@@ -200,6 +200,14 @@ id), and `md5` is the md5 of its body (`md5(prosrc)` in `pg_proc`; `mls import` 
 proofs trust the function as it was when the spec was written.  Terse:
 `identity trusted_function { uid: app_public.current_user_id uuid md5 '<hex>' }`.  The assumption of the
 adapter in use is stated by `mls prove`, `mls explain` and `mls diff`.
+
+**Lists.**  A `session_setting` or `trusted_function` value may be a list of uuid, text, int or
+bigint values: `"array": true` (terse: `program_ids: app.program_ids uuid[]`), compiled as
+`(select nullif(current_setting('app.program_ids', true), '')::uuid[])`.  The trusted path sets the
+programs a caller may read, and a policy reads a row whose column is among them:
+`{"has": [{"ctx": "program_ids"}, {"col": "program_id"}]}`, terse `program_id = any(@program_ids)`
+(§5).  A list is tested only this way; anywhere else it is refused.  A Supabase claim is JSON, not a
+Postgres array, and cannot be a list.
 
 **Optional values.**  A context value is always set unless it is declared `"optional": true` (terse:
 `uid: app_public.current_user_id uuid md5 '<hex>' optional`): a caller may then lack it, as a
@@ -650,6 +658,13 @@ any(roles)`) and transitions.  The label is a text constant, one of the type's l
 `enum[]` column.  `not ('owner' = any(roles))` is SQL's `'owner' <> all(roles)`, UNKNOWN in the
 same cases.
 
+**`{"has": [{"ctx": list}, column]}`**, terse `program_id = any(@program_ids)`: the column's value is
+one of the elements of a list context value (§3), SQL `program_id = any(<list>)`.  TRUE when an
+element equals it; FALSE when the list is empty, or the value is set and no element equals it and
+none is NULL; UNKNOWN when the list is unset, the value is NULL and the list is not empty, or an
+element is NULL and none equals it.  The column has the list's element type (`int` and `bigint` mix)
+and may be `col`, `old.col` or `new.col`, in policies and column guards (a check reads no context).
+
 **`{"and": [p, ...]}`, `{"or": [p, ...]}`, `{"not": p}`**: SQL three-valued connectives.  Lists
 are non-empty.
 
@@ -1084,7 +1099,7 @@ grammar:
     spec       := 'mls' VERSION [comment] identity roles enum* table* relation* hierarchy* opaque*
                   'rules' '{' rule* '}' 'properties' '{' property* '}'
     comment    := 'comment' STRING                               (the spec's $comment)
-    identity   := 'identity' ADAPTER '{' [ctx (';' ctx)*] '}'    ctx := NAME ':' SOURCE TYPE [ENUM] ['md5' STRING] ['optional' ['for' NAME (',' NAME)*]] ['unset' 'for' NAME (',' NAME)*]
+    identity   := 'identity' ADAPTER '{' [ctx (';' ctx)*] '}'    ctx := NAME ':' SOURCE TYPE ['[]'] [ENUM] ['md5' STRING] ['optional' ['for' NAME (',' NAME)*]] ['unset' 'for' NAME (',' NAME)*]
     roles      := 'roles' NAME (',' NAME)*
     table      := 'table' NAME MODE '{' [column (',' column)* [';']] [option (';' option)*] '}'
     enum       := 'enum' NAME '(' STRING (',' STRING)* ')'        (a Postgres enum type and its labels, in order)
@@ -1104,7 +1119,7 @@ grammar:
     property   := ID TEMPLATE [table role command which]: ... ['description' STRING]
     term       := column | old.column | new.column | char_length(column) | @context | 'text' | 123 | true | false
     atom       := term op term | term in (const, ...) | term is null | relation(key, value) | relation(key, _) | relation(value)
-                | 'label' = any(column)
+                | 'label' = any(column) | column = any(@context)
                 | in_group(h, key, value) | now_between(from | -, until | -) | opaque(name) | true | false
     pred       := atom | not pred | pred and pred | pred or pred   (not > and > or; a nested same-
                                                                    connective group keeps its parens)

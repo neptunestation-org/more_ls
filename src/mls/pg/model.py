@@ -116,10 +116,12 @@ def eval_pred(p: Pred, row: Row, ctx: dict[str, Any], db: Database,
         return None if v is None else (not v)
     if isinstance(p, IsNull):
         return term(p.is_null) is None
-    if isinstance(p, Has):  # D88: SQL `label = any(arr)`
+    if isinstance(p, Has):  # D88: SQL `label = any(arr)`; #121: `col = any(@ctx)`, the same
         arr, label = term(p.has[0]), term(p.has[1])
         if arr is None:
             return None
+        if label is None:  # a NULL value: no element can equal it, so FALSE only for an empty array
+            return False if not arr else None
         if label in arr:
             return True
         return None if None in arr else False

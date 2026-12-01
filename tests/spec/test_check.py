@@ -1326,3 +1326,32 @@ def test_a_claim_source_is_a_path_of_names():
     for bad in ("jwt.claims.app_metadata..x", "jwt.claims.it's"):  # no terse spelling: the JSON checker's
         d["identity"]["context"]["clearance"]["source"] = bad
         assert any("claim" in e.message for e in Checker(Spec.model_validate(d)).run()), bad
+
+
+def test_a_list_context_value_is_tested_only_for_a_column_among_its_elements():
+    """#121: `program_id = any(@program_ids)` with `program_ids: app.program_ids uuid[]`; a list is
+    refused anywhere else, on an adapter without lists, or against a column of another type."""
+    from tests.templates.specs import ctx_array_spec
+
+    d = ctx_array_spec().model_dump(mode="json", by_alias=True, exclude_none=True)
+    assert errors(d) == []
+    bad = copy.deepcopy(d)  # a list compared as one value
+    bad["rules"][0]["using"] = {"cmp": [{"col": "program_id"}, "=", {"ctx": "program_ids"}]}
+    assert [(e.path, "an array context value" in e.message, "any(@program_ids)" in e.fix)
+            for e in errors(bad)] == [("$.rules[0].using.cmp[2]", True, True)]
+    bad = copy.deepcopy(d)  # a single value read as a list
+    bad["rules"][0]["using"] = {"has": [{"ctx": "program_id"}, {"col": "program_id"}]}
+    assert [(e.path, "not an array" in e.message) for e in errors(bad)] == [("$.rules[0].using.has[0]", True)]
+    bad = copy.deepcopy(d)  # a column of another type
+    bad["tables"]["batch"]["columns"]["label"] = {"type": "text", "nullable": True}
+    bad["rules"][0]["using"] = {"has": [{"ctx": "program_ids"}, {"col": "label"}]}
+    assert [(e.path, "array of uuid" in e.message) for e in errors(bad)] == [("$.rules[0].using.has[1]", True)]
+    bad = copy.deepcopy(d)  # a constant element
+    bad["rules"][0]["using"] = {"has": [{"ctx": "program_ids"}, {"const": "00000000-0000-0000-0000-000000000001"}]}
+    assert [e.path for e in errors(bad)] == ["$.rules[0].using.has[1]"]
+    bad = copy.deepcopy(d)  # a bool list
+    bad["identity"]["context"]["flags"] = {"source": "app.flags", "type": "bool", "array": True}
+    assert [e.path for e in errors(bad)] == ["$.identity.context.flags.type"]
+    sb = base()  # a token claim is JSON, not a Postgres array
+    sb["identity"]["context"]["teams"] = {"source": "jwt.claims.teams", "type": "uuid", "array": True}
+    assert [e.path for e in errors(sb) if "teams" in e.path] == ["$.identity.context.teams.array"]

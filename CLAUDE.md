@@ -318,6 +318,12 @@ union member the renderer does not cover.
   drawn from the constants it is compared with, `harness.ctx_text_constants`); the lifter reads the path
   (`lift._claim_path`) and `coalesce(p, false)` as p in a policy outside a NOT; import declares a nested claim
   optional; fixture `specs.nested_claim_spec`, mutation `CLAIM_PATH_FLATTENED`.
+- D130 (#121): a context value may be a list (`ContextVar.array`, terse `uuid[]`; session_setting and trusted_function
+  only), tested only by `has` with the list first and a column second (terse `c = any(@ids)`, `check._has_ctx`);
+  encoded with `arr.has` / `arr.has_null` / `tvl.ARRAY_EMPTY` over `ctx.<n>` (`Encoder.ctx_elements` for scenarios),
+  compiled `c = any ((select ..)::t[])` (the cast: without it `= any ((select))` is a subquery comparison); harness
+  lists via `identity.base.setting_text`; import's `APP_SETTING` keeps `[]`, `Env.context_arrays`, `Lifter.any_of`;
+  fixture `specs.ctx_array_spec`, mutation `CTX_ARRAY_FIRST_ONLY`; Lean known gap.
 - D104 (#95): import inlines plpgsql helpers of guards and one `return` (`lift.plpgsql_body`); the lifter reads
   `(c) is [not] true` only over a test never UNKNOWN (IS NULL, IS TRUE, or a folded constant); a call whose inlined
   body holds an unreadable part quotes it in its note (`Env.unread_bodies`).

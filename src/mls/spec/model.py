@@ -18,7 +18,8 @@ Predicates are single-key objects:  {"and": [...]}, {"or": [...]}, {"not": p}, {
   an "or" of "=" comparisons, spec/expand.py), {"member": {"relation", "key": term, "value": term}},
   {"in_group": {"hierarchy", "key": term, "value": term}},
   {"now_between": {"from": term|null, "until": term|null}}, {"is_null": term}, {"opaque": name},
-  {"has": [term, const]} (a constant label among an array column's elements, D88).
+  {"has": [term, const]} (a constant label among an array column's elements, D88), or
+  {"has": [{"ctx": name}, term]} (a column's value among an array context value's elements, #121).
 Terms are single-key objects: {"col": c}, {"ctx": name}, {"const": v}, {"old": c}, {"new": c},
   {"char_length": {"col": c}} (the number of characters of a text column's value; NULL when it is NULL).
 """
@@ -191,8 +192,10 @@ class IsNull(Strict):
 class Has(Strict):
     """D88: the constant label is among the array column's elements, SQL `'label' = any(col)`: TRUE
     when an element equals it, UNKNOWN when the array is NULL or has a NULL element and none
-    equals it, FALSE otherwise (an empty array too)."""
-    has: tuple[Term, Term]  # (array column, label): the checker requires a text constant label
+    equals it, FALSE otherwise (an empty array too).  #121: the array may be an array context
+    value and the element a column, SQL `col = any(@ctx)`, with the same meaning; a NULL element
+    value is UNKNOWN against a non-empty array and FALSE against an empty one."""
+    has: tuple[Term, Term]  # (array column, text constant) or (array context value, column)
 
 
 class OpaqueRef(Strict):
@@ -426,6 +429,9 @@ class ContextVar(Strict):
     type: ColType
     # #89: the enum type of an enum value (a claim cast to one of the schema's enums)
     enum: str | None = None
+    # #121: the value is an array of `type` (a set the trusted path supplies, `app.program_ids`),
+    # tested only by `has` with a column: `c = any(@ids)`
+    array: bool = False
     md5: str | None = None
     # #75: a caller may lack the value (a visitor with no current user): NULL, which policies read
     # as UNKNOWN and properties may test with `is null`.  Otherwise the value is always set.

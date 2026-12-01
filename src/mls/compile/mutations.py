@@ -27,6 +27,7 @@ class Mutation(str, Enum):
     NUMERIC_CONST_TRUNCATED = "numeric_const_truncated"  # #117: a decimal constant without its decimal places
     CLAIM_PATH_FLATTENED = "claim_path_flattened"    # #120: a nested claim read as one top-level claim's name
     HAS_NULL_ELEMENT_FALSE = "has_null_element_false"  # a label test reads a NULL element as no match (FALSE)
+    CTX_ARRAY_FIRST_ONLY = "ctx_array_first_only"  # #121: `c = any(@ids)` compared with the first element only
     CITEXT_AS_TEXT = "citext_as_text"                # compare a citext column as text (case-sensitive)
     REPLACE_KEEPS_FOREIGN = "replace_keeps_foreign"  # drop only the declared names on an adopted table
     ADOPTED_KEEPS_CONSTRAINT = "adopted_keeps_constraint"  # keep an adopted table's same-named constraint unseen

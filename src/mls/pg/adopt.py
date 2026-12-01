@@ -63,7 +63,7 @@ JWT_CLAIM = re.compile(r"auth\.jwt\(\)((?:\s*\)*\s*->\s*'[A-Za-z_][A-Za-z0-9_]*'
                        r"(?:::((?:[a-z_][a-z0-9_]*\.)?(?:\"[^\"]+\"|[a-z_][a-z0-9_ ]*)))?")  # #89: an enum type too
 # bare `current_setting('app.x', true)::t` and the compiler's `(NULLIF(current_setting('app.x'::text, true), ''::text))::t`
 APP_SETTING = re.compile(r"current_setting\('app\.([a-z_][a-z0-9_]*)'(?:::text)?[^)]*\)(?:,\s*''(?:::text)?\))?"
-                         r"\s*\)*\s*(?:::([a-z ]+))?")
+                         r"\s*\)*\s*(?:::([a-z ]+)(\[\])?)?")  # #121: `::uuid[]`, an array value
 
 
 USER_TABLE = "auth.users"  # what a membership table's user column refers to on Supabase
@@ -414,14 +414,14 @@ def import_schema(conn: psycopg.Connection, schema: str = "public", roles: list[
                          + (f"; its result refers to {f['refers']}, the user table" if f["refers"] else ""))
     elif adapter == "session_setting":
         for e in texts:
-            for name, cast in APP_SETTING.findall(e):
+            for name, cast, array in APP_SETTING.findall(e):
                 ty = CAST_TO_MLS.get((cast or "").strip())
                 if ty is None:
                     ty = "text"
                     if cast:
                         notes.append(f"identity: app.{name} is cast to {cast.strip()}, not an MLS type; declared as text")
                 if name not in context:
-                    context[name] = {"source": f"app.{name}", "type": ty}
+                    context[name] = {"source": f"app.{name}", "type": ty, **({"array": True} if array else {})}
     else:
         context["role"] = {"source": "current_user", "type": "text"}
 
@@ -563,6 +563,7 @@ def import_schema(conn: psycopg.Connection, schema: str = "public", roles: list[
               availability={n: {k: cv[k] for k in ("optional", "unset_for", "optional_for") if cv.get(k)}
                             for n, cv in context.items()},
               context_enums={n: cv["enum"] for n, cv in context.items() if cv.get("enum")},
+              context_arrays={n for n, cv in context.items() if cv.get("array")},
               tables={t: {c: (col["type"], col["nullable"]) for c, col in tb["columns"].items()}
                       for t, tb in spec_tables.items()},
               enums=enums, enum_cols={t: {c: col["enum"] for c, col in tb["columns"].items() if "enum" in col}

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from mls.identity.base import ctx_type_sql
+from mls.identity.base import ctx_type_sql, setting_text
 from mls.identity.session_setting import SessionSettingAdapter
 from mls.sqltext import q
 
@@ -63,7 +63,6 @@ class TrustedFunctionAdapter(SessionSettingAdapter):
         for n, cv in self.spec.identity.context.items():
             if ctx.get(n) is None:
                 continue
-            v = ("true" if ctx[n] else "false") if cv.type == "bool" else str(ctx[n]).replace("'", "''")
-            out.append(f"select set_config('{HARNESS_NAMESPACE}.{n}', '{v}', true)")
+            out.append(f"select set_config('{HARNESS_NAMESPACE}.{n}', '{setting_text(cv, ctx[n])}', true)")
         out.append(f"set local role {q(role)}")
         return out

@@ -13,6 +13,8 @@ how to write them, and `docs/design/DECISIONS.md` why each choice was made.
   context values and constants is exact), exact decimals (`numeric(p, s)`: the value times
   10^s, an integer, so a constant of at most s decimal places compares exactly), arrays of text or enum labels
   (tested only for a constant label, §2), or NULL if the column is nullable.
+  A context value may be a list of values of one of those types (tested only for a column's
+  value among its elements, §2).
   Context values are never NULL, except an `optional` one, which is NULL for a caller who lacks it
   (a visitor with no current user) and is then like a NULL column: comparisons with it are
   UNKNOWN and `IS NULL` tests it.  A context value may be of an enum type (a claim cast to one of
@@ -43,6 +45,7 @@ how to write them, and `docs/design/DECISIONS.md` why each choice was made.
 | `in_group(hierarchy, key=ctx, value=col)` | `∃ g: (ctx, g) ∈ members ∧ g = col ∨ g = parent(col) ∨ … ∨ g = parentᵈ(col)` (the row's group is one of the user's groups or lies below one, within depth d) | array InitPlan from a recursive CTE descending from the user's groups |
 | `is_null(col)` | two-valued | — |
 | `has(col, 'label')`, `col` an array | SQL `'label' = any(col)`: TRUE when an element is the label; UNKNOWN when `col` is NULL, or has a NULL element and none is the label; FALSE otherwise. Encoded exactly: the array's value `v` is an integer read through uninterpreted `arr.has(v, label)` and `arr.has_null(v)`, T = ¬null ∧ has, F = ¬null ∧ ¬has ∧ ¬has_null, so equal arrays agree on every label and every model is an array that exists | — (a GIN index serves `@>`, not `= any`) |
+| `has(@list, col)`, `@list` an array context value | SQL `col = any(@list)`: TRUE when an element equals `col`; FALSE when the list is empty, or `col` is not NULL and no element equals it and none is NULL; UNKNOWN otherwise (an unset list, a NULL `col` against a non-empty list, a NULL element and no match). Encoded exactly with the same `arr.has` and `arr.has_null` over the context value's integer, and `arr.empty`: T = ¬unset ∧ ¬null(col) ∧ ¬empty ∧ has, F = ¬unset ∧ (empty ∨ ¬null(col) ∧ ¬has ∧ ¬has_null) | `col = any((select ..)::t[])`, one InitPlan per statement |
 | `opaque(name)` | uninterpreted predicate over declared inputs | never (excluded from perf guarantees) |
 
 A relation is the `(key, value)` projection of one table whose pair is unique there: the pair, or

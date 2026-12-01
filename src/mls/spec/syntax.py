@@ -305,6 +305,11 @@ class Parser:
             source = self.dotted("a source (auth.uid, jwt.claims.<name>, current_user, app.<name>, "
                                  "<schema>.<function>)")
             ctx[n] = {"source": source, "type": self.word(*TYPES)}
+            if self.at("["):  # #121: an array of the type, `uuid[]`
+                self.mark(f"$.identity.context.{n}.array")
+                self.advance()
+                self.eat("]")
+                ctx[n]["array"] = True
             if self.tok.kind in ("ident", "qident") and not self.at_word("md5", "optional", "unset"):  # #89
                 self.mark(f"$.identity.context.{n}.enum")
                 ctx[n]["enum"] = self.name("the enum type's name")

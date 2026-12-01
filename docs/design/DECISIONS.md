@@ -2657,3 +2657,35 @@ fragment's negation rule).**
   path read as one top-level claim's name), caught on PG 15-18.  The harness draws a text context value
   from the constants it is compared with, so an admin caller is drawn.
 
+
+**D130. A column among a list the session supplies (#121).**
+
+- *Context:* takeover draw 25 (andpay-platform, plain Postgres, six services in one database) reads 10
+  of its 95 objects as `program_id = any(current_setting('app.program_ids', true)::uuid[])`: the
+  application's trusted connection layer sets the programs the caller may read, and a row is read when
+  its program is among them.  A context value held one value, so the policy could not be stated even by
+  hand.  The language was changed rather than the share lowered: a list of keys passed by the trusted
+  path is a common multi-tenant shape on any Postgres, and the alternative schema change (a grant table
+  keyed by a principal) moves where the set comes from, out of the application and into the database.
+- *Decision:* a context value may be declared an array of uuid, text, int or bigint (`"array": true`,
+  terse `program_ids: app.program_ids uuid[]`), on the `session_setting` and `trusted_function`
+  adapters (a Supabase claim is JSON, not a Postgres array).  It is tested only by the existing `has`
+  atom with the array first and a column second, `{"has": [{"ctx": ids}, {"col": c}]}`, terse
+  `c = any(@ids)`, the mirror of an array column holding a constant.  Its meaning is Postgres's
+  `c = any(arr)`: TRUE when an element equals the value; FALSE when the array is empty, or the value is
+  set and no element equals it and none is NULL; UNKNOWN otherwise (an unset value, a NULL value
+  against a non-empty array, a NULL element and no match).  It is encoded exactly with the array
+  encoding's `arr.has` and `arr.has_null` over the context value's integer, plus `arr.empty` (for a
+  NULL value against an empty array, FALSE): T = ¬unset ∧ ¬null(c) ∧ ¬empty ∧ has, F = ¬unset ∧ (empty
+  ∨ ¬null(c) ∧ ¬has ∧ ¬has_null).  These are uninterpreted functions of integers, so the obligations
+  stay in the fragment.  It compiles to `c = any ((select ..)::uuid[])`: the cast makes the InitPlan an
+  array expression, since `= any ((select ..))` alone is a subquery comparison.  Anywhere else an array
+  context value is refused with the form to use.  Import reads `col = ANY (<setting>::uuid[])`, bare,
+  through `nullif(.., '')` or the compiler's InitPlan, and declares the setting an array.
+- *Tests:* `test_lift.py` (the three shapes, a scalar read of the array and an array read of a scalar
+  refused, the import's setting scan), `test_properties.py` (`not c = any(@ids)` over a nullable
+  column: a NULL against an empty list is FALSE and against a non-empty one UNKNOWN, both refutations,
+  and their scenarios' lists); fixture `specs.ctx_array_spec`, mutation `CTX_ARRAY_FIRST_ONLY` (the
+  column compared with the first element only), caught on PG 15-18.  The harness draws lists of 0 to 3
+  values from the pool the columns draw from, NULL among them, and writes them in Postgres's array input
+  form.  Lean: a known gap.

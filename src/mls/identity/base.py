@@ -12,10 +12,22 @@ SQL_TYPE = {"int": "integer", "bigint": "bigint", "text": "text", "bool": "boole
 
 
 def ctx_type_sql(cv) -> str:
-    """A context value's SQL type: an enum value's is its Postgres type, quoted (#89)."""
+    """A context value's SQL type: an enum value's is its Postgres type, quoted (#89); an array
+    value's is its element type's array (#121)."""
     from mls.sqltext import q
 
-    return q(cv.enum) if cv.type == "enum" else SQL_TYPE[cv.type]
+    return (q(cv.enum) if cv.type == "enum" else SQL_TYPE[cv.type]) + ("[]" if cv.array else "")
+
+
+def setting_text(cv, value) -> str:
+    """The text a harness setting holds for a context value: Postgres's own input form (an array's
+    `{"a",NULL}`, #121), quoted for a SQL string literal."""
+    if cv.type == "bool" and not cv.array:
+        return "true" if value else "false"
+    if cv.array:
+        value = "{" + ",".join("NULL" if x is None else '"' + str(x).replace("\\", "\\\\").replace('"', '\\"') + '"'
+                               for x in value) + "}"
+    return str(value).replace("'", "''")
 
 
 class Adapter(ABC):

@@ -78,7 +78,7 @@ _DOTTED = re.compile(r"^[A-Za-z_][A-Za-z0-9_.]*$")
 RENDERED_FIELDS: dict[type, set[str]] = {
     Spec: {"comment", "mls_version", "identity", "roles", "enums", "tables", "relations", "hierarchies", "opaques",
            "rules", "properties"},
-    Identity: {"adapter", "context"}, ContextVar: {"source", "type", "enum", "md5", "optional",
+    Identity: {"adapter", "context"}, ContextVar: {"source", "type", "enum", "array", "md5", "optional",
                                                             "optional_for", "unset_for"},
     Table: {"columns", "primary_key", "unique", "mode", "assume", "tags"}, Column: {"type", "nullable", "enum", "default", "composite",
                                                                                            "precision", "scale"},
@@ -159,7 +159,7 @@ def _pred(p: Pred) -> tuple[str, int]:
         return f"not {_sub(p.not_, NOT)}", NOT
     if isinstance(p, IsNull):
         return f"{term(p.is_null)} is null", ATOM
-    if isinstance(p, Has):  # D88
+    if isinstance(p, Has):  # D88; #121: `col = any(@ids)`, the same shape
         col, label = p.has
         return f"{term(label)} = any({term(col)})", ATOM
     if isinstance(p, Cmp):
@@ -319,7 +319,8 @@ def scenario(sc) -> str:
 
 # ----------------------------------------------------------------------------- the spec
 def identity(i: Identity) -> str:
-    ctx = "; ".join(f"{ident(n)}: {ident(c.source, dotted=True)} {c.type}" + (f" {ident(c.enum)}" if c.enum else "")
+    ctx = "; ".join(f"{ident(n)}: {ident(c.source, dotted=True)} {c.type}" + ("[]" if c.array else "")
+                    + (f" {ident(c.enum)}" if c.enum else "")
                     + (f" md5 '{c.md5}'" if c.md5 else "") + (" optional" if c.optional else "")
                     + (f" optional for {', '.join(map(ident, c.optional_for))}" if c.optional_for else "")
                     + (f" unset for {', '.join(map(ident, c.unset_for))}" if c.unset_for else "")

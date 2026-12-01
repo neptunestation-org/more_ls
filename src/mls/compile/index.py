@@ -6,7 +6,7 @@ from __future__ import annotations
 from mls.compile.sql import col, q
 from mls.spec.chain import levels
 from mls.spec.model import (
-    And, ColRef, Cmp, InGroup, Member, NowBetween, Or, Pred, Spec, Not, IsNull,
+    And, ColRef, Cmp, CtxRef, Has, InGroup, Member, NowBetween, Or, Pred, Spec, Not, IsNull,
 )
 from mls.sqltext import pg_name
 
@@ -17,6 +17,8 @@ def _groups(p: Pred) -> list[list[str]]:
         return [[p.member.value.col]]
     if isinstance(p, InGroup) and isinstance(p.in_group.value, ColRef):
         return [[p.in_group.value.col]]
+    if isinstance(p, Has) and isinstance(p.has[0], CtxRef) and isinstance(p.has[1], ColRef):
+        return [[p.has[1].col]]  # #121: `c = any(@ids)`, a btree on c serves it
     if isinstance(p, Cmp) and isinstance(p.cmp[0], ColRef):
         return [[p.cmp[0].col]]
     if isinstance(p, NowBetween):

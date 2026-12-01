@@ -217,6 +217,12 @@ class Checker:
                          "move the condition into a policy, or state it without context")
                 return None
             ty = self.spec.context_type(term.ctx)
+            if (cv := self.spec.identity.context.get(term.ctx)) is not None and cv.array:  # #121
+                self.err(path, f"'{term.ctx}' is an array context value, which is only tested for a "
+                               f"column's value among its elements",
+                         f"write `c = any(@{term.ctx})` (JSON {{\"has\": [{{\"ctx\": \"{term.ctx}\"}}, "
+                         f"{{\"col\": \"c\"}}]}})")
+                return None
             if ty is None:
                 self.err(path, f"unknown context value '{term.ctx}'",
                          f"declare it under identity.context or use one of: "
@@ -394,8 +400,12 @@ class Checker:
         return True
 
     def _has(self, p: Has, scope: Scope, path: str) -> None:
-        """D88: a constant label among an array column's elements (an enum array's: one of its labels)."""
+        """D88: a constant label among an array column's elements (an enum array's: one of its labels).
+        #121: or a column's value among an array context value's elements."""
         t, label = p.has
+        if isinstance(t, CtxRef):
+            self._has_ctx(t, label, scope, path)
+            return
         ty = self.term_type(t, scope, f"{path}[0]")
         if ty is None and isinstance(t, (ColRef, OldRef, NewRef)):
             return  # term_type said what is wrong with the column
@@ -416,6 +426,33 @@ class Checker:
             if label.const not in labels:
                 self.err(f"{path}[1]", f"'{label.const}' is not a label of the column's enum type",
                          f"one of: {', '.join(map(repr, labels))}")
+
+    def _has_ctx(self, t: CtxRef, elem, scope: Scope, path: str) -> None:
+        """#121: `col = any(@ids)`, an array context value and a column of its element type."""
+        cv = self.spec.identity.context.get(t.ctx)
+        if not scope.ctx:
+            self.err(f"{path}[0]", f"context values are not allowed in a {scope.name} predicate "
+                                   f"(it must be a function of the row alone)",
+                     "move the condition into a policy, or state it without context")
+            return
+        if cv is None or not cv.array:
+            arrays = [n for n, c in self.spec.identity.context.items() if c.array]
+            self.err(f"{path}[0]", f"has tests an array column (text[] or enum[]) or an array context value, "
+                                   f"and '{t.ctx}' is " + ("not declared" if cv is None else "not an array"),
+                     f"declare it with an array type (`{t.ctx}: <source> uuid[]`), or use one of: "
+                     f"{', '.join(arrays) or '(none declared)'}")
+            return
+        if not isinstance(elem, (ColRef, OldRef, NewRef)):
+            self.err(f"{path}[1]", "the element tested against an array context value is a column",
+                     "write the column, `c = any(@" + t.ctx + ")`; a constant or another context value "
+                     "is not supported")
+            return
+        ty = self.term_type(elem, scope, f"{path}[1]")
+        if ty is None:
+            return
+        if not (ty == cv.type or {ty, cv.type} <= {"int", "bigint"}):
+            self.err(f"{path}[1]", f"the column is {ty}, and '{t.ctx}' is an array of {cv.type}",
+                     f"test a {cv.type} column, or declare '{t.ctx}' as {ty}[]")
 
     def pred(self, p, scope: Scope, path: str, negated: bool = False) -> None:
         if isinstance(p, Lit):
@@ -687,8 +724,16 @@ class Checker:
                 self.err(path + ".type", "a context value cannot be numeric",
                          "declare it int or bigint, or compare a numeric column with constants")
             if cv.type in ARRAY_TYPES:
-                self.err(path + ".type", "a context value cannot be an array",
-                         "test an array column with a constant label instead")
+                self.err(path + ".type", f"a context value's type is its element type, not {cv.type}",
+                         f"declare type \"{cv.type[:-2]}\" with \"array\": true (terse `<source> {cv.type[:-2]}[]`)")
+            if cv.array and cv.type not in ("uuid", "text", "int", "bigint"):  # #121
+                self.err(path + ".type", f"an array context value holds uuid, text, int or bigint, not {cv.type}",
+                         "declare one of those element types, or a single value")
+            if cv.array and ident.adapter not in ("session_setting", "trusted_function"):
+                self.err(path + ".array", f"a {ident.adapter} context value holds one value"
+                         + (" (a token claim is JSON, not a Postgres array)" if ident.adapter == "supabase" else ""),
+                         "use the session_setting or trusted_function adapter for a set of values, or a "
+                         "membership relation over a table")
             if name == CONTEXT_NOW:
                 self.err(path, "'now' is a built-in context value", "remove it")
             if not IDENT.match(name):

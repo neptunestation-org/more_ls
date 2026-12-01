@@ -483,6 +483,44 @@ def nested_claim_spec() -> Spec:
     return make(parse(NESTED_CLAIM).model_dump(mode="json", by_alias=True, exclude_none=True))
 
 
+CTX_ARRAY = """mls 0.1
+identity session_setting { program_ids: app.program_ids uuid[]; vendor_ids: app.vendor_ids uuid[]; program_id: app.program_id uuid }
+roles reader, vendor, writer
+
+table batch adopted {
+  id bigint not null,
+  program_id uuid not null,
+  vendor_id uuid;
+  primary_key (id)
+}
+
+rules {
+  R1 policy tenant_read on batch: reader select permissive using program_id = any(@program_ids)
+  R2 policy not_held on batch: reader select restrictive using not vendor_id = any(@vendor_ids)
+  R3 policy vendor_read on batch: vendor select permissive using vendor_id = any(@vendor_ids)
+  R4 policy scoped_insert on batch: writer insert permissive check program_id = @program_id
+  R5 policy program_update on batch: writer update permissive using program_id = any(@program_ids) check program_id = any(@program_ids)
+  R6 policy vendor_delete on batch: vendor delete permissive using vendor_id = any(@vendor_ids)
+}
+
+properties {
+  P1 must_allow batch reader select: program_id = any(@program_ids) and not vendor_id = any(@vendor_ids)
+  P2 custom batch reader select new: program_id = any(@program_ids)
+}
+"""
+
+
+def ctx_array_spec() -> Spec:
+    """#121 (andpay's `program_id = any(current_setting('app.program_ids')::uuid[])`): the trusted path
+    sets a list of ids, and a row is read when its column is among them.  The harness draws lists of
+    0 to 3 ids with NULL among them, or no setting; `not vendor_id = any(@vendor_ids)` tells FALSE from
+    UNKNOWN (a NULL vendor against an empty list is FALSE, so the restrictive policy passes it).  The
+    mutation compares with the first element only."""
+    from mls.spec.syntax import parse
+
+    return make(parse(CTX_ARRAY).model_dump(mode="json", by_alias=True, exclude_none=True))
+
+
 GRANTS = """mls 0.1
 identity supabase { uid: auth.uid uuid; user_role: jwt.claims.user_role enum app_role optional }
 roles authenticated

@@ -62,6 +62,7 @@ def col_null_var(row: str, col: str) -> Var:
 
 ARRAY_HAS = fun("arr.has", Sort.INT, Sort.INT)  # D88: (array value, interned label) -> an element equals it
 ARRAY_HAS_NULL = fun("arr.has_null", Sort.INT)   # D88: the array has a NULL element
+ARRAY_EMPTY = fun("arr.empty", Sort.INT)  # #121: the array has no element (`NULL = any('{}')` is FALSE)
 TEXT_LENGTH = fun("text.length", Sort.INT, ret=Sort.INT)  # #112: a text value's number of characters
 
 
@@ -155,6 +156,8 @@ class Encoder:
     facts_seen: list[tuple[str, Term, Term]] = field(default_factory=list)
     # (table, array column) -> the labels a `has` tested on it (D88): what a scenario lists
     array_labels: dict[tuple[str, str], set[str]] = field(default_factory=dict)
+    # #121: array context value -> the (row, table, column) values a `has` tested against it
+    ctx_elements: dict[str, set[tuple[str, str, str]]] = field(default_factory=dict)
     # #83: the role the formula speaks for (#98: a context value says per role whether it is set)
     role: str | None = None
     # #98: the diff's common null flag of a context value whose availability differs between the versions
@@ -281,6 +284,18 @@ class Encoder:
         if isinstance(p, IsNull):
             _, n = self.term(p.is_null, row, table)
             return n, not_(n)
+        if isinstance(p, Has) and isinstance(p.has[0], CtxRef):  # #121: SQL `col = any(@ctx)`, exact
+            arr, elem = p.has
+            a, an = self.term(arr, row, table)
+            v, vn = self.term(elem, row, table)
+            name = elem.col if isinstance(elem, ColRef) else elem.old if isinstance(elem, OldRef) else elem.new
+            r = row if isinstance(elem, ColRef) else "old" if isinstance(elem, OldRef) else "new"
+            self.ctx_elements.setdefault(arr.ctx, set()).add((r, table, name))
+            has, empty = ARRAY_HAS(a, v), ARRAY_EMPTY(a)
+            # TRUE: an element equals the value.  FALSE: the array is empty, or the value is set, no
+            # element equals it and none is NULL.  UNKNOWN otherwise (a NULL array, value or element)
+            return (and_(not_(an), not_(vn), not_(empty), has),
+                    and_(not_(an), or_(empty, and_(not_(vn), not_(has), not_(ARRAY_HAS_NULL(a))))))
         if isinstance(p, Has):  # D88: SQL `label = any(col)`, exact
             col, label = p.has
             v, n = self.term(col, row, table)

@@ -739,6 +739,28 @@ def test_the_array_fixture_proves():
     assert set(verdicts(array_spec()).values()) == {"PROVED"}, verdicts(array_spec())
 
 
+def test_ctx_array_null_element_value():
+    """#121: `not vendor_id = any(@vendor_ids)` with a NULL vendor is FALSE against an empty list
+    and UNKNOWN against a non-empty one, so a reader sees a vendor-less row only when the list is
+    empty: not always (P1), but sometimes (P2's upper bound fails).  Read as UNKNOWN always, P2
+    would prove; read as FALSE always, P1 would."""
+    from mls.spec.syntax import parse
+    from tests.templates.specs import CTX_ARRAY, ctx_array_spec
+
+    assert set(verdicts(ctx_array_spec()).values()) == {"PROVED"}, verdicts(ctx_array_spec())
+    src = CTX_ARRAY.split("properties {")[0] + """properties {
+  P1 must_allow batch reader select: program_id = any(@program_ids) and vendor_id is null
+  P2 custom batch reader select new: not vendor_id is null
+}
+"""
+    results = {r.id: r for r in run_all(check_spec(parse(src)))}
+    assert {k: r.verdict for k, r in results.items()} == {"P1": "REFUTED", "P2": "REFUTED"}
+    # the scenarios show the lists: P1's holds a vendor no row has (not empty), P2's is empty
+    lists = {k: next(o.scenario for o in r.obligations if o.verdict == "REFUTED").context["vendor_ids"]
+             for k, r in results.items()}
+    assert lists == {"P1": "{another uuid}", "P2": "{}"}, lists
+
+
 SERVICE = """mls 0.1
 identity supabase { uid: auth.uid uuid }
 roles authenticated, authenticator, supabase_auth_admin

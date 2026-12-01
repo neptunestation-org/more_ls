@@ -107,6 +107,17 @@ class SqlCompiler:
             if Mutation.CTX_IS_NULL_FOLDED in self.mutations and isinstance(p.is_null, CtxRef):
                 return "false"  # the value taken as always set
             return f"({self.term(p.is_null, table)} is null)"
+        if isinstance(p, Has) and isinstance(p.has[0], CtxRef):  # #121: a column among a context array's elements
+            from mls.identity.base import ctx_type_sql
+
+            arr, elem = p.has
+            # the cast makes the InitPlan an array expression: `= any ((select ..))` alone is a
+            # subquery comparison, element against array
+            a = f"{self.term(arr, table)}::{ctx_type_sql(self.spec.identity.context[arr.ctx])}"
+            c = self.term(elem, table)
+            if Mutation.CTX_ARRAY_FIRST_ONLY in self.mutations:
+                return f"({c} = ({a})[1])"
+            return f"({c} = any ({a}))"
         if isinstance(p, Has):  # D88: the label's literal takes the element type (text, or the enum)
             col, label = p.has
             c, lab = self.term(col, table), self.term(label, table)

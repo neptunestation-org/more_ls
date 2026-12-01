@@ -8,7 +8,7 @@ from mls.logic.solve import Model
 from mls.logic.term import FALSE, TRUE, Sort
 from decimal import Decimal
 
-from mls.logic.tvl import ARRAY_HAS, ARRAY_HAS_NULL, TEXT_LENGTH, has_parent_fun, hop_exists_fun, hop_key_fun, parent_fun, rel_fun
+from mls.logic.tvl import ARRAY_EMPTY, ARRAY_HAS, ARRAY_HAS_NULL, TEXT_LENGTH, has_parent_fun, hop_exists_fun, hop_key_fun, parent_fun, rel_fun
 from mls.props.obligations import Obligation
 from mls.spec.model import ARRAY_TYPES, CONTEXT_NOW, MAX_HOPS, ComposedRelation, Spec
 
@@ -82,7 +82,25 @@ def render_scenario(spec: Spec, ob: Obligation, model: Model) -> Scenario:
     now = model.var(f"ctx.{CONTEXT_NOW}", Sort.INT)
     for name in [*spec.identity.context, CONTEXT_NOW]:
         v = model.var(f"ctx.{name}", Sort.INT)
-        if v is not None:
+        cv = spec.identity.context.get(name)
+        if v is not None and cv is not None and cv.array:
+            # #121: the list holds the tested rows' values it has (other values change no verdict),
+            # NULL for a NULL element; an empty list holds nothing
+            elems: list[str] = []
+            if not model.app(ARRAY_EMPTY, v):
+                for r, table, col in sorted({x for e in ob.encoders for x in e.ctx_elements.get(name, ())}):
+                    x = model.var(f"{r}.{col}", Sort.INT)
+                    c = spec.tables[table].columns[col]
+                    null = c.nullable and model.var(f"{r}.{col}.null", Sort.BOOL)
+                    if x is not None and not null and model.app(ARRAY_HAS, v, x):
+                        universe.setdefault(c.type, set()).add(x)
+                        elems.append(_render(spec, c.type, x, consts, now))
+                if model.app(ARRAY_HAS_NULL, v):
+                    elems.append("NULL")
+                if not elems:  # not empty, yet none of the tested values: a value no row has
+                    elems.append(f"another {cv.type}")
+            sc.context[name] = "{" + ", ".join(dict.fromkeys(elems)) + "}"
+        elif v is not None:
             ty = spec.context_type(name)
             universe.setdefault(ty, set()).add(v)
             sc.context[name] = _render(spec, ty, v, consts, now)

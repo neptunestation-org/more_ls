@@ -239,6 +239,9 @@ class ValueGen:
                 ctx[name] = None  # #98: the role's sessions never have it (Supabase's anon key has no claims)
             elif a == "optional" and self.rnd.random() < 0.25:
                 ctx[name] = None  # #75: a caller who lacks it (a signed-out visitor)
+            elif cv.array:  # #121: up to three elements of the pool the columns draw from, NULL among them
+                ctx[name] = [self.value(cv.type, True, null_p=0.15)
+                             for _ in range(self.rnd.choice([0, 1, 1, 2, 2, 3]))]
             elif name == self.user_ctx:
                 ctx[name] = self.outsider if self.outsider is not None and self.rnd.random() < 0.3 \
                     else self.rnd.choice(self.users)

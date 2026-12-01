@@ -108,3 +108,15 @@ def test_a_chain_of_five_hops_is_index_driven_at_scale(pg_dsn):
     assert "flags" in {r.table for r in results}, [r.table for r in results]
     bad = [f"{r.table}/{r.role}: {r.problems}" for r in results if not r.ok]
     assert not bad, bad
+
+
+def test_a_column_among_a_session_list_is_index_driven_at_scale(pg_dsn):
+    """#121: `program_id = any((select ..)::uuid[])` keeps the column an index condition."""
+    from tests.templates import specs
+
+    spec = specs.ctx_array_spec()
+    results = _run(pg_dsn, spec, set(), "batch")
+    assert any(("list", "program_id") in index_atoms(effective(spec, r.table, r.role, "select", "using"), [])
+               for r in results), "no list policy was checked"
+    bad = [f"{r.table}/{r.role}: {r.problems}" for r in results if not r.ok]
+    assert not bad, bad

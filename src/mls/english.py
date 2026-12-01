@@ -72,6 +72,9 @@ def pred(spec: Spec, p: Pred, row: str = "the row", top: bool = True) -> str:
         if isinstance(p.is_null, CtxRef):  # #75: an optional value the caller lacks
             return f"{term(spec, p.is_null, row)} is not set"
         return f"{term(spec, p.is_null, row)} is empty"
+    if isinstance(p, Has) and isinstance(p.has[0], CtxRef):  # #121: "the row's program_id is one of the user's program_ids"
+        arr, elem = p.has
+        return f"{term(spec, elem, row)} is one of {term(spec, arr, row)}"
     if isinstance(p, Has):  # D88
         col, label = p.has
         return f"{term(spec, col, row)} include {term(spec, label, row)}"

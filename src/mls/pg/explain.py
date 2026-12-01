@@ -17,7 +17,7 @@ from mls.identity import Adapter
 from mls.props.effective import effective, members_in
 from mls.spec.chain import levels
 from mls.spec.expand import as_in_list
-from mls.spec.model import And, ColRef, Cmp, CtxRef, InGroup, Member, Not, Or, Pred, Spec
+from mls.spec.model import And, ColRef, Cmp, CtxRef, Has, InGroup, Member, Not, Or, Pred, Spec
 
 
 @dataclass
@@ -37,6 +37,8 @@ def index_atoms(p: Pred, out: list[tuple[str, str]]) -> list[tuple[str, str]]:
         out.append(("in_group", p.in_group.value.col))
     elif isinstance(p, Cmp) and isinstance(p.cmp[0], ColRef) and isinstance(p.cmp[2], CtxRef):
         out.append(("cmp", p.cmp[0].col))
+    elif isinstance(p, Has) and isinstance(p.has[0], CtxRef) and isinstance(p.has[1], ColRef):
+        out.append(("list", p.has[1].col))  # #121: `c = any(@ids)`
     elif isinstance(p, And):
         for a in p.and_:
             index_atoms(a, out)

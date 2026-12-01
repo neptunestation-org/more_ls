@@ -1172,3 +1172,34 @@ def test_import_finds_a_nested_claim_in_the_deparsed_text():
     text = "COALESCE((((auth.jwt() -> 'app_metadata'::text) ->> 'role'::text) = 'admin'::text), false)"
     assert [(o.count("->"), last) for o, last, _ in JWT_CLAIM.findall(text)] == [(1, "role")]
     assert [last for _, last, _ in JWT_CLAIM.findall("((auth.jwt() ->> 'clearance'::text))::integer")] == ["clearance"]
+
+
+def test_a_column_among_a_session_list_lifts():
+    """#121 (andpay): `program_id = ANY ((current_setting('app.program_ids', true))::uuid[])`, bare or
+    through `nullif(.., '')` and the compiler's InitPlan, is the column among the array context
+    value's elements; a scalar read of the array value, or an array read of a scalar one, is not."""
+    from tests.templates.specs import ctx_array_spec
+
+    env = Env.of_spec(ctx_array_spec())
+    atom = {"has": [{"ctx": "program_ids"}, {"col": "program_id"}]}
+    for text in ["(program_id = ANY ((current_setting('app.program_ids'::text, true))::uuid[]))",
+                 "(program_id = ANY ((NULLIF(current_setting('app.program_ids'::text, true), ''::text))::uuid[]))",
+                 "(program_id = ANY (( SELECT (NULLIF(current_setting('app.program_ids'::text, true), "
+                 "''::text))::uuid[] AS nullif)))"]:
+        r, _ = do(text, env=env, table="batch")
+        assert r.kind == "lifted" and r.pred == atom, (text, r.reasons)
+    r, _ = do("(NOT (vendor_id = ANY ((current_setting('app.vendor_ids'::text, true))::uuid[])))", env=env, table="batch")
+    assert r.kind == "lifted" and r.pred == {"not": {"has": [{"ctx": "vendor_ids"}, {"col": "vendor_id"}]}}, r.reasons
+    r, _ = do("(program_id = (current_setting('app.program_ids'::text, true))::uuid)", env=env, table="batch")
+    assert r.kind != "lifted" and "an array of uuid" in " ".join(r.reasons), r.reasons
+    r, _ = do("(program_id = ANY ((current_setting('app.program_id'::text, true))::uuid[]))", env=env, table="batch")
+    assert r.kind != "lifted" and "holds one value" in " ".join(r.reasons), r.reasons
+
+
+def test_import_declares_a_session_list_an_array():
+    """#121: the setting scan keeps the `[]` of `::uuid[]`, so import declares an array value."""
+    from mls.pg.adopt import APP_SETTING
+
+    text = ("(program_id = ANY ((NULLIF(current_setting('app.program_ids'::text, true), ''::text))::uuid[])) "
+            "AND (id = (current_setting('app.program_id'::text, true))::uuid)")
+    assert APP_SETTING.findall(text) == [("program_ids", "uuid", "[]"), ("program_id", "uuid", "")]

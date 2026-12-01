@@ -740,6 +740,8 @@ class Env:
     availability: dict[str, dict] = field(default_factory=dict)  # their optional / unset_for / optional_for
     # #89: the enum type of each enum context value
     context_enums: dict[str, str] = field(default_factory=dict)
+    # #121: the array context values (`app.program_ids` cast to uuid[])
+    context_arrays: set[str] = field(default_factory=set)
     # #95: while a text is read again with its helper calls as written, each inlined helper whose
     # body held a part the lifter could not read, with that part (the note on its call quotes it)
     unread_bodies: dict[str, str] = field(default_factory=dict)
@@ -756,6 +758,7 @@ class Env:
                                                   exclude_defaults=True)
                                  for n, cv in spec.identity.context.items()},
                    context_enums={n: cv.enum for n, cv in spec.identity.context.items() if cv.enum},
+                   context_arrays={n for n, cv in spec.identity.context.items() if cv.array},
                    tables={t: {c: (col.type, col.nullable) for c, col in tb.columns.items()}
                            for t, tb in spec.tables.items()},
                    governed=set(spec.governed()), roles=list(spec.roles),
@@ -792,6 +795,7 @@ class Env:
                                                     "context": {n: {"source": s, "type": t,
                                                                     **({"enum": self.context_enums[n]}
                                                                        if n in self.context_enums else {}),
+                                                                    **({"array": True} if n in self.context_arrays else {}),
                                                                     **(self.availability.get(n) or (
                                                                         {"optional": True} if n in self.optional else {}))}
                                                                 for n, (s, t) in self.context.items()}},
@@ -1224,8 +1228,14 @@ class Lifter:
                     raise Unreadable(f"calls {sel.target.name}(), a hierarchy helper of a hierarchy the spec does not "
                                      f"declare (declare it to lift the policy)")
                 raise Unreadable(self.func_reason(sel.target))
+        found = self.context(arr)
+        if found is not None and found[0] in self.env.context_arrays:  # #121: `col = ANY (<setting>::uuid[])`
+            value, _ = self.term(node.l)
+            p = {"has": [{"ctx": found[0]}, value]}
+            self.check(p, negated)
+            return p
         raise Unreadable(f"`{self.src(node)}`: = ANY over something that is not a constant array, a membership "
-                         f"subquery or a hierarchy helper")
+                         f"subquery, a hierarchy helper or an array context value")
 
     def in_list(self, node: InList, negated: bool) -> dict:
         l, _ = self.term(node.l)
@@ -1711,6 +1721,10 @@ class Lifter:
             node = node.target
             wrapped = True
         enum_cast = node.type if isinstance(node, Cast) and node.type in self.env.enums else None  # #89
+        array = isinstance(node, Cast) and node.type.endswith("[]") and node.type != "text[]" \
+            or isinstance(node, Cast) and node.type == "text[]" and not isinstance(node.x, Col)
+        if array:  # #121: `<setting>::uuid[]`, an array context value; its element type is checked below
+            node = Cast(node.x, node.type.removesuffix("[]"))
         found = self._context_source(node)
         if found is None:
             return None
@@ -1731,6 +1745,10 @@ class Lifter:
                                  f"{ty}")
             if cast is None and ty != "text" and source != "auth.uid":
                 raise Unreadable(f"reads {source} as text, but context value {name} is declared {ty}")
+            if array != (name in self.env.context_arrays):  # #121
+                raise Unreadable(f"reads {source} as " + (f"an array of {ty}, but context value {name} holds one value"
+                                                         if array else f"one value, but context value {name} is an "
+                                                         f"array of {ty}"))
         if not wrapped and name != CONTEXT_NOW:
             self.hint(f"`{self.src(node)}` is evaluated per row; the index-friendly form is `(select ...)`, "
                       f"an InitPlan the compiler writes on deploy")

@@ -38,6 +38,9 @@ triggers, grants).  You never write SQL.
 - {"now_between": {"from": term|null, "until": term|null}}   from <= now < until, NULL bound = open
 - {"has": [{"col": arr}, {"const": "x"}]}   the array column arr (text[] or enum[]) has an element 'x'
   (UNKNOWN when arr is NULL, or has a NULL element and no 'x'); an array column is tested only this way
+- {"has": [{"ctx": ids}, {"col": c}]}   the column c is one of the elements of ids, a context value declared
+  with "array": true (UNKNOWN when ids is unset, or c or an element is NULL and none equals c); a list
+  context value is tested only this way
 - {"is_null": term}, {"and": [...]}, {"or": [...]}, {"not": p}, {"lit": true|false}, {"opaque": name}
 - {"is_null": {"ctx": c}} only for a context value the identity declares optional: a caller may lack it
   (a visitor with no current user).  "Signed in" is {"not": {"is_null": {"ctx": "uid"}}}; any comparison
