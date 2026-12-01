@@ -225,9 +225,10 @@ Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 | 40 | Exploit-009/Agriconnect-Liberia (234a5e4) | 4 | taken over (all 203 statements load; 19 eligible policies on 6 tables) |
 | 41 | Simhateja17/Carryon_Backend (7797071) | 1 | skipped (rule 1: no policy loads; 180 of 270 statements load, the Prisma migrations never create the tables the 16 policies govern, `ChatMessage` and the support tickets among them, nor the columns a chat helper reads) |
 | 42 | elofavoritos-glitch/owner (d6b87be) | 3 | taken over (75 of 79 statements load; 18 eligible policies on 8 tables) |
+| 43 | 1st-Petaling-Jaya-Boys-Brigade/1stPetalingJayaBoys-Brigade- (d7bf7be) | 2 | skipped (rule 1: one eligible policy loads; 324 of 462 statements load, the migrations never create `bb_members`, `bb_config`, `bb_orders`, `bb_tasks` and the other tables their policies govern; what loads is four `false` policies and `active = true` on stories) |
 
-Language closure after draw 42: **n = 7** (draws 35 to 40 and 42 needed no language change, draw
-41 was skipped; draw 34 needed one, the user among a set), so the bound on the next drawn project
+Language closure after draw 43: **n = 7** (draws 35 to 40 and 42 needed no language change, draws
+41 and 43 were skipped; draw 34 needed one, the user among a set), so the bound on the next drawn project
 needing one is 1 − 0.05^(1/7) = 35%.  The share over those seven, the one the closure reads: 242 / 245
 (98.8%: 29 / 29, 125 / 128, 9 / 9, 6 / 6, 22 / 22, 25 / 25, 26 / 26).  Pooled share over every drawn
 takeover, with the language as each found it: 1,517 / 1,660 (91.4%: 438 / 442, 47 / 47, 83 / 125,
