@@ -163,5 +163,10 @@
     "draw": 74,
     "repo": "killiansarsah/Event-Meal-Management-System",
     "commit": "61f7deeb7d3d1530c31e6ce027a25a67bf1c5274"
+  },
+  "draw75_stimergie.mls": {
+    "draw": 75,
+    "repo": "EruditioFR/stimergie-image-hub",
+    "commit": "94b39acf3dfd5eace02403a5279b5dbd5ed0ebaf"
   }
 }

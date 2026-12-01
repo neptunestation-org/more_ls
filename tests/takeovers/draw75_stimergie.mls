@@ -1,0 +1,81 @@
+mls 0.1
+comment 'takeover draw 75: EruditioFR/stimergie-image-hub at 94b39ac, hand spec of what loads'
+
+identity supabase { uid: auth.uid uuid unset for anon }
+roles anon, authenticated
+
+enum app_role ('user', 'admin_client', 'admin')
+
+table download_requests adopted {
+  id uuid not null default fresh,
+  user_id uuid not null,
+  image_id text not null,
+  image_title text not null,
+  image_src text not null,
+  created_at timestamp not null default @now,
+  expires_at timestamp not null,
+  download_url text not null,
+  status text not null default 'pending',
+  is_hd bool not null default false,
+  processed_at timestamp,
+  error_details text;
+  primary_key (id);
+  assume ('rls not_forced', 'inlined function has_role(uuid, app_role) md5 dae5cfc5a8d92461a428f6702e4e65af')
+}
+
+table legal_pages adopted {
+  id uuid not null default fresh,
+  page_type text not null,
+  title text not null,
+  content text not null,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now,
+  updated_by uuid;
+  primary_key (id);
+  unique (page_type);
+  assume ('rls not_forced', 'inlined function has_role(uuid, app_role) md5 dae5cfc5a8d92461a428f6702e4e65af')
+}
+
+table user_roles adopted {
+  id uuid not null default fresh,
+  user_id uuid not null,
+  role enum app_role not null,
+  assigned_at timestamp default @now;
+  primary_key (id);
+  unique (user_id, role);
+  assume ('rls not_forced', 'inlined function has_role(uuid, app_role) md5 dae5cfc5a8d92461a428f6702e4e65af')
+}
+
+relation user_roles = user_roles(user_id, role)
+
+rules {
+  R1 policy admins_can_view_all_download_requests on download_requests: anon all permissive using user_roles(@uid, 'admin')
+  R2 policy admins_can_view_all_download_requests_authenticated on download_requests: authenticated all permissive using user_roles(@uid, 'admin')
+  R3 policy system_can_update_download_requests on download_requests: anon update permissive using true
+  R4 policy system_can_update_download_requests_authenticated on download_requests: authenticated update permissive using true
+  R5 policy users_can_create_their_own_download_requests on download_requests: anon insert permissive check user_id = @uid
+  R6 policy users_can_create_their_own_download_requests_authenticated on download_requests: authenticated insert permissive check user_id = @uid
+  R7 policy users_can_insert_own_download_requests on download_requests: anon insert permissive check user_id = @uid
+  R8 policy users_can_insert_own_download_requests_authenticated on download_requests: authenticated insert permissive check user_id = @uid
+  R9 policy users_can_update_own_download_requests on download_requests: anon update permissive using user_id = @uid
+  R10 policy users_can_update_own_download_requests_authenticated on download_requests: authenticated update permissive using user_id = @uid
+  R11 policy users_can_view_own_download_requests on download_requests: anon select permissive using user_id = @uid
+  R12 policy users_can_view_own_download_requests_authenticated on download_requests: authenticated select permissive using user_id = @uid
+  R13 policy users_can_view_their_own_download_requests on download_requests: anon select permissive using user_id = @uid
+  R14 policy users_can_view_their_own_download_requests_authenticated on download_requests: authenticated select permissive using user_id = @uid
+  R15 check download_requests_status_check on download_requests: status in ('pending', 'processing', 'ready', 'failed', 'expired')
+  R16 policy legal_pages_are_viewable_by_everyone on legal_pages: anon select permissive using true
+  R17 policy legal_pages_are_viewable_by_everyone_authenticated on legal_pages: authenticated select permissive using true
+  R18 policy only_admins_can_insert_legal_pages on legal_pages: anon insert permissive check user_roles(@uid, 'admin')
+  R19 policy only_admins_can_insert_legal_pages_authenticated on legal_pages: authenticated insert permissive check user_roles(@uid, 'admin')
+  R20 policy only_admins_can_update_legal_pages on legal_pages: anon update permissive using user_roles(@uid, 'admin')
+  R21 policy only_admins_can_update_legal_pages_authenticated on legal_pages: authenticated update permissive using user_roles(@uid, 'admin')
+  R22 check legal_pages_page_type_check on legal_pages: page_type in ('privacy_policy', 'terms_of_service', 'licenses', 'about')
+  R23 policy admins_can_manage_all_roles on user_roles: anon all permissive using user_roles(@uid, 'admin')
+  R24 policy admins_can_manage_all_roles_authenticated on user_roles: authenticated all permissive using user_roles(@uid, 'admin')
+  R25 policy users_can_view_their_own_roles on user_roles: anon select permissive using user_id = @uid
+  R26 policy users_can_view_their_own_roles_authenticated on user_roles: authenticated select permissive using user_id = @uid
+}
+
+properties {
+}
