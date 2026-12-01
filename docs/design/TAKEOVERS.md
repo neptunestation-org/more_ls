@@ -266,8 +266,9 @@ Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 | 56 | crehks/IS401byustudyspots (e608175) | 5 | taken over (224 of 274 statements load on the repo's local fixture; 14 eligible policies on 10 tables) |
 | 57 | dmehov-max/kalkulator (c950c2a) | 2 | taken over (107 of 150 statements load; 5 eligible policies on 3 tables; the loader's `auth.users` gained the columns GoTrue's own migrations add on stock Supabase, `email_confirmed_at`, `banned_until`, `deleted_at` and the rest, which the helper reads) |
 | 58 | abialobrodzki/10x-notes (2240e38) | 5 | taken over (all 251 statements load; 26 eligible policies on 5 tables) |
+| 59 | syaifulizhan/syaifulizhan (14c9da9) | 1 | skipped (rule 1: five policies in the repo, three `true`; the two with a condition are on two tables) |
 
-Language closure after draw 58: **not met**.  Over the last 20 drawn takeovers (draws 30 to
+Language closure after draw 59 (skipped): **not met**.  Over the last 20 drawn takeovers (draws 30 to
 58), 778 / 893 objects are expressible as loaded (87.1%, 95% lower bound 80.7%); 4 of the 20 needed
 a language change (95% upper bound on the chance, 40%).  Draw 54 alone holds 245 of the 893: the
 share is pooled by object, so a large schema weighs as its rules do.  Pooled share
