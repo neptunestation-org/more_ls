@@ -1,0 +1,357 @@
+mls 0.1
+comment 'takeover draw 69: franznean14/millennial-reign-app at 563174e, hand spec of what loads'
+
+identity supabase { uid: auth.uid uuid unset for anon }
+roles anon, authenticated
+
+enum event_type_t ('ministry', 'meeting', 'memorial', 'circuit_overseer', 'other', 'cabr', 'caco', 'regional_convention', 'annual_pioneers_meeting')
+enum ministry_type_t ('house_to_house', 'business_witnessing', 'memorial_campaign', 'telephone', 'letter_writing', 'public_witnessing', 'other')
+enum recurrence_pattern_t ('none', 'weekly', 'monthly', 'yearly', 'custom')
+enum event_status_t ('active', 'cancelled', 'completed', 'postponed')
+enum householder_status_t ('potential', 'interested', 'return_visit', 'bible_study', 'do_not_call', 'moved_branch', 'resigned')
+enum gender_t ('male', 'female')
+
+table admin_users adopted {
+  user_id uuid not null;
+  primary_key (user_id);
+  assume ('rls not_forced')
+}
+
+table business_establishments adopted {
+  id uuid not null default fresh,
+  congregation_id uuid not null,
+  name text not null,
+  area text,
+  lat numeric(9, 6),
+  lng numeric(9, 6),
+  floor text,
+  statuses text[] not null,
+  note text,
+  "description" text,
+  created_by uuid,
+  archived_by uuid,
+  deleted_by uuid,
+  is_archived bool not null default false,
+  is_deleted bool not null default false,
+  archived_at timestamp,
+  deleted_at timestamp,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now,
+  publisher_id uuid;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table business_participants adopted {
+  congregation_id uuid not null,
+  user_id uuid not null,
+  active bool not null default true,
+  added_at timestamp not null default @now;
+  primary_key (congregation_id, user_id);
+  assume ('rls not_forced')
+}
+
+table call_todos adopted {
+  id uuid not null default fresh,
+  call_id uuid,
+  body text not null,
+  is_done bool not null default false,
+  created_at timestamp not null default @now,
+  publisher_id uuid,
+  partner_id uuid,
+  deadline_date date,
+  publisher_guest_name text,
+  partner_guest_name text,
+  congregation_id uuid,
+  establishment_id uuid,
+  householder_id uuid;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table calls adopted {
+  id uuid not null default fresh,
+  congregation_id uuid not null,
+  establishment_id uuid,
+  householder_id uuid,
+  note text,
+  publisher_id uuid,
+  partner_id uuid,
+  visit_date date not null,
+  created_at timestamp not null default @now,
+  publisher_guest_name text,
+  partner_guest_name text;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table congregation_guest_name_inheritances adopted {
+  id uuid not null default fresh,
+  congregation_id uuid not null,
+  guest_name_normalized text not null,
+  guest_name_display text not null,
+  profile_id uuid not null,
+  created_at timestamp not null default @now;
+  primary_key (id);
+  unique (congregation_id, guest_name_normalized);
+  unique (congregation_id, profile_id);
+  assume ('rls not_forced')
+}
+
+table congregations adopted {
+  id uuid not null default fresh,
+  name text not null,
+  address text,
+  lat numeric(9, 6),
+  lng numeric(9, 6),
+  midweek_start time not null,
+  midweek_day int not null,
+  weekend_day int not null,
+  weekend_start time not null,
+  meeting_duration_minutes int not null default 105,
+  business_witnessing_enabled bool not null default false,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  unique (name);
+  assume ('rls not_forced')
+}
+
+table daily_records adopted {
+  id uuid not null default fresh,
+  user_id uuid not null,
+  date date not null,
+  bible_studies text[] not null,
+  note text,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table event_schedules adopted {
+  id uuid not null default fresh,
+  congregation_id uuid not null,
+  event_type enum event_type_t not null,
+  ministry_type enum ministry_type_t,
+  title text not null,
+  "description" text,
+  start_date date not null,
+  end_date date,
+  start_time time,
+  end_time time,
+  is_all_day bool not null default false,
+  recurrence_pattern enum recurrence_pattern_t not null default 'none',
+  recurrence_end_date date,
+  recurrence_interval int not null default 1,
+  day_of_week int,
+  day_of_month int,
+  month_of_year int,
+  location text,
+  location_lat numeric(9, 6),
+  location_lng numeric(11, 8),
+  status enum event_status_t not null default 'active',
+  created_by uuid,
+  updated_by uuid,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now,
+  deleted_at timestamp,
+  venue_name text,
+  venue_address text;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table householders adopted {
+  id uuid not null default fresh,
+  establishment_id uuid,
+  name text not null,
+  note text,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now,
+  is_archived bool not null default false,
+  is_deleted bool not null default false,
+  archived_by uuid,
+  deleted_by uuid,
+  archived_at timestamp,
+  deleted_at timestamp,
+  lat numeric(9, 6),
+  lng numeric(11, 8),
+  publisher_id uuid,
+  status enum householder_status_t not null default 'interested',
+  congregation_id uuid,
+  statuses enum[] householder_status_t not null;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table monthly_records adopted {
+  id uuid not null default fresh,
+  user_id uuid not null,
+  month text not null,
+  bible_studies int not null default 0,
+  note text,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table profiles adopted {
+  id uuid not null,
+  first_name text not null,
+  last_name text not null,
+  middle_name text,
+  date_of_birth date,
+  date_of_baptism date,
+  privileges text[] not null,
+  avatar_url text,
+  role text not null default 'user',
+  time_zone text,
+  username text,
+  congregation_id uuid,
+  gender enum gender_t,
+  group_name text,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now,
+  is_congregation_guest bool not null default false,
+  phone_number text,
+  address text,
+  address_latitude numeric(10, 8),
+  address_longitude numeric(11, 8);
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table push_subscriptions adopted {
+  id uuid not null default fresh,
+  user_id uuid not null,
+  endpoint text not null,
+  p256dh text not null,
+  auth text not null,
+  user_agent text,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  unique (user_id, endpoint);
+  assume ('rls not_forced')
+}
+
+relation profiles = profiles(id, congregation_id)
+relation admin_users = admin_users(user_id)
+relation profiles_by_privileges_role = profiles(id, congregation_id) where 'Elder' = any(privileges) or role in ('admin', 'superadmin')
+relation business_participants = business_participants(congregation_id, user_id)
+
+
+relation participating = business_participants(user_id, congregation_id) where active = true
+relation elders = profiles(id, congregation_id) where 'Elder' = any(privileges)
+relation elder_flock = elders . profiles(congregation_id, id)
+relation member_calls = profiles . calls(congregation_id, id)
+relation participant_calls = participating . calls(congregation_id, id)
+relation member_establishments = profiles . business_establishments(congregation_id, id)
+relation participant_establishments = participating . business_establishments(congregation_id, id)
+relation member_live_establishments = profiles . business_establishments(congregation_id, id) where is_deleted = false
+relation participant_live_establishments = participating . business_establishments(congregation_id, id) where is_deleted = false
+relation call_publishers = profiles . calls(congregation_id, id) . calls(id, publisher_id)
+relation call_partners = profiles . calls(congregation_id, id) . calls(id, partner_id)
+relation todo_publishers = profiles . call_todos(congregation_id, id) . call_todos(id, publisher_id)
+relation todo_partners = profiles . call_todos(congregation_id, id) . call_todos(id, partner_id)
+relation call_todo_publishers = profiles . calls(congregation_id, id) . call_todos(call_id, id) where congregation_id is null . call_todos(id, publisher_id)
+relation call_todo_partners = profiles . calls(congregation_id, id) . call_todos(call_id, id) where congregation_id is null . call_todos(id, partner_id)
+
+rules {
+  R1 policy block_all_client_access on admin_users: anon select permissive using false
+  R2 policy block_all_client_access_authenticated on admin_users: authenticated select permissive using false
+  R3 policy business__est_read on business_establishments: anon select permissive using profiles(@uid, congregation_id) and not is_deleted = true
+  R4 policy business__est_read_authenticated on business_establishments: authenticated select permissive using profiles(@uid, congregation_id) and not is_deleted = true
+  R5 policy business__est_write on business_establishments: anon all permissive using participating(@uid, congregation_id) and profiles(@uid, congregation_id)
+  R6 policy business__est_write_authenticated on business_establishments: authenticated all permissive using participating(@uid, congregation_id) and profiles(@uid, congregation_id)
+  R7 policy business__participants_read on business_participants: anon select permissive using profiles(@uid, congregation_id)
+  R8 policy business__participants_read_authenticated on business_participants: authenticated select permissive using profiles(@uid, congregation_id)
+  R9 policy business__participants_write on business_participants: anon insert permissive check admin_users(@uid)
+  R10 policy business__participants_write_authenticated on business_participants: authenticated insert permissive check admin_users(@uid)
+  R11 policy call_todos__delete on call_todos: anon delete permissive using not call_id is null and participant_calls(@uid, call_id) and member_calls(@uid, call_id) or call_id is null and participating(@uid, congregation_id) and profiles(@uid, congregation_id)
+  R12 policy call_todos__delete_authenticated on call_todos: authenticated delete permissive using not call_id is null and participant_calls(@uid, call_id) and member_calls(@uid, call_id) or call_id is null and participating(@uid, congregation_id) and profiles(@uid, congregation_id)
+  R13 policy call_todos__insert on call_todos: anon insert permissive check not call_id is null and participant_calls(@uid, call_id) and member_calls(@uid, call_id) or call_id is null and participating(@uid, congregation_id) and profiles(@uid, congregation_id)
+  R14 policy call_todos__insert_authenticated on call_todos: authenticated insert permissive check not call_id is null and participant_calls(@uid, call_id) and member_calls(@uid, call_id) or call_id is null and participating(@uid, congregation_id) and profiles(@uid, congregation_id)
+  R15 policy call_todos__read on call_todos: anon select permissive using not call_id is null and member_calls(@uid, call_id) or call_id is null and profiles(@uid, congregation_id)
+  R16 policy call_todos__read_authenticated on call_todos: authenticated select permissive using not call_id is null and member_calls(@uid, call_id) or call_id is null and profiles(@uid, congregation_id)
+  R17 policy call_todos__update on call_todos: anon update permissive using not call_id is null and participant_calls(@uid, call_id) and member_calls(@uid, call_id) or call_id is null and participating(@uid, congregation_id) and profiles(@uid, congregation_id)
+  R18 policy call_todos__update_authenticated on call_todos: authenticated update permissive using not call_id is null and participant_calls(@uid, call_id) and member_calls(@uid, call_id) or call_id is null and participating(@uid, congregation_id) and profiles(@uid, congregation_id)
+  R19 policy business__visit_delete on calls: anon delete permissive using participating(@uid, congregation_id) and profiles(@uid, congregation_id)
+  R20 policy business__visit_delete_authenticated on calls: authenticated delete permissive using participating(@uid, congregation_id) and profiles(@uid, congregation_id)
+  R21 policy business__visit_read on calls: anon select permissive using profiles(@uid, congregation_id)
+  R22 policy business__visit_read_authenticated on calls: authenticated select permissive using profiles(@uid, congregation_id)
+  R23 policy business__visit_update on calls: anon update permissive using participating(@uid, congregation_id) and profiles(@uid, congregation_id)
+  R24 policy business__visit_update_authenticated on calls: authenticated update permissive using participating(@uid, congregation_id) and profiles(@uid, congregation_id)
+  R25 policy business__visit_write on calls: anon insert permissive check participating(@uid, congregation_id) and profiles(@uid, congregation_id)
+  R26 policy business__visit_write_authenticated on calls: authenticated insert permissive check participating(@uid, congregation_id) and profiles(@uid, congregation_id)
+  R27 policy guest_inheritances__read on congregation_guest_name_inheritances: anon select permissive using admin_users(@uid) or elders(@uid, congregation_id)
+  R28 policy guest_inheritances__read_authenticated on congregation_guest_name_inheritances: authenticated select permissive using admin_users(@uid) or elders(@uid, congregation_id)
+  R29 policy guest_inheritances__write on congregation_guest_name_inheritances: anon all permissive using admin_users(@uid) or elders(@uid, congregation_id)
+  R30 policy guest_inheritances__write_authenticated on congregation_guest_name_inheritances: authenticated all permissive using admin_users(@uid) or elders(@uid, congregation_id)
+  R31 policy congregations__admin_write on congregations: anon all permissive using admin_users(@uid)
+  R32 policy congregations__admin_write_authenticated on congregations: authenticated all permissive using admin_users(@uid)
+  R33 policy congregations__elder_update on congregations: anon update permissive using elders(@uid, id)
+  R34 policy congregations__elder_update_authenticated on congregations: authenticated update permissive using elders(@uid, id)
+  R35 policy congregations__read_own on congregations: anon select permissive using admin_users(@uid) or profiles(@uid, id)
+  R36 policy congregations__read_own_authenticated on congregations: authenticated select permissive using admin_users(@uid) or profiles(@uid, id)
+  R37 policy daily__admin_read on daily_records: anon select permissive using admin_users(@uid)
+  R38 policy daily__admin_read_authenticated on daily_records: authenticated select permissive using admin_users(@uid)
+  R39 policy daily__elder_read_congregation on daily_records: anon select permissive using elder_flock(@uid, user_id)
+  R40 policy daily__elder_read_congregation_authenticated on daily_records: authenticated select permissive using elder_flock(@uid, user_id)
+  R41 policy daily__read_own on daily_records: anon select permissive using user_id = @uid
+  R42 policy daily__read_own_authenticated on daily_records: authenticated select permissive using user_id = @uid
+  R43 policy daily__write_own on daily_records: anon all permissive using user_id = @uid
+  R44 policy daily__write_own_authenticated on daily_records: authenticated all permissive using user_id = @uid
+  R45 policy event_schedules__admin_write on event_schedules: anon all permissive using admin_users(@uid)
+  R46 policy event_schedules__admin_write_authenticated on event_schedules: authenticated all permissive using admin_users(@uid)
+  R47 policy event_schedules__read on event_schedules: anon select permissive using not not deleted_at is null and profiles(@uid, congregation_id)
+  R48 policy event_schedules__read_authenticated on event_schedules: authenticated select permissive using not not deleted_at is null and profiles(@uid, congregation_id)
+  R49 policy event_schedules__write on event_schedules: anon all permissive using deleted_at is null and profiles_by_privileges_role(@uid, congregation_id)
+  R50 policy event_schedules__write_authenticated on event_schedules: authenticated all permissive using deleted_at is null and profiles_by_privileges_role(@uid, congregation_id)
+  R51 check event_schedules_ministry_type_check on event_schedules: event_type = 'ministry' and not ministry_type is null or event_type <> 'ministry' and ministry_type is null
+  R52 policy business__hh_read on householders: anon select permissive using member_establishments(@uid, establishment_id)
+  R53 policy business__hh_read_authenticated on householders: authenticated select permissive using member_establishments(@uid, establishment_id)
+  R54 policy business__hh_write on householders: anon all permissive using participant_establishments(@uid, establishment_id) and member_establishments(@uid, establishment_id)
+  R55 policy business__hh_write_authenticated on householders: authenticated all permissive using participant_establishments(@uid, establishment_id) and member_establishments(@uid, establishment_id)
+  R56 policy householders__read on householders: anon select permissive using is_deleted = false and is_archived = false and (not establishment_id is null and member_live_establishments(@uid, establishment_id) or not publisher_id is null and publisher_id = @uid)
+  R57 policy householders__read_authenticated on householders: authenticated select permissive using is_deleted = false and is_archived = false and (not establishment_id is null and member_live_establishments(@uid, establishment_id) or not publisher_id is null and publisher_id = @uid)
+  R58 policy householders__write on householders: anon all permissive using is_deleted = false and (not establishment_id is null and participant_live_establishments(@uid, establishment_id) and member_live_establishments(@uid, establishment_id) or not publisher_id is null and publisher_id = @uid)
+  R59 policy householders__write_authenticated on householders: authenticated all permissive using is_deleted = false and (not establishment_id is null and participant_live_establishments(@uid, establishment_id) and member_live_establishments(@uid, establishment_id) or not publisher_id is null and publisher_id = @uid)
+  R60 check householders_establishment_or_publisher_check on householders: not establishment_id is null or not publisher_id is null
+  R61 policy monthly__admin_read on monthly_records: anon select permissive using admin_users(@uid)
+  R62 policy monthly__admin_read_authenticated on monthly_records: authenticated select permissive using admin_users(@uid)
+  R63 policy monthly__elder_read_congregation on monthly_records: anon select permissive using elder_flock(@uid, user_id)
+  R64 policy monthly__elder_read_congregation_authenticated on monthly_records: authenticated select permissive using elder_flock(@uid, user_id)
+  R65 policy monthly__read_own on monthly_records: anon select permissive using user_id = @uid
+  R66 policy monthly__read_own_authenticated on monthly_records: authenticated select permissive using user_id = @uid
+  R67 policy monthly__write_own on monthly_records: anon all permissive using user_id = @uid
+  R68 policy monthly__write_own_authenticated on monthly_records: authenticated all permissive using user_id = @uid
+  R69 policy profiles__admin_all on profiles: anon all permissive using admin_users(@uid)
+  R70 policy profiles__admin_all_authenticated on profiles: authenticated all permissive using admin_users(@uid)
+  R71 policy profiles__insert_own on profiles: anon insert permissive check id = @uid
+  R72 policy profiles__insert_own_authenticated on profiles: authenticated insert permissive check id = @uid
+  R73 policy profiles__read_bwi_call_participants on profiles: anon select permissive using call_publishers(@uid, id) or call_partners(@uid, id) or todo_publishers(@uid, id) or todo_partners(@uid, id) or call_todo_publishers(@uid, id) or call_todo_partners(@uid, id)
+  R74 policy profiles__read_bwi_call_participants_authenticated on profiles: authenticated select permissive using call_publishers(@uid, id) or call_partners(@uid, id) or todo_publishers(@uid, id) or todo_partners(@uid, id) or call_todo_publishers(@uid, id) or call_todo_partners(@uid, id)
+  R75 policy profiles__read_congregation on profiles: anon select permissive using profiles(@uid, congregation_id)
+  R76 policy profiles__read_congregation_authenticated on profiles: authenticated select permissive using profiles(@uid, congregation_id)
+  R77 policy profiles__read_own on profiles: anon select permissive using id = @uid
+  R78 policy profiles__read_own_authenticated on profiles: authenticated select permissive using id = @uid
+  R79 policy profiles__update_own on profiles: anon update permissive using id = @uid
+  R80 policy profiles__update_own_authenticated on profiles: authenticated update permissive using id = @uid
+  R81 check profiles_role_check on profiles: role in ('user', 'admin', 'superadmin')
+  R82 policy admins_read_all_subscriptions on push_subscriptions: authenticated select permissive using admin_users(@uid)
+  R83 policy users_manage_own_subscriptions on push_subscriptions: authenticated all permissive using user_id = @uid
+  C1 check congregations_midweek_day_check on congregations: midweek_day >= 1 and midweek_day <= 5
+  C2 check congregations_weekend_day_check on congregations: weekend_day in (0, 6)
+  C3 check event_schedules_day_of_week_check on event_schedules: day_of_week is null or day_of_week >= 0 and day_of_week <= 6
+  C4 check event_schedules_day_of_month_check on event_schedules: day_of_month is null or day_of_month >= 1 and day_of_month <= 31
+  C5 check event_schedules_month_of_year_check on event_schedules: month_of_year is null or month_of_year >= 1 and month_of_year <= 12
+  C6 check event_schedules_date_range_check on event_schedules: end_date is null or end_date >= start_date
+  C7 check event_schedules_time_range_check on event_schedules: start_time is null or end_time is null or end_time >= start_time or is_all_day = true
+  C8 check event_schedules_recurrence_end_check on event_schedules: recurrence_end_date is null or recurrence_end_date >= start_date
+}
+
+properties {
+}

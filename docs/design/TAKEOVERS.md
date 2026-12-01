@@ -208,6 +208,7 @@ project's rules; it was not established policy by policy, as step 5 now does.
 | tomato-tab (12-01) | drawn 63 | Supabase JWT, S, a browser new-tab page: users keep their profile, settings, stats, websites, search log and Notion token; admins (a definer `is_admin()` over `user_profiles.role`) manage announcements, bans and default websites; anyone reads active, unexpired announcements and their replies; the repo's `supabase_deploy.sql` creates the tables, then 4 migrations (all 173 statements load) | 4, 0 | 13 / 0 | yes: 34 of 34 policies (`is_admin()` as a set, `expires_at > now()` as `now_between`, `auth.role() = 'service_role'` per role), 4 of 4 CHECKs; five touch triggers out of scope | 0 | 38 / 38 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
 | instant-date-arena (12-01) | drawn 64 | Supabase JWT, L, a dating app with chats, matchmaking, interest groups, stories, posts and an arena game: a profile is visible to its owner, a chat partner, a co-member of a group, a compatibility match or another waiting user (a plpgsql definer `can_view_user_profile`); users keep their own answers, follows, stories, reports and limits; 72 migrations, 423 of 482 statements load (seed rows for missing users and realtime publications fail) | 29, 24 | 124 / 0 | yes: 124 of 124 policies (the helper as an `or` of a chat partner both ways through the chat's key, `chats(user1_id, chat_id) . chats(chat_id, user2_id)`, group co-members `user_connections_groups . user_connections_groups(group_id, user_id)`, a match both ways, and `queue_waiting(@uid) and queue_waiting(id)`; `auth.uid()::text = user_id::text` as `user_id = @uid`), 29 of 29 CHECKs (nullable ones with `is null or`); every trigger is a counter, audit log, notification, score or touch, out of scope | 0 | 153 / 153 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
 | robinshop (12-01) | drawn 65 | Supabase JWT, S, a food bank's points shop: households read their own advances, members, scans and visits (a definer `my_household_id()`), admins (a definer `is_admin()` over `admins`) manage everything; 6 migrations (all 79 statements load) | 24, 0 | 9 / 0 | partly: 16 of 16 policies (both helpers as trusted-function context values, as draws 31, 42 and 57 read theirs), 13 of 24 CHECKs; 11 not: 4 `trim` (#128), 5 regex (#125), 2 first-of-month dates (#130) | 0 | 29 / 40 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
+| millennial-reign-app (12-01) | drawn 69 | Supabase JWT, M, a congregation's ministry records: members read their congregation, active business-witnessing participants write its calls, establishments and householders, elders read their congregation's records (definer helpers `is_elder`, `same_congregation`, `my_congregation_id`); 54 migrations (390 of 404 statements load) | 17, 1 | 42 / 0 | partly: 42 of 42 policies (memberships through calls, establishments and to-dos as composed relations, a to-do's own or its call's congregation as two chains), 11 of 17 CHECKs (5 after `smallint` to `int`); 7 not: 4 single-privilege tests with `@>` (a NULL element makes `= any` UNKNOWN under a NOT) and `<@` allowed values, a regex (#125), the profile self-update trigger (compares privilege sets less two pioneer kinds) | 0 | 53 / 60 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
 
 Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 
@@ -281,15 +282,16 @@ Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 | 66 | serband1995-hue/Fahrlehrer-Kompass- (1298b49) | 1 | skipped (rule 1: 286 of 695 statements load; the base tables live only in the project's database, and the sampled `supabase/schema/rechte-abzug.sql` is a read-only dump of its policies, marked not to run; one `true` policy loads) |
 | 67 | iZzIbRaHiM/ALFazalMarque (414984e) | 8 | skipped (rule 1: eight policies on four tables, each `true` or `auth.role() = 'authenticated'`, which is a constant for each role) |
 | 68 | harihartosuryaangestiono/Time-Travel-Design (d94a14a) | 2 | skipped (rule 1: 200 of 565 statements load; no script creates `organizations`, `expenses` or the other base tables, and no policy loads) |
+| 69 | franznean14/millennial-reign-app (563174e) | 15 | taken over (390 of 404 statements load; 41 eligible policies on 13 tables) |
 
-Language closure after draw 68 (skipped): **not met**.  Over the last 20 drawn takeovers (draws 36 to
-65), 955 / 1,074 objects are expressible as loaded (88.9%, 95% lower bound 82.3%); 3 of the 20 needed
-a language change (95% upper bound on the chance, 34%).  Draw 54 alone holds 245 of the 1,074: the
+Language closure after draw 69: **not met**.  Over the last 20 drawn takeovers (draws 37 to
+69), 883 / 1,006 objects are expressible as loaded (87.8%, 95% lower bound 81.5%); 3 of the 20 needed
+a language change (95% upper bound on the chance, 34%).  Draw 54 alone holds 245 of the 1,006: the
 share is pooled by object, so a large schema weighs as its rules do.  Pooled share
-over every drawn takeover, with the language as each found it: 2,259 / 2,518 (89.7%: 438 / 442,
+over every drawn takeover, with the language as each found it: 2,312 / 2,578 (89.7%: 438 / 442,
 47 / 47, 83 / 125, 41 / 41, 37 / 37, 33 / 40, 87 / 87, 53 / 97, 31 / 31, 36 / 36, 15 / 15, 66 / 66,
 34 / 34, 85 / 95, 14 / 14, 16 / 16, 31 / 32, 34 / 34, 55 / 80, 23 / 23, 16 / 23, 29 / 29, 125 / 128,
-9 / 9, 6 / 6, 22 / 22, 25 / 25, 26 / 26, 41 / 43, 26 / 26, 28 / 29, 27 / 31, 23 / 23, 177 / 245, 43 / 48, 10 / 10, 33 / 33, 89 / 111, 25 / 28, 38 / 38, 153 / 153, 29 / 40).  Draws 9 to 16 had
+9 / 9, 6 / 6, 22 / 22, 25 / 25, 26 / 26, 41 / 43, 26 / 26, 28 / 29, 27 / 31, 23 / 23, 177 / 245, 43 / 48, 10 / 10, 33 / 33, 89 / 111, 25 / 28, 38 / 38, 153 / 153, 29 / 40, 53 / 60).  Draws 9 to 16 had
 been loaded without the stock image's `extensions` and `storage`; re-run with them, only
 Egie-Ecommerce's schema changed (12 more policies load), and its row is the re-run's.
 
