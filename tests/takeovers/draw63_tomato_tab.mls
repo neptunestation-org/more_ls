@@ -1,0 +1,259 @@
+mls 0.1
+comment 'takeover draw 63: jiangjianghong/tomato-tab at e25dcf6, hand spec of what loads'
+
+identity supabase { uid: auth.uid uuid unset for anon }
+roles anon, authenticated
+
+table admin_logs adopted {
+  id uuid not null default fresh,
+  admin_id uuid,
+  action_type text not null,
+  target_id uuid,
+  target_type text,
+  ip_address text,
+  created_at timestamp default @now;
+  primary_key (id);
+  assume ('rls not_forced', 'inlined function is_admin() md5 4e515826f8ce0c235607f3e5c97a851e')
+}
+
+table analytics_daily adopted {
+  id uuid not null default fresh,
+  date date not null,
+  total_users int default 0,
+  new_users int default 0,
+  active_users int default 0,
+  total_searches int default 0,
+  total_site_visits int default 0,
+  created_at timestamp default @now;
+  primary_key (id);
+  unique (date);
+  assume ('rls not_forced', 'inlined function is_admin() md5 4e515826f8ce0c235607f3e5c97a851e')
+}
+
+table announcement_replies adopted {
+  id uuid not null default fresh,
+  announcement_id uuid,
+  user_id uuid,
+  content text not null,
+  created_at timestamp default @now;
+  primary_key (id);
+  assume ('rls not_forced', 'inlined function is_admin() md5 4e515826f8ce0c235607f3e5c97a851e')
+}
+
+table announcements adopted {
+  id uuid not null default fresh,
+  title text not null,
+  content text not null,
+  type text default 'info',
+  is_active bool default true,
+  created_by uuid,
+  created_at timestamp default @now,
+  expires_at timestamp;
+  primary_key (id);
+  assume ('rls not_forced', 'inlined function is_admin() md5 4e515826f8ce0c235607f3e5c97a851e')
+}
+
+table default_websites adopted {
+  id uuid not null default fresh,
+  name text not null,
+  url text not null,
+  favicon text,
+  category text,
+  sort_order int default 0,
+  is_active bool default true,
+  created_at timestamp default @now;
+  primary_key (id);
+  assume ('rls not_forced', 'inlined function is_admin() md5 4e515826f8ce0c235607f3e5c97a851e')
+}
+
+table search_logs adopted {
+  id uuid not null default fresh,
+  user_id uuid,
+  keyword text not null,
+  search_engine text default 'google',
+  created_at timestamp default @now;
+  primary_key (id);
+  assume ('rls not_forced', 'inlined function is_admin() md5 4e515826f8ce0c235607f3e5c97a851e')
+}
+
+table user_bans adopted {
+  id uuid not null default fresh,
+  user_id uuid,
+  banned_by uuid,
+  reason text,
+  banned_at timestamp default @now,
+  expires_at timestamp;
+  primary_key (id);
+  unique (user_id);
+  assume ('rls not_forced', 'inlined function is_admin() md5 4e515826f8ce0c235607f3e5c97a851e')
+}
+
+table user_notion_tokens adopted {
+  user_id uuid not null,
+  access_token text not null,
+  refresh_token text,
+  expires_at timestamp,
+  workspace_id text,
+  workspace_name text,
+  created_at timestamp default @now,
+  updated_at timestamp default @now;
+  primary_key (user_id);
+  assume ('rls not_forced')
+}
+
+table user_profiles adopted {
+  id uuid not null,
+  email text,
+  display_name text,
+  role text default 'user',
+  created_at timestamp default @now,
+  updated_at timestamp default @now;
+  primary_key (id);
+  assume ('rls not_forced', 'inlined function is_admin() md5 4e515826f8ce0c235607f3e5c97a851e')
+}
+
+table user_settings adopted {
+  id uuid not null,
+  parallax_enabled bool default true,
+  wallpaper_resolution text default '1080p',
+  theme text default 'light',
+  card_color text default '255, 255, 255',
+  search_bar_color text default '255, 255, 255',
+  auto_sync_enabled bool default true,
+  auto_sync_interval int default 30,
+  search_in_new_tab bool default true,
+  auto_sort_enabled bool default false,
+  time_component_enabled bool default true,
+  show_full_date bool default true,
+  show_seconds bool default true,
+  show_weekday bool default true,
+  show_year bool default true,
+  show_month bool default true,
+  show_day bool default true,
+  search_bar_border_radius int default 12,
+  date_display_mode text default 'yearMonthDay',
+  animation_style text default 'simple',
+  work_countdown_enabled bool default false,
+  lunch_time text default '12:00',
+  off_work_time text default '18:00',
+  ai_icon_display_mode text default 'circular',
+  atmosphere_mode text default 'auto',
+  atmosphere_particle_count int default 60,
+  atmosphere_wind_enabled bool default true,
+  dark_overlay_enabled bool default false,
+  dark_overlay_mode text default 'smart',
+  dark_mode_preference text default 'system',
+  dark_mode_schedule_start text default '22:00',
+  dark_mode_schedule_end text default '06:00',
+  last_sync timestamp default @now,
+  created_at timestamp default @now,
+  updated_at timestamp default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table user_stats adopted {
+  id uuid not null,
+  total_site_visits int default 0,
+  total_searches int default 0,
+  settings_opened int default 0,
+  app_opened int default 0,
+  streak_days int default 0,
+  first_use_date date,
+  last_visit_date date,
+  last_active_at timestamp default @now,
+  last_sync timestamp default @now,
+  created_at timestamp default @now,
+  updated_at timestamp default @now;
+  primary_key (id);
+  assume ('rls not_forced', 'inlined function is_admin() md5 4e515826f8ce0c235607f3e5c97a851e')
+}
+
+table user_websites adopted {
+  id uuid not null,
+  last_sync timestamp default @now,
+  created_at timestamp default @now,
+  updated_at timestamp default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+relation user_profiles_by_role = user_profiles(id) where role in ('admin', 'super_admin')
+
+rules {
+  R1 policy admins_can_insert_logs on admin_logs: anon insert permissive check user_profiles_by_role(@uid)
+  R2 policy admins_can_insert_logs_authenticated on admin_logs: authenticated insert permissive check user_profiles_by_role(@uid)
+  R3 policy admins_can_read_logs on admin_logs: anon select permissive using user_profiles_by_role(@uid)
+  R4 policy admins_can_read_logs_authenticated on admin_logs: authenticated select permissive using user_profiles_by_role(@uid)
+  R5 check admin_logs_action_type_check on admin_logs: action_type in ('ban_user', 'unban_user', 'create_announcement', 'update_announcement', 'delete_announcement', 'toggle_announcement', 'delete_reply', 'other')
+  R6 policy admins_can_read_analytics on analytics_daily: anon select permissive using user_profiles_by_role(@uid)
+  R7 policy admins_can_read_analytics_authenticated on analytics_daily: authenticated select permissive using user_profiles_by_role(@uid)
+  R8 policy system_can_insert_analytics on analytics_daily: anon insert permissive check false
+  R9 policy system_can_insert_analytics_authenticated on analytics_daily: authenticated insert permissive check false
+  R10 policy admins_can_manage_all_replies on announcement_replies: anon all permissive using user_profiles_by_role(@uid)
+  R11 policy admins_can_manage_all_replies_authenticated on announcement_replies: authenticated all permissive using user_profiles_by_role(@uid)
+  R12 policy anyone_can_read_replies on announcement_replies: anon select permissive using true
+  R13 policy anyone_can_read_replies_authenticated on announcement_replies: authenticated select permissive using true
+  R14 policy authenticated_users_can_create_replies on announcement_replies: anon insert permissive check user_id = @uid
+  R15 policy authenticated_users_can_create_replies_authenticated on announcement_replies: authenticated insert permissive check user_id = @uid
+  R16 policy users_can_delete_own_replies on announcement_replies: anon delete permissive using user_id = @uid
+  R17 policy users_can_delete_own_replies_authenticated on announcement_replies: authenticated delete permissive using user_id = @uid
+  R18 policy admins_can_manage_announcements on announcements: anon all permissive using user_profiles_by_role(@uid)
+  R19 policy admins_can_manage_announcements_authenticated on announcements: authenticated all permissive using user_profiles_by_role(@uid)
+  R20 policy anyone_can_read_active_announcements on announcements: anon select permissive using is_active = true and now_between(-, expires_at)
+  R21 policy anyone_can_read_active_announcements_authenticated on announcements: authenticated select permissive using is_active = true and now_between(-, expires_at)
+  R22 policy admins_can_manage_default_websites on default_websites: anon all permissive using user_profiles_by_role(@uid)
+  R23 policy admins_can_manage_default_websites_authenticated on default_websites: authenticated all permissive using user_profiles_by_role(@uid)
+  R24 policy anyone_can_read_default_websites on default_websites: anon select permissive using is_active = true
+  R25 policy anyone_can_read_default_websites_authenticated on default_websites: authenticated select permissive using is_active = true
+  R26 policy admins_can_read_search_logs on search_logs: anon select permissive using user_profiles_by_role(@uid)
+  R27 policy admins_can_read_search_logs_authenticated on search_logs: authenticated select permissive using user_profiles_by_role(@uid)
+  R28 policy users_can_delete_own_search_logs on search_logs: anon delete permissive using user_id = @uid
+  R29 policy users_can_delete_own_search_logs_authenticated on search_logs: authenticated delete permissive using user_id = @uid
+  R30 policy users_can_insert_own_search_logs on search_logs: anon insert permissive check user_id = @uid
+  R31 policy users_can_insert_own_search_logs_authenticated on search_logs: authenticated insert permissive check user_id = @uid
+  R32 policy users_can_read_own_search_logs on search_logs: anon select permissive using user_id = @uid
+  R33 policy users_can_read_own_search_logs_authenticated on search_logs: authenticated select permissive using user_id = @uid
+  R34 policy admins_can_manage_bans on user_bans: anon all permissive using user_profiles_by_role(@uid)
+  R35 policy admins_can_manage_bans_authenticated on user_bans: authenticated all permissive using user_profiles_by_role(@uid)
+  R36 policy users_can_delete_own_notion_token on user_notion_tokens: anon delete permissive using user_id = @uid
+  R37 policy users_can_delete_own_notion_token_authenticated on user_notion_tokens: authenticated delete permissive using user_id = @uid
+  R38 policy users_can_insert_own_notion_token on user_notion_tokens: anon insert permissive check user_id = @uid
+  R39 policy users_can_insert_own_notion_token_authenticated on user_notion_tokens: authenticated insert permissive check user_id = @uid
+  R40 policy users_can_read_own_notion_token on user_notion_tokens: anon select permissive using user_id = @uid
+  R41 policy users_can_read_own_notion_token_authenticated on user_notion_tokens: authenticated select permissive using user_id = @uid
+  R42 policy users_can_update_own_notion_token on user_notion_tokens: anon update permissive using user_id = @uid
+  R43 policy users_can_update_own_notion_token_authenticated on user_notion_tokens: authenticated update permissive using user_id = @uid
+  R44 policy users_can_insert_own_profile on user_profiles: anon insert permissive check id = @uid
+  R45 policy users_can_insert_own_profile_authenticated on user_profiles: authenticated insert permissive check id = @uid
+  R46 policy users_can_read_own_profile_or_admins_read_all on user_profiles: anon select permissive using id = @uid or user_profiles_by_role(@uid)
+  R47 policy users_can_read_own_profile_or_admins_read_all_authenticated on user_profiles: authenticated select permissive using id = @uid or user_profiles_by_role(@uid)
+  R48 policy users_can_update_own_profile on user_profiles: anon update permissive using id = @uid
+  R49 policy users_can_update_own_profile_authenticated on user_profiles: authenticated update permissive using id = @uid
+  R50 policy users_can_insert_own_settings on user_settings: anon insert permissive check id = @uid
+  R51 policy users_can_insert_own_settings_authenticated on user_settings: authenticated insert permissive check id = @uid
+  R52 policy users_can_read_own_settings on user_settings: anon select permissive using id = @uid
+  R53 policy users_can_read_own_settings_authenticated on user_settings: authenticated select permissive using id = @uid
+  R54 policy users_can_update_own_settings on user_settings: anon update permissive using id = @uid
+  R55 policy users_can_update_own_settings_authenticated on user_settings: authenticated update permissive using id = @uid
+  R56 policy admins_can_read_all_stats on user_stats: anon select permissive using id = @uid or user_profiles_by_role(@uid)
+  R57 policy admins_can_read_all_stats_authenticated on user_stats: authenticated select permissive using id = @uid or user_profiles_by_role(@uid)
+  R58 policy users_can_insert_own_stats on user_stats: anon insert permissive check id = @uid
+  R59 policy users_can_insert_own_stats_authenticated on user_stats: authenticated insert permissive check id = @uid
+  R60 policy users_can_read_own_stats on user_stats: anon select permissive using id = @uid
+  R61 policy users_can_read_own_stats_authenticated on user_stats: authenticated select permissive using id = @uid
+  R62 policy users_can_update_own_stats on user_stats: anon update permissive using id = @uid
+  R63 policy users_can_update_own_stats_authenticated on user_stats: authenticated update permissive using id = @uid
+  R64 policy users_can_insert_own_websites on user_websites: anon insert permissive check id = @uid
+  R65 policy users_can_insert_own_websites_authenticated on user_websites: authenticated insert permissive check id = @uid
+  R66 policy users_can_read_own_websites on user_websites: anon select permissive using id = @uid
+  R67 policy users_can_read_own_websites_authenticated on user_websites: authenticated select permissive using id = @uid
+  R68 policy users_can_update_own_websites on user_websites: anon update permissive using id = @uid
+  R69 policy users_can_update_own_websites_authenticated on user_websites: authenticated update permissive using id = @uid
+  C1 check admin_logs_target_type_check on admin_logs: target_type is null or target_type in ('user', 'announcement', 'announcement_reply', 'system', 'other')
+  C2 check announcements_type_check on announcements: type is null or type in ('info', 'warning', 'update', 'maintenance')
+  C3 check user_profiles_role_check on user_profiles: role is null or role in ('user', 'admin', 'super_admin')
+}
+
+properties {
+}
