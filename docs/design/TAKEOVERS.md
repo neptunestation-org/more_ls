@@ -280,8 +280,9 @@ Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 | 65 | svdockum/robinshop (e31beb8) | 9 | taken over (all 79 statements load; 14 eligible policies on 9 tables) |
 | 66 | serband1995-hue/Fahrlehrer-Kompass- (1298b49) | 1 | skipped (rule 1: 286 of 695 statements load; the base tables live only in the project's database, and the sampled `supabase/schema/rechte-abzug.sql` is a read-only dump of its policies, marked not to run; one `true` policy loads) |
 | 67 | iZzIbRaHiM/ALFazalMarque (414984e) | 8 | skipped (rule 1: eight policies on four tables, each `true` or `auth.role() = 'authenticated'`, which is a constant for each role) |
+| 68 | harihartosuryaangestiono/Time-Travel-Design (d94a14a) | 2 | skipped (rule 1: 200 of 565 statements load; no script creates `organizations`, `expenses` or the other base tables, and no policy loads) |
 
-Language closure after draw 67 (skipped): **not met**.  Over the last 20 drawn takeovers (draws 36 to
+Language closure after draw 68 (skipped): **not met**.  Over the last 20 drawn takeovers (draws 36 to
 65), 955 / 1,074 objects are expressible as loaded (88.9%, 95% lower bound 82.3%); 3 of the 20 needed
 a language change (95% upper bound on the chance, 34%).  Draw 54 alone holds 245 of the 1,074: the
 share is pooled by object, so a large schema weighs as its rules do.  Pooled share
