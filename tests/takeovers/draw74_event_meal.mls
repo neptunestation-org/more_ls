@@ -1,0 +1,181 @@
+mls 0.1
+comment 'takeover draw 74: killiansarsah/Event-Meal-Management-System at 61f7dee, hand spec of what loads'
+
+identity trusted_function { uid: auth.uid uuid md5 '9f53cf0c194d0ec0ddcb7b1719df3a02' optional; role: public.current_user_role enum user_role md5 'c051fb7b3213e662cc64aec012f890cf' optional; super_admin: public.is_super_admin bool md5 '4960ff9bdded24b41fddd92504050f95' optional; current_user_event_id: public.current_user_event_id uuid md5 '69ec1d772f51ccf3ad5afde73510e137' optional; current_user_tenant_id: public.current_user_tenant_id uuid md5 '3b0886e074bb5369b1867b7869382ba8' optional }
+roles anon, authenticated, service_role
+
+enum event_status ('draft', 'active', 'completed', 'cancelled')
+enum payment_status ('pending', 'approved', 'declined')
+enum staff_invite_role ('registration_staff', 'catering_staff', 'finance_team')
+enum staff_invite_status ('pending', 'accepted', 'expired')
+enum tenant_status ('active', 'suspended')
+enum user_role ('super_admin', 'organizer', 'registration_staff', 'catering_staff', 'finance_team')
+enum user_status ('active', 'inactive', 'pending')
+
+table audit_logs adopted {
+  id uuid not null default fresh,
+  user_id uuid not null,
+  tenant_id uuid,
+  event_id uuid,
+  action text not null,
+  entity_type text,
+  entity_id uuid,
+  ip_address text;
+  primary_key (id);
+  assume ('rls not_forced', 'bypassrls service_role')
+}
+
+table events adopted {
+  id uuid not null default fresh,
+  tenant_id uuid not null,
+  name text not null,
+  date_start date not null,
+  date_end date not null,
+  venue text not null,
+  logo_url text,
+  payment_required bool not null default true,
+  status enum event_status not null default 'draft',
+  registration_link_token text not null,
+  created_by uuid not null;
+  primary_key (id);
+  unique (registration_link_token);
+  assume ('rls not_forced', 'bypassrls service_role')
+}
+
+table meal_checkins adopted {
+  id uuid not null default fresh,
+  participant_id uuid not null,
+  session_id uuid not null,
+  event_id uuid not null,
+  tenant_id uuid not null,
+  scanned_by uuid not null,
+  is_override bool not null default false,
+  override_reason text;
+  primary_key (id);
+  unique (participant_id, session_id);
+  assume ('rls not_forced', 'bypassrls service_role')
+}
+
+table meal_sessions adopted {
+  id uuid not null default fresh,
+  event_id uuid not null,
+  tenant_id uuid not null,
+  name text not null,
+  date date not null,
+  start_time time not null,
+  end_time time not null;
+  primary_key (id);
+  assume ('rls not_forced', 'bypassrls service_role')
+}
+
+table participant_categories adopted {
+  id uuid not null default fresh,
+  event_id uuid not null,
+  tenant_id uuid not null,
+  name text not null,
+  registration_fee numeric(10, 2) not null default '0.00';
+  primary_key (id);
+  assume ('rls not_forced', 'bypassrls service_role')
+}
+
+table participants adopted {
+  id uuid not null default fresh,
+  event_id uuid not null,
+  tenant_id uuid not null,
+  full_name text not null,
+  address text not null,
+  category_id uuid,
+  receipt_number text,
+  payment_status enum payment_status not null default 'pending',
+  qr_code text,
+  registered_online bool not null default false,
+  registered_by uuid,
+  approved_by uuid;
+  primary_key (id);
+  unique (qr_code);
+  assume ('rls not_forced', 'bypassrls service_role')
+}
+
+table staff_invites adopted {
+  id uuid not null default fresh,
+  event_id uuid not null,
+  tenant_id uuid not null,
+  email text not null,
+  full_name text not null,
+  role enum staff_invite_role not null,
+  invited_by uuid not null,
+  token text not null,
+  status enum staff_invite_status not null default 'pending';
+  primary_key (id);
+  unique (token);
+  assume ('rls not_forced', 'bypassrls service_role')
+}
+
+table tenants adopted {
+  id uuid not null default fresh,
+  name text not null,
+  email text not null,
+  phone text,
+  status enum tenant_status not null default 'active',
+  created_by uuid;
+  primary_key (id);
+  unique (email);
+  assume ('rls not_forced', 'bypassrls service_role')
+}
+
+table users adopted {
+  id uuid not null,
+  tenant_id uuid,
+  event_id uuid,
+  email text not null,
+  full_name text not null,
+  role enum user_role not null,
+  status enum user_status not null default 'pending';
+  primary_key (id);
+  unique (email);
+  assume ('rls not_forced', 'bypassrls service_role')
+}
+
+
+rules {
+  R1 policy audit_logs_insert on audit_logs: authenticated insert permissive check not @uid is null
+  R2 policy audit_logs_select on audit_logs: anon select permissive using @super_admin = true or tenant_id = @current_user_tenant_id
+  R3 policy audit_logs_select_authenticated on audit_logs: authenticated select permissive using @super_admin = true or tenant_id = @current_user_tenant_id
+  R4 policy audit_logs_select_service_role on audit_logs: service_role select permissive using @super_admin = true or tenant_id = @current_user_tenant_id
+  R5 policy events_access on events: anon all permissive using @super_admin = true or @role = 'organizer' and tenant_id = @current_user_tenant_id or @role in ('registration_staff', 'catering_staff', 'finance_team') and tenant_id = @current_user_tenant_id and id = @current_user_event_id
+  R6 policy events_access_authenticated on events: authenticated all permissive using @super_admin = true or @role = 'organizer' and tenant_id = @current_user_tenant_id or @role in ('registration_staff', 'catering_staff', 'finance_team') and tenant_id = @current_user_tenant_id and id = @current_user_event_id
+  R7 policy events_access_service_role on events: service_role all permissive using @super_admin = true or @role = 'organizer' and tenant_id = @current_user_tenant_id or @role in ('registration_staff', 'catering_staff', 'finance_team') and tenant_id = @current_user_tenant_id and id = @current_user_event_id
+  R8 policy meal_checkins_access on meal_checkins: anon all permissive using @super_admin = true or @role = 'organizer' and tenant_id = @current_user_tenant_id or @role in ('registration_staff', 'catering_staff', 'finance_team') and tenant_id = @current_user_tenant_id and event_id = @current_user_event_id
+  R9 policy meal_checkins_access_authenticated on meal_checkins: authenticated all permissive using @super_admin = true or @role = 'organizer' and tenant_id = @current_user_tenant_id or @role in ('registration_staff', 'catering_staff', 'finance_team') and tenant_id = @current_user_tenant_id and event_id = @current_user_event_id
+  R10 policy meal_checkins_access_service_role on meal_checkins: service_role all permissive using @super_admin = true or @role = 'organizer' and tenant_id = @current_user_tenant_id or @role in ('registration_staff', 'catering_staff', 'finance_team') and tenant_id = @current_user_tenant_id and event_id = @current_user_event_id
+  R11 policy meal_sessions_access on meal_sessions: anon all permissive using @super_admin = true or @role = 'organizer' and tenant_id = @current_user_tenant_id or @role in ('registration_staff', 'catering_staff', 'finance_team') and tenant_id = @current_user_tenant_id and event_id = @current_user_event_id
+  R12 policy meal_sessions_access_authenticated on meal_sessions: authenticated all permissive using @super_admin = true or @role = 'organizer' and tenant_id = @current_user_tenant_id or @role in ('registration_staff', 'catering_staff', 'finance_team') and tenant_id = @current_user_tenant_id and event_id = @current_user_event_id
+  R13 policy meal_sessions_access_service_role on meal_sessions: service_role all permissive using @super_admin = true or @role = 'organizer' and tenant_id = @current_user_tenant_id or @role in ('registration_staff', 'catering_staff', 'finance_team') and tenant_id = @current_user_tenant_id and event_id = @current_user_event_id
+  R14 policy participant_categories_access on participant_categories: anon all permissive using @super_admin = true or @role = 'organizer' and tenant_id = @current_user_tenant_id or @role in ('registration_staff', 'catering_staff', 'finance_team') and tenant_id = @current_user_tenant_id and event_id = @current_user_event_id
+  R15 policy participant_categories_access_authenticated on participant_categories: authenticated all permissive using @super_admin = true or @role = 'organizer' and tenant_id = @current_user_tenant_id or @role in ('registration_staff', 'catering_staff', 'finance_team') and tenant_id = @current_user_tenant_id and event_id = @current_user_event_id
+  R16 policy participant_categories_access_service_role on participant_categories: service_role all permissive using @super_admin = true or @role = 'organizer' and tenant_id = @current_user_tenant_id or @role in ('registration_staff', 'catering_staff', 'finance_team') and tenant_id = @current_user_tenant_id and event_id = @current_user_event_id
+  R17 policy participants_access on participants: anon all permissive using @super_admin = true or @role = 'organizer' and tenant_id = @current_user_tenant_id or @role in ('registration_staff', 'catering_staff', 'finance_team') and tenant_id = @current_user_tenant_id and event_id = @current_user_event_id
+  R18 policy participants_access_authenticated on participants: authenticated all permissive using @super_admin = true or @role = 'organizer' and tenant_id = @current_user_tenant_id or @role in ('registration_staff', 'catering_staff', 'finance_team') and tenant_id = @current_user_tenant_id and event_id = @current_user_event_id
+  R19 policy participants_access_service_role on participants: service_role all permissive using @super_admin = true or @role = 'organizer' and tenant_id = @current_user_tenant_id or @role in ('registration_staff', 'catering_staff', 'finance_team') and tenant_id = @current_user_tenant_id and event_id = @current_user_event_id
+  R20 policy staff_invites_access on staff_invites: anon all permissive using @super_admin = true or @role = 'organizer' and tenant_id = @current_user_tenant_id or @role in ('registration_staff', 'catering_staff', 'finance_team') and tenant_id = @current_user_tenant_id and event_id = @current_user_event_id check @super_admin = true or @role = 'organizer' and tenant_id = @current_user_tenant_id
+  R21 policy staff_invites_access_authenticated on staff_invites: authenticated all permissive using @super_admin = true or @role = 'organizer' and tenant_id = @current_user_tenant_id or @role in ('registration_staff', 'catering_staff', 'finance_team') and tenant_id = @current_user_tenant_id and event_id = @current_user_event_id check @super_admin = true or @role = 'organizer' and tenant_id = @current_user_tenant_id
+  R22 policy staff_invites_access_service_role on staff_invites: service_role all permissive using @super_admin = true or @role = 'organizer' and tenant_id = @current_user_tenant_id or @role in ('registration_staff', 'catering_staff', 'finance_team') and tenant_id = @current_user_tenant_id and event_id = @current_user_event_id check @super_admin = true or @role = 'organizer' and tenant_id = @current_user_tenant_id
+  R23 policy tenants_select on tenants: anon select permissive using @super_admin = true or id = @current_user_tenant_id
+  R24 policy tenants_select_authenticated on tenants: authenticated select permissive using @super_admin = true or id = @current_user_tenant_id
+  R25 policy tenants_select_service_role on tenants: service_role select permissive using @super_admin = true or id = @current_user_tenant_id
+  R26 policy tenants_super_admin_manage on tenants: anon all permissive using @super_admin = true
+  R27 policy tenants_super_admin_manage_authenticated on tenants: authenticated all permissive using @super_admin = true
+  R28 policy tenants_super_admin_manage_service_role on tenants: service_role all permissive using @super_admin = true
+  R29 policy users_organizer_manage on users: anon all permissive using @role = 'organizer' and tenant_id = @current_user_tenant_id
+  R30 policy users_organizer_manage_authenticated on users: authenticated all permissive using @role = 'organizer' and tenant_id = @current_user_tenant_id
+  R31 policy users_organizer_manage_service_role on users: service_role all permissive using @role = 'organizer' and tenant_id = @current_user_tenant_id
+  R32 policy users_select on users: anon select permissive using @super_admin = true or id = @uid or @role = 'organizer' and tenant_id = @current_user_tenant_id
+  R33 policy users_select_authenticated on users: authenticated select permissive using @super_admin = true or id = @uid or @role = 'organizer' and tenant_id = @current_user_tenant_id
+  R34 policy users_select_service_role on users: service_role select permissive using @super_admin = true or id = @uid or @role = 'organizer' and tenant_id = @current_user_tenant_id
+  R35 policy users_super_admin_manage on users: anon all permissive using @super_admin = true
+  R36 policy users_super_admin_manage_authenticated on users: authenticated all permissive using @super_admin = true
+  R37 policy users_super_admin_manage_service_role on users: service_role all permissive using @super_admin = true
+}
+
+properties {
+}

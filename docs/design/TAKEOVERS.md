@@ -212,6 +212,7 @@ project's rules; it was not established policy by policy, as step 5 now does.
 | pokescan (12-01) | drawn 70 | Supabase JWT, S, a trading-card collector's app: everyone reads profiles, collections, wishlists and prices; users write their own, and the two sides of a friendship or a trade read it; `schema.sql` then `rls.sql` (all 44 statements load) | 6, 0 | 15 / 0 | yes: 19 of 19 policies, 6 of 6 CHECKs (`is null or`) | 0 | 25 / 25 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
 | vision-coders (12-01) | drawn 71 | Supabase JWT, L, a civic-innovation hub: citizens file problems, government officers verify and allocate them, universities, faculty and student teams work the projects, industry funds and pilots them (definer helpers `auth_is_*()`, `auth_user_university_id()`, `auth_faculty_member_id()`, `auth_user_company_id()`); `docs/backend/schema/*.sql` by name, less the deprecated `01_phase0` and the test scripts (2,269 of 2,282 statements load) | 25, 35 | 153 / 0 | partly: 159 of 159 policies (helpers as trusted-function context values, the boolean ones `@auth_is_university = true`; project, milestone and pilot access as composed relations; a team member's teams through the row key, `team_members(student_id, id) . team_members(id, team_id)`; two insert checks keyed by a column after #134), 25 of 25 CHECKs (after `smallint` to `int`), 6 of 7 guard triggers (five affiliation guards and the users escalation guard as column guards and a restrictive insert check); 1 not: the problems tamper guard compares the nullable `citizen_id` with `<>` (a NULL edge) | 1 | 190 / 191 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
 | THIX-ID (12-01) | drawn 73 | Supabase JWT, M, an identity, chat and emergency-alert app: users read and write their own alerts, evidence and access requests (text user ids compared with `auth.uid()::text`), enterprise members their company's vault and delegations, admins (free-text role, compared lower-cased) manage the training catalogue; 24 migrations (242 of 251 statements load; `profiles` lives only in the project's database) | 1, 0 | 42 / 0 | yes: 54 of 54 policies (text ids as the `sub` claim, `@sub`, as draw 30 read them; an alert's evidence through `thix_emergency_alerts(user_id, id)`; the admins as `thix_admin_memberships(user_id) where lower(role) in (...)` after #135), 1 of 1 CHECK | 1 | 55 / 55 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
+| Event-Meal-Management-System (12-01) | drawn 74 | Supabase JWT, S, multi-tenant event catering: a super admin sees everything, an organizer their tenant's events, sessions, participants and check-ins, staff (registration, catering, finance) their own event within it; roles, tenant and event read by definer helpers from `users` | 2, 0 | 13 / 0 | yes: 13 of 13 policies (the helpers as trusted-function context values, the role an enum one, as draws 42 and 65); the override-reason CHECK is not (`length(btrim(..)) > 0`, trim declined) | 0 | 13 / 14 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
 
 Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 
@@ -290,15 +291,16 @@ Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 | 71 | uvpraveenkumar0-cmd/vision-coders (75be116) | 17 | taken over (2,269 of 2,282 statements load; 153 eligible policies on 36 tables) |
 | 72 | alexdpgroup/Personal-DP-CRM-Code (52a0ed6) | 5 | skipped (rule 1: eleven policies on five tables, every one `true`) |
 | 73 | sonathixgroup-ai/THIX-ID (f1aed84) | 8 | taken over (242 of 251 statements load; 42 eligible policies on 22 tables) |
+| 74 | killiansarsah/Event-Meal-Management-System (61f7dee) | 6 | taken over (47 of 47 statements load; 13 eligible policies on 9 tables) |
 
-Language closure after draw 73: **not met**.  Over the last 20 drawn takeovers (draws 40 to
-73), 1,116 / 1,240 objects are expressible as loaded (90.0%, 95% lower bound 83.6%); 5 of the 20 needed
-a language change (95% upper bound on the chance, 46%).  Draw 54 alone holds 245 of the 1,240: the
+Language closure after draw 74: **not met**.  Over the last 20 drawn takeovers (draws 42 to
+74), 1,104 / 1,229 objects are expressible as loaded (89.8%, 95% lower bound 83.4%); 5 of the 20 needed
+a language change (95% upper bound on the chance, 46%).  Draw 54 alone holds 245 of the 1,229: the
 share is pooled by object, so a large schema weighs as its rules do.  Pooled share
-over every drawn takeover, with the language as each found it: 2,582 / 2,849 (90.6%: 438 / 442,
+over every drawn takeover, with the language as each found it: 2,595 / 2,863 (90.6%: 438 / 442,
 47 / 47, 83 / 125, 41 / 41, 37 / 37, 33 / 40, 87 / 87, 53 / 97, 31 / 31, 36 / 36, 15 / 15, 66 / 66,
 34 / 34, 85 / 95, 14 / 14, 16 / 16, 31 / 32, 34 / 34, 55 / 80, 23 / 23, 16 / 23, 29 / 29, 125 / 128,
-9 / 9, 6 / 6, 22 / 22, 25 / 25, 26 / 26, 41 / 43, 26 / 26, 28 / 29, 27 / 31, 23 / 23, 177 / 245, 43 / 48, 10 / 10, 33 / 33, 89 / 111, 25 / 28, 38 / 38, 153 / 153, 29 / 40, 53 / 60, 25 / 25, 190 / 191, 55 / 55).  Draws 9 to 16 had
+9 / 9, 6 / 6, 22 / 22, 25 / 25, 26 / 26, 41 / 43, 26 / 26, 28 / 29, 27 / 31, 23 / 23, 177 / 245, 43 / 48, 10 / 10, 33 / 33, 89 / 111, 25 / 28, 38 / 38, 153 / 153, 29 / 40, 53 / 60, 25 / 25, 190 / 191, 55 / 55, 13 / 14).  Draws 9 to 16 had
 been loaded without the stock image's `extensions` and `storage`; re-run with them, only
 Egie-Ecommerce's schema changed (12 more policies load), and its row is the re-run's.
 
