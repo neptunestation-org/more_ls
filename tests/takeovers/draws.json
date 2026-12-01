@@ -128,5 +128,10 @@
     "draw": 63,
     "repo": "jiangjianghong/tomato-tab",
     "commit": "e25dcf6ecbc89a46c681216f91f6ee2ae1f5a563"
+  },
+  "draw64_instant_date_arena.mls": {
+    "draw": 64,
+    "repo": "SpaceCowBoy-89/instant-date-arena",
+    "commit": "b4d4e5869c23bdd5c6590fbfcfb94dc907f9f5bc"
   }
 }
