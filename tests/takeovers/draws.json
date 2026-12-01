@@ -103,5 +103,10 @@
     "draw": 56,
     "repo": "crehks/IS401byustudyspots",
     "commit": "e608175e399487cf5e1e09b92e34f2af0c3c8446"
+  },
+  "draw57_kalkulator.mls": {
+    "draw": 57,
+    "repo": "dmehov-max/kalkulator",
+    "commit": "c950c2ac3528150c7bb85d7572fa90682ac04535"
   }
 }
