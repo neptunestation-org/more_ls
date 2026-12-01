@@ -49,12 +49,26 @@ construct per project is not closed either):
   as it stood when the project was loaded, as is or after a schema change a careful designer would
   accept.
 
-**Language closed, provisionally,** means: n consecutive *drawn* takeovers (see
-[Drawing a project](#drawing-a-project)) with L = 0, and a pooled share over them of at least 95%.
-Any language change, from a drawn takeover or any other work, resets n to 0: the claim is about the
-language as it stands.  With no change in n independent draws, the 95% upper bound on the chance
-that the next drawn project needs one is 1 − 0.05^(1/n): 45% at n = 5, 26% at n = 10, 14% at
-n = 20.  The log states n and that bound; "closed, provisionally" is claimed from n = 10.
+**Language closed, provisionally,** means: over the last 20 *drawn* takeovers (see
+[Drawing a project](#drawing-a-project)), the pooled share is at least 95% and its 95% lower bound
+is at least 90%. The bound comes from a bootstrap that resamples whole draws, because the objects of
+one project are not independent. The share counts each draw with the language as that draw found it,
+so a language change costs only the objects it was needed for, and nothing resets. A rare gap that
+covers 2 objects of 43 weighs as that; a common one keeps the share down until it is closed.
+`takeover_closure.py` computes the measure from `takeover_scores.jsonl` (one line per drawn
+takeover), and prints the 95% upper bound on the chance that a draw needs a language change beside
+it. That chance is reported, not required: a bound below 15% takes about 20 draws in a row without
+a change, and a gap that is rare and small should not hold the claim back.
+
+The earlier rule (n consecutive drawn takeovers with L = 0 and a pooled share of at least 95% over
+them, n reset by any language change) is replaced: at the rate measured over draws 2 to 49, about
+one draw in five needing a change, a run of seven clean draws happens one time in five by chance,
+and a single small change reset the evidence of all of them.
+
+The draws that caused a language change are training data for the language, not evidence that it
+is closed, so they are never re-run to move the measure. Their hand-written specs are kept as a
+regression corpus instead (`tests/takeovers/`, the source of each in `draws.json`): the fast suite
+checks, compiles and round-trips every one, so a change that breaks a real schema fails at once.
 
 ## Classes of fix
 
@@ -106,6 +120,8 @@ objects it covers counted against the share.
    row counts them, but they measure the platform's file service, not the project's schema.
    (Amended after draw 17, the first draw to find this unstated: draws 2 and 3 had imported
    `public` alone, and draws 9 to 16 had loaded without the `storage` tables.)
+   A drawn takeover adds its score to `takeover_scores.jsonl` and its hand-written spec to
+   `tests/takeovers/` (with its source in `draws.json`).
    A pattern applied to every table weighs by every table: it is what the project enforces.  Fixes made during this takeover do not raise its share; they show as L.
 6. **Takeover**: requirements, `mls generate` (record attempts and repair rounds), approval, prove,
    diff, check, preflight, compile, deploy, drift, status.  Record the outcome.
@@ -236,8 +252,9 @@ Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 | 49 | moleculeprotocol/science.beach (6b5d2a1) | 7 | taken over (21 policies on 6 tables, 16 eligible on 5) |
 | 50 | YongilChoi/care.todak.ai.kr (7be8760) | 9 | skipped (rule 1: 30 of 30 statements load, but the eight conditional policies are on one table, `audio_files`; the other two are `true`) |
 
-Language closure after draw 50: **n = 1** (draw 49 needed no language change, draws 46 to 48 and 50
-were skipped; draw 45 needed one), at 26 / 26.  Pooled share
+Language closure after draw 50: **not met**.  Over the last 20 drawn takeovers (draws 16 to
+49), 698 / 746 objects are expressible as loaded (93.6%, 95% lower bound 88.3%); 4 of the 20 needed
+a language change (95% upper bound on the chance, 40%).  Pooled share
 over every drawn takeover, with the language as each found it: 1,584 / 1,729 (91.6%: 438 / 442,
 47 / 47, 83 / 125, 41 / 41, 37 / 37, 33 / 40, 87 / 87, 53 / 97, 31 / 31, 36 / 36, 15 / 15, 66 / 66,
 34 / 34, 85 / 95, 14 / 14, 16 / 16, 31 / 32, 34 / 34, 55 / 80, 23 / 23, 16 / 23, 29 / 29, 125 / 128,
@@ -496,7 +513,7 @@ A project is never skipped because its policies look hard to express.
 
 Chosen takeovers go on alongside drawn ones: they look for class A faults where MLS is weakest,
 which a random draw finds slowly.  They count toward the class A test above, not toward language
-closure, but a language change they cause still resets n.
+closure: they have no line in `takeover_scores.jsonl`.
 
 1. Prefer an empty identity cell; then an empty size within a filled identity; then patterns no row
    has exercised.
