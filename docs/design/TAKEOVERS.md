@@ -287,8 +287,9 @@ Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 | 69 | franznean14/millennial-reign-app (563174e) | 15 | taken over (390 of 404 statements load; 41 eligible policies on 13 tables) |
 | 70 | Steveibbo1986/pokescan (8bbe650) | 7 | taken over (all 44 statements load; 15 eligible policies on 6 tables) |
 | 71 | uvpraveenkumar0-cmd/vision-coders (75be116) | 17 | taken over (2,269 of 2,282 statements load; 153 eligible policies on 36 tables) |
+| 72 | alexdpgroup/Personal-DP-CRM-Code (52a0ed6) | 5 | skipped (rule 1: eleven policies on five tables, every one `true`) |
 
-Language closure after draw 71: **not met**.  Over the last 20 drawn takeovers (draws 39 to
+Language closure after draw 72 (skipped): **not met**.  Over the last 20 drawn takeovers (draws 39 to
 71), 1,083 / 1,207 objects are expressible as loaded (89.7%, 95% lower bound 83.1%); 4 of the 20 needed
 a language change (95% upper bound on the chance, 40%).  Draw 54 alone holds 245 of the 1,207: the
 share is pooled by object, so a large schema weighs as its rules do.  Pooled share
