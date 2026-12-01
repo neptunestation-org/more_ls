@@ -173,6 +173,7 @@ project's rules; it was not established policy by policy, as step 5 now does.
 | cs308-team9-ecommerce-app (12-01) | drawn 34 | Supabase JWT, M, a course project's shop: own carts, wishlists, orders and profiles, staff by tables of one column (`sales_managers`, `product_managers`, `support_agents`) read through `EXISTS` and definer helpers, support chats; unnumbered scripts in six folders, loaded folder by folder and by name (104 of 179 statements load and 3 DROPs before their objects exist are not run again: a missing semicolon in `create_table_1.sql` leaves `categories` and `products_belong_to` uncreated, and with them reviews, order items, refunds and notifications; `discount_campaigns`' row security is never enabled, so its 2 policies are not in force) | 9, 20 | 10 / — (import not fixed: the role tables' `EXISTS` is read, but kept as the caller's read, whose visibility it cannot show; `auth.uid()::text`; LIKE) | partly: all but a guest conversation's `user_id LIKE 'guest_%'` (declined, with regular expressions), after one language change (the user among a set: 6 policies); `customers` as `customers(uid, tax_id)` with `(@uid, _)`, the text `user_id` against the `sub` claim | 1 (#124), 1 declined (#125) | 16 / 23 (22 / 23 after it) | 0 | 0 (#111) | 0 | not run (step 6 skipped) | — | steps 2–5 |
 | Klin-Ghana (12-01) | drawn 35 | Supabase JWT, M, a smart-bin waste service: public reads of bins, alerts and telemetry, own AI conversations and push tokens, staff by the token's `app_metadata.role` or a profile whose role is not `USER`; seven migrations (all 120 statements load) | 21, 25 | 6 / — (import not fixed: `coalesce(<claim>, '') = ANY (..)`, which the lifter reads only as `coalesce(p, false)`) | yes, as is: `@app_metadata_role in (..)` (a missing claim is FALSE there and UNKNOWN here, and both deny) | 0 | 29 / 29 | 0 | 0 (#111) | 0 | not run (step 6 skipped) | — | steps 2–5 |
 | studio-lili (12-01) | drawn 36 | Supabase JWT, L, a content studio: an owner who must have signed in with a second factor (`personnes.role` and the token's `aal`), clients and guests per space (`role_dans()`, a scalar of `membres`), publications readable through four arms (owner, shared to a client, a client's own, a guest's share), co-members, column guards and identity triggers; 21 migrations (329 of 330 statements load: the two-factor file reads `auth.mfa_factors`, which the image lacks) | 43, 77 | 82 / — (import not fixed: `role_dans()` returns a role, not a boolean) | partly: all but a media upload's path test (LIKE and `position()`, declined), a regular-expression CHECK (declined) and the trigger that fills a publication's validator on a status change; as relations (filtered memberships, composed through `publications` with hop conditions, `partages` keyed by type, co-members), two guards on the owner, a default of the caller's id with the policies' own check for three triggers that overwrite the author (a foreign id refused, not corrected), and after a schema change (comment pins as `numeric(p, s)`; a publication's media in its space by an `espace_id` column with two inclusions) | 0 | 125 / 128 | 0 | 0 (#111) | 0 | not run (step 6 skipped) | — | steps 2–5 |
+| Maven-AI (12-01) | drawn 37 | Supabase JWT, S, two app templates: a to-do list's own tasks, and organizations seen by their members (writes left to a trusted back end); two migrations (all 22 statements load) | 3, 6 | 0 / 0 | yes, as imported | 0 | 9 / 9 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
 
 Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 
@@ -214,13 +215,14 @@ Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 | 34 | Raamizkn/cs308-team9-ecommerce-app (32ad1a5) | 6 | taken over (rule 1 as amended: 104 of 179 statements load; 17 eligible policies on 9 tables) |
 | 35 | PhilipTheBackendDeveloper/Klin-Ghana (ca98447) | 2 | taken over (all 120 statements load; 12 eligible policies on 11 tables) |
 | 36 | ar-conseil/studio-lili (da7a6f2) | 7 | taken over (329 of 330 statements load; 77 eligible policies on 43 tables) |
+| 37 | wesleialvessantos39/Maven-AI (28d9cbb) | 3 | taken over (all 22 statements load; 6 eligible policies on 3 tables) |
 
-Language closure after draw 36: **n = 2** (draws 35 and 36 needed no language change; draw 34
+Language closure after draw 37: **n = 3** (draws 35 to 37 needed no language change; draw 34
 needed one, the user among a set), so the bound on the next drawn project needing one is
-1 − 0.05^(1/2) = 78%.  Pooled share over the drawn takeovers, with the language as each found it:
-1,429 / 1,572 (90.9%: 438 / 442, 47 / 47, 83 / 125, 41 / 41, 37 / 37, 33 / 40, 87 / 87, 53 / 97,
+1 − 0.05^(1/3) = 63%.  Pooled share over the drawn takeovers, with the language as each found it:
+1,438 / 1,581 (91.0%: 438 / 442, 47 / 47, 83 / 125, 41 / 41, 37 / 37, 33 / 40, 87 / 87, 53 / 97,
 31 / 31, 36 / 36, 15 / 15, 66 / 66, 34 / 34, 85 / 95, 14 / 14, 16 / 16, 31 / 32, 34 / 34, 55 / 80,
-23 / 23, 16 / 23, 29 / 29, 125 / 128).  Draws 9 to 16 had
+23 / 23, 16 / 23, 29 / 29, 125 / 128, 9 / 9).  Draws 9 to 16 had
 been loaded without the stock image's `extensions` and `storage`; re-run with them, only
 Egie-Ecommerce's schema changed (12 more policies load), and its row is the re-run's.
 
