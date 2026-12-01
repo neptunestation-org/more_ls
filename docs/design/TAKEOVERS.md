@@ -176,6 +176,7 @@ project's rules; it was not established policy by policy, as step 5 now does.
 | Maven-AI (12-01) | drawn 37 | Supabase JWT, S, two app templates: a to-do list's own tasks, and organizations seen by their members (writes left to a trusted back end); two migrations (all 22 statements load) | 3, 6 | 0 / 0 | yes, as imported | 0 | 9 / 9 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
 | luck-journal (12-01) | drawn 38 | Supabase JWT, S, a personal journal builder: own pages, blocks, items and habit logs, each written only under the user's own parent row; two migrations (all 28 statements load) | 5, 5 | 0 / 0 | yes, as imported | 0 | 6 / 6 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
 | LeetLoop-DSA-MATE (12-01) | drawn 39 | Supabase JWT, S, a coding-practice tracker: own profiles, progress and reviews, and two tables owned through `profile_id IN (SELECT id FROM profiles WHERE auth.uid() = id)`; four migrations (all 50 statements load) | 5, 18 | import failed (it paired `profiles.id` with itself) / 8 (fixed: read as `profile_id = @uid and profiles(profile_id)`, kept as the caller's read, whose visibility it cannot show) | yes: the eight as that, the two nullable CHECKs as `c is null or ..` | 0 | 22 / 22 | 0 | 1 (#126) | 0 | not run (step 6 skipped) | — | steps 2–5 |
+| Agriconnect-Liberia (12-01) | drawn 40 | Supabase JWT, S, a farm-produce market: farmers' products (writes by a farmer profile), buyers' enquiries, payment profiles a buyer sees once a farmer has answered their enquiry, payments whose status each party moves; 19 migrations (all 203 statements load) | 6, 19 | 2 / — (import not fixed) | yes: the payment profile through the buyer's answered enquiries to their farmer (`enquiries(buyer_id, id) where status in (..)` then `enquiries(id, farmer_id)`: the buyer–farmer pair is not unique, the chain through the enquiry's id is), and a payment's enquiry is the buyer's and names its farmer (an inclusion of `(enquiry_id, farmer_id)` in `enquiries(id, farmer_id)`, stricter: every writer) | 0 | 25 / 25 | 0 | 0 (#111) | 0 | not run (step 6 skipped) | — | steps 2–5 |
 
 Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 
@@ -220,14 +221,15 @@ Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 | 37 | wesleialvessantos39/Maven-AI (28d9cbb) | 3 | taken over (all 22 statements load; 6 eligible policies on 3 tables) |
 | 38 | Tijana0/luck-journal (edeaf24) | 4 | taken over (all 28 statements load; 5 eligible policies on 5 tables) |
 | 39 | NIrmalpat3l/LeetLoop-DSA-MATE (1ddf866) | 4 | taken over (all 50 statements load; 18 eligible policies on 5 tables) |
+| 40 | Exploit-009/Agriconnect-Liberia (234a5e4) | 4 | taken over (all 203 statements load; 19 eligible policies on 6 tables) |
 
-Language closure after draw 39: **n = 5** (draws 35 to 39 needed no language change; draw 34
+Language closure after draw 40: **n = 6** (draws 35 to 40 needed no language change; draw 34
 needed one, the user among a set), so the bound on the next drawn project needing one is
-1 − 0.05^(1/5) = 45%.  The share over those five, the one the closure reads: 191 / 194 (98.5%:
-29 / 29, 125 / 128, 9 / 9, 6 / 6, 22 / 22).  Pooled share over every drawn takeover, with the language
-as each found it: 1,466 / 1,609 (91.1%: 438 / 442, 47 / 47, 83 / 125, 41 / 41, 37 / 37, 33 / 40,
-87 / 87, 53 / 97, 31 / 31, 36 / 36, 15 / 15, 66 / 66, 34 / 34, 85 / 95, 14 / 14, 16 / 16, 31 / 32,
-34 / 34, 55 / 80, 23 / 23, 16 / 23, 29 / 29, 125 / 128, 9 / 9, 6 / 6, 22 / 22).  Draws 9 to 16 had
+1 − 0.05^(1/6) = 39%.  The share over those six, the one the closure reads: 216 / 219 (98.6%:
+29 / 29, 125 / 128, 9 / 9, 6 / 6, 22 / 22, 25 / 25).  Pooled share over every drawn takeover, with the
+language as each found it: 1,491 / 1,634 (91.2%: 438 / 442, 47 / 47, 83 / 125, 41 / 41, 37 / 37,
+33 / 40, 87 / 87, 53 / 97, 31 / 31, 36 / 36, 15 / 15, 66 / 66, 34 / 34, 85 / 95, 14 / 14, 16 / 16,
+31 / 32, 34 / 34, 55 / 80, 23 / 23, 16 / 23, 29 / 29, 125 / 128, 9 / 9, 6 / 6, 22 / 22, 25 / 25).  Draws 9 to 16 had
 been loaded without the stock image's `extensions` and `storage`; re-run with them, only
 Egie-Ecommerce's schema changed (12 more policies load), and its row is the re-run's.
 
