@@ -199,6 +199,7 @@ project's rules; it was not established policy by policy, as step 5 now does.
 | jogo-futebol-completo (12-01) | drawn 51 | Supabase JWT, S, a football management game: each user's own team and item draws, shared NPC tournament state (one row, id 'global'), winners written only by the administrator (an email claim compared with a constant); four unnumbered scripts loaded by name (all 66 statements load) | 6, 22 | 0 / 0 | partly: every policy as imported (the email claim a context value), six of seven CHECKs; the seventh, `char_length(trim(name))` between 1 and 80, calls `trim`, declined (#128, with LIKE and regular expressions) | 0 | 28 / 29 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
 | landlord-compliance (12-01) | drawn 52 | Supabase JWT, M, a UK lettings-compliance app: organisations and their members, landlords (a member's organisation's, or the landlord's own account), their properties, certificates and transactions through definer helpers that chain them, owners editing their organisation, a public waitlist; nine migrations (all 116 statements load) | 11, 16 | 4 / 0 | partly: every policy, the four helpers as composed relations (`memberships . landlords(organisation_id, id) . "properties"(landlord_id, id)`, and from `landlords(user_id, id)`), so all 16; 11 of 15 CHECKs (`bedrooms` after a schema change, `smallint` to `integer`; a one-letter regex as an `in` list; a `CASE` as an `or` of two `and`s); four call `trim` or a regex, declined (#128, #125) | 0 | 27 / 31 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
 | Brave (12-01) | drawn 53 | Supabase JWT, S, a cyber-incident reporting portal: complainants' own incidents, evidence and notifications, responders and admins by a role read from `profiles` with a scalar subquery; one migration (all 38 statements load) | 7, 16 | 3 / 0 | yes: every policy as imported but three, where the scalar role subquery is compared with `= any(array['responder', 'admin'])`, as `profiles(@uid, 'responder') or profiles(@uid, 'admin')` (the evidence read also through `own_incidents` and the set `incident_ids`); every CHECK as imported | 0 | 23 / 23 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
+| PRAXA (12-01) | drawn 54 | Supabase JWT, L, a marketing-analytics service for companies: members of a company (a plpgsql definer helper) read its context versions, objectives, reports and the data of its live Meta, GA4 and Tiendanube connections; snapshots immutable, a context-version state machine, provider checks on connections; a `private` schema of 55 CHECKs; 32 migrations (all 917 statements load) | 196, 18 | 50 / 0 | partly: 30 of 31 policies (the helper as `company_member(@uid, company_id)`, each live-connection `EXISTS` as a set of connections, `live_ga4(connection_id)`, sound because the tables carry `(company_id, connection_id)` keys onto `integration_connections(company_id, id)`, after adding that key to `diagnostic_reports.connection_id`); the generation-matching read needs a membership keyed by a row column (refused by design, #131); 135 of 196 CHECKs (unscaled `numeric` after a schema change to `numeric(p, s)`, `num_nonnulls` and equalities of two tests as `or`s of `and`s, a sum of two non-negative counts as an `or`); 61 not: 33 regex (#125), 5 `trim` (#128), 17 JSON (#129), 5 date arithmetic (#130), 1 `octet_length` sum (#129); 12 of 18 triggers (six snapshot tables refusing every update as `transition .. : false`, the company's identity as a transition, five provider checks as inclusions into filtered relations on `integration_connections`, whose `provider` only the owner may change); six check another row when a row is written (#131) | 0 | 177 / 245 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
 
 Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 
@@ -257,14 +258,16 @@ Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 | 51 | victorpru/jogo-futebol-completo (57c327f) | 3 | taken over (all 66 statements load; 16 eligible policies on 5 tables) |
 | 52 | sailenceresw/landlord-compliance (b8b0975) | 2 | taken over (all 116 statements load; 15 eligible policies on 10 tables) |
 | 53 | 2514-Aditi/Brave (fead573) | 6 | taken over (all 38 statements load; 13 eligible policies on 5 tables) |
+| 54 | horaciococodrilo-alt/PRAXA (704933f) | 21 | taken over (all 917 statements load; 31 eligible policies on 26 tables) |
 
-Language closure after draw 53: **not met**.  Over the last 20 drawn takeovers (draws 25 to
-53), 661 / 714 objects are expressible as loaded (92.6%, 95% lower bound 87.3%); 4 of the 20 needed
-a language change (95% upper bound on the chance, 40%).  Pooled share
-over every drawn takeover, with the language as each found it: 1,662 / 1,812 (91.7%: 438 / 442,
+Language closure after draw 54: **not met**.  Over the last 20 drawn takeovers (draws 27 to
+54), 753 / 864 objects are expressible as loaded (87.2%, 95% lower bound 80.7%); 3 of the 20 needed
+a language change (95% upper bound on the chance, 34%).  Draw 54 alone holds 245 of the 864: the
+share is pooled by object, so a large schema weighs as its rules do.  Pooled share
+over every drawn takeover, with the language as each found it: 1,839 / 2,057 (89.4%: 438 / 442,
 47 / 47, 83 / 125, 41 / 41, 37 / 37, 33 / 40, 87 / 87, 53 / 97, 31 / 31, 36 / 36, 15 / 15, 66 / 66,
 34 / 34, 85 / 95, 14 / 14, 16 / 16, 31 / 32, 34 / 34, 55 / 80, 23 / 23, 16 / 23, 29 / 29, 125 / 128,
-9 / 9, 6 / 6, 22 / 22, 25 / 25, 26 / 26, 41 / 43, 26 / 26, 28 / 29, 27 / 31, 23 / 23).  Draws 9 to 16 had
+9 / 9, 6 / 6, 22 / 22, 25 / 25, 26 / 26, 41 / 43, 26 / 26, 28 / 29, 27 / 31, 23 / 23, 177 / 245).  Draws 9 to 16 had
 been loaded without the stock image's `extensions` and `storage`; re-run with them, only
 Egie-Ecommerce's schema changed (12 more policies load), and its row is the re-run's.
 
