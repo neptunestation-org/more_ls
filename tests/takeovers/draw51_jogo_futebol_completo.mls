@@ -1,0 +1,99 @@
+mls 0.1
+comment 'imported by mls import from schema ''public'' on 2026-12-01: 6 tables (6 adopted, 0 observed), 28 policy and CHECK expressions lifted into the fragment, 0 opaque blocks; see the import notes for what was left out'
+
+identity supabase { uid: auth.uid uuid unset for anon; email: jwt.claims.email text unset for anon }
+roles anon, authenticated
+
+table item_draw_state adopted {
+  user_id uuid not null,
+  level_up_total int not null default 0,
+  sponsorship_money_claimed int not null default 0,
+  updated_at timestamp not null default @now;
+  primary_key (user_id);
+  assume ('rls not_forced')
+}
+
+table item_sponsor_draw adopted {
+  sponsor_type text not null,
+  sponsor_index int not null,
+  value int not null,
+  user_id uuid not null,
+  drawn_at timestamp not null default @now;
+  primary_key (sponsor_type, sponsor_index);
+  assume ('rls not_forced')
+}
+
+table npc_draw_participants adopted {
+  id uuid not null default fresh,
+  name text not null,
+  color text,
+  created_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table npc_tournament_global_state adopted {
+  id text not null,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table team_state adopted {
+  user_id uuid not null,
+  money int not null default 300,
+  level_up_count int not null default 0,
+  has_claimed_budget_bonus bool not null default false,
+  budget_bonus_active bool not null default false,
+  updated_at timestamp not null default @now;
+  primary_key (user_id);
+  assume ('rls not_forced')
+}
+
+table winners adopted {
+  id uuid not null default fresh,
+  name text not null,
+  wins int not null default 1,
+  created_at timestamp not null default @now;
+  primary_key (id);
+  unique (name);
+  assume ('rls not_forced')
+}
+
+rules {
+  R1 policy users_can_create_their_own_item_draws on item_draw_state: authenticated insert permissive check user_id = @uid
+  R2 policy users_can_delete_their_own_item_draws on item_draw_state: authenticated delete permissive using user_id = @uid
+  R3 policy users_can_read_their_own_item_draws on item_draw_state: authenticated select permissive using user_id = @uid
+  R4 policy users_can_update_their_own_item_draws on item_draw_state: authenticated update permissive using user_id = @uid
+  R5 check item_draw_state_level_up_total_check on item_draw_state: level_up_total >= 0 and level_up_total <= 25
+  R6 check item_draw_state_sponsorship_money_claimed_check on item_draw_state: sponsorship_money_claimed >= 0
+  R7 policy users_can_create_sponsor_draws on item_sponsor_draw: authenticated insert permissive check user_id = @uid
+  R8 policy users_can_delete_their_sponsor_draws on item_sponsor_draw: authenticated delete permissive using user_id = @uid
+  R9 policy users_can_read_sponsor_draws on item_sponsor_draw: authenticated select permissive using true
+  R10 check item_sponsor_draw_sponsor_index_check on item_sponsor_draw: sponsor_index >= 0
+  R11 check item_sponsor_draw_sponsor_type_check on item_sponsor_draw: sponsor_type in ('blue', 'yellow')
+  R12 policy authenticated_users_can_add_draw_participants on npc_draw_participants: authenticated insert permissive check true
+  R13 policy authenticated_users_can_read_draw_participants on npc_draw_participants: authenticated select permissive using true
+  R14 policy authenticated_users_can_remove_draw_participants on npc_draw_participants: authenticated delete permissive using true
+  R15 policy authenticated_users_can_create_npc_tournaments on npc_tournament_global_state: authenticated insert permissive check id = 'global'
+  R16 policy authenticated_users_can_delete_npc_tournaments on npc_tournament_global_state: authenticated delete permissive using id = 'global'
+  R17 policy authenticated_users_can_read_npc_tournaments on npc_tournament_global_state: authenticated select permissive using true
+  R18 policy authenticated_users_can_update_npc_tournaments on npc_tournament_global_state: authenticated update permissive using id = 'global'
+  R19 policy users_can_create_their_own_team on team_state: anon insert permissive check user_id = @uid
+  R20 policy users_can_create_their_own_team_authenticated on team_state: authenticated insert permissive check user_id = @uid
+  R21 policy users_can_delete_their_own_team on team_state: anon delete permissive using user_id = @uid
+  R22 policy users_can_delete_their_own_team_authenticated on team_state: authenticated delete permissive using user_id = @uid
+  R23 policy users_can_read_their_own_team on team_state: anon select permissive using user_id = @uid
+  R24 policy users_can_read_their_own_team_authenticated on team_state: authenticated select permissive using user_id = @uid
+  R25 policy users_can_update_their_own_team on team_state: anon update permissive using user_id = @uid
+  R26 policy users_can_update_their_own_team_authenticated on team_state: authenticated update permissive using user_id = @uid
+  R27 check team_state_level_up_count_check on team_state: level_up_count >= 0 and level_up_count <= 25
+  R28 policy authenticated_users_can_read_winners on winners: authenticated select permissive using true
+  R29 policy only_the_administrator_can_delete_winners on winners: authenticated delete permissive using @email = 'prudencio.vic@gmail.com'
+  R30 policy only_the_administrator_can_insert_winners on winners: authenticated insert permissive check @email = 'prudencio.vic@gmail.com'
+  R31 policy only_the_administrator_can_update_winners on winners: authenticated update permissive using @email = 'prudencio.vic@gmail.com'
+  R32 check winners_wins_check on winners: wins >= 0
+}
+
+properties {
+}

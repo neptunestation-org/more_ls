@@ -78,5 +78,10 @@
   "draw": 49,
   "repo": "moleculeprotocol/science.beach",
   "commit": "6b5d2a1"
+ },
+ "draw51_jogo_futebol_completo.mls": {
+  "draw": 51,
+  "repo": "victorpru/jogo-futebol-completo",
+  "commit": "57c327f"
  }
 }
