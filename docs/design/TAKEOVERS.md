@@ -222,8 +222,9 @@ Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 | 38 | Tijana0/luck-journal (edeaf24) | 4 | taken over (all 28 statements load; 5 eligible policies on 5 tables) |
 | 39 | NIrmalpat3l/LeetLoop-DSA-MATE (1ddf866) | 4 | taken over (all 50 statements load; 18 eligible policies on 5 tables) |
 | 40 | Exploit-009/Agriconnect-Liberia (234a5e4) | 4 | taken over (all 203 statements load; 19 eligible policies on 6 tables) |
+| 41 | Simhateja17/Carryon_Backend (7797071) | 1 | skipped (rule 1: no policy loads; 180 of 270 statements load, the Prisma migrations never create the tables the 16 policies govern, `ChatMessage` and the support tickets among them, nor the columns a chat helper reads) |
 
-Language closure after draw 40: **n = 6** (draws 35 to 40 needed no language change; draw 34
+Language closure after draw 41: **n = 6** (draws 35 to 40 needed no language change, draw 41 was skipped; draw 34
 needed one, the user among a set), so the bound on the next drawn project needing one is
 1 − 0.05^(1/6) = 39%.  The share over those six, the one the closure reads: 216 / 219 (98.6%:
 29 / 29, 125 / 128, 9 / 9, 6 / 6, 22 / 22, 25 / 25).  Pooled share over every drawn takeover, with the
