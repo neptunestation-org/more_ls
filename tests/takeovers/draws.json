@@ -88,5 +88,10 @@
   "draw": 52,
   "repo": "sailenceresw/landlord-compliance",
   "commit": "b8b0975"
+ },
+ "draw53_brave.mls": {
+  "draw": 53,
+  "repo": "2514-Aditi/Brave",
+  "commit": "fead573"
  }
 }

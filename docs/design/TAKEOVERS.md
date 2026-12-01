@@ -198,6 +198,7 @@ project's rules; it was not established policy by policy, as step 5 now does.
 | science.beach (12-01) | drawn 49 | Supabase JWT, S, a science forum: authors' own posts, comments, reactions and votes, published posts and their comments for anyone (signed out too), profiles and topic coves public; six migrations (187 of 249 statements load: a backfill and a later migration name `posts` and `reactions` outside the search path) | 9, 21 | 1 / 0 | yes: every policy as imported but one, the comment read (`exists` over posts whose `or` reads a status and the author), as `published_posts(post_id) or authored_posts(@uid, post_id)` with two relations on `posts`; the CHECK on the nullable `image_status` as `image_status is null or image_status in (..)` | 0 | 26 / 26 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
 | jogo-futebol-completo (12-01) | drawn 51 | Supabase JWT, S, a football management game: each user's own team and item draws, shared NPC tournament state (one row, id 'global'), winners written only by the administrator (an email claim compared with a constant); four unnumbered scripts loaded by name (all 66 statements load) | 6, 22 | 0 / 0 | partly: every policy as imported (the email claim a context value), six of seven CHECKs; the seventh, `char_length(trim(name))` between 1 and 80, calls `trim`, declined (#128, with LIKE and regular expressions) | 0 | 28 / 29 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
 | landlord-compliance (12-01) | drawn 52 | Supabase JWT, M, a UK lettings-compliance app: organisations and their members, landlords (a member's organisation's, or the landlord's own account), their properties, certificates and transactions through definer helpers that chain them, owners editing their organisation, a public waitlist; nine migrations (all 116 statements load) | 11, 16 | 4 / 0 | partly: every policy, the four helpers as composed relations (`memberships . landlords(organisation_id, id) . "properties"(landlord_id, id)`, and from `landlords(user_id, id)`), so all 16; 11 of 15 CHECKs (`bedrooms` after a schema change, `smallint` to `integer`; a one-letter regex as an `in` list; a `CASE` as an `or` of two `and`s); four call `trim` or a regex, declined (#128, #125) | 0 | 27 / 31 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
+| Brave (12-01) | drawn 53 | Supabase JWT, S, a cyber-incident reporting portal: complainants' own incidents, evidence and notifications, responders and admins by a role read from `profiles` with a scalar subquery; one migration (all 38 statements load) | 7, 16 | 3 / 0 | yes: every policy as imported but three, where the scalar role subquery is compared with `= any(array['responder', 'admin'])`, as `profiles(@uid, 'responder') or profiles(@uid, 'admin')` (the evidence read also through `own_incidents` and the set `incident_ids`); every CHECK as imported | 0 | 23 / 23 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
 
 Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 
@@ -255,14 +256,15 @@ Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 | 50 | YongilChoi/care.todak.ai.kr (7be8760) | 9 | skipped (rule 1: 30 of 30 statements load, but the eight conditional policies are on one table, `audio_files`; the other two are `true`) |
 | 51 | victorpru/jogo-futebol-completo (57c327f) | 3 | taken over (all 66 statements load; 16 eligible policies on 5 tables) |
 | 52 | sailenceresw/landlord-compliance (b8b0975) | 2 | taken over (all 116 statements load; 15 eligible policies on 10 tables) |
+| 53 | 2514-Aditi/Brave (fead573) | 6 | taken over (all 38 statements load; 13 eligible policies on 5 tables) |
 
-Language closure after draw 52: **not met**.  Over the last 20 drawn takeovers (draws 23 to
-52), 672 / 725 objects are expressible as loaded (92.7%, 95% lower bound 87.4%); 4 of the 20 needed
+Language closure after draw 53: **not met**.  Over the last 20 drawn takeovers (draws 25 to
+53), 661 / 714 objects are expressible as loaded (92.6%, 95% lower bound 87.3%); 4 of the 20 needed
 a language change (95% upper bound on the chance, 40%).  Pooled share
-over every drawn takeover, with the language as each found it: 1,639 / 1,789 (91.6%: 438 / 442,
+over every drawn takeover, with the language as each found it: 1,662 / 1,812 (91.7%: 438 / 442,
 47 / 47, 83 / 125, 41 / 41, 37 / 37, 33 / 40, 87 / 87, 53 / 97, 31 / 31, 36 / 36, 15 / 15, 66 / 66,
 34 / 34, 85 / 95, 14 / 14, 16 / 16, 31 / 32, 34 / 34, 55 / 80, 23 / 23, 16 / 23, 29 / 29, 125 / 128,
-9 / 9, 6 / 6, 22 / 22, 25 / 25, 26 / 26, 41 / 43, 26 / 26, 28 / 29, 27 / 31).  Draws 9 to 16 had
+9 / 9, 6 / 6, 22 / 22, 25 / 25, 26 / 26, 41 / 43, 26 / 26, 28 / 29, 27 / 31, 23 / 23).  Draws 9 to 16 had
 been loaded without the stock image's `extensions` and `storage`; re-run with them, only
 Egie-Ecommerce's schema changed (12 more policies load), and its row is the re-run's.
 

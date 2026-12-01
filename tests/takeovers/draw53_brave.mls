@@ -1,0 +1,118 @@
+mls 0.1
+comment 'imported by mls import from schema ''public'' on 2026-12-01: 6 tables (6 adopted, 0 observed), 20 policy and CHECK expressions lifted into the fragment, 3 opaque blocks; see the import notes for what was left out'
+
+identity supabase { uid: auth.uid uuid unset for anon }
+roles anon, authenticated
+
+table audit_logs adopted {
+  id uuid not null default fresh,
+  action text not null,
+  entity_type text not null,
+  entity_id uuid not null,
+  user_id uuid,
+  previous_hash text,
+  current_hash text not null,
+  created_at timestamp default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table evidence adopted {
+  id uuid not null default fresh,
+  incident_id uuid not null,
+  file_name text not null,
+  file_type text not null,
+  file_size int not null,
+  file_hash text not null,
+  storage_path text not null,
+  uploaded_by uuid not null,
+  created_at timestamp default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table incidents adopted {
+  id uuid not null default fresh,
+  user_id uuid not null,
+  title text not null,
+  "description" text not null,
+  incident_type text not null,
+  severity text not null,
+  status text not null default 'pending',
+  risk_score int not null default 0,
+  ai_analysis text,
+  assigned_to uuid,
+  created_at timestamp default @now,
+  updated_at timestamp default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table notifications adopted {
+  id uuid not null default fresh,
+  user_id uuid not null,
+  title text not null,
+  message text not null,
+  type text not null,
+  "read" bool default false,
+  created_at timestamp default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table opsec_tips adopted {
+  id uuid not null default fresh,
+  tip text not null,
+  category text not null,
+  created_at timestamp default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table profiles adopted {
+  id uuid not null,
+  email text not null,
+  full_name text not null,
+  role text not null,
+  status text not null default 'active',
+  created_at timestamp default @now,
+  updated_at timestamp default @now;
+  primary_key (id);
+  unique (email);
+  assume ('rls not_forced')
+}
+
+relation profiles = profiles(id, role)
+
+
+relation own_incidents = incidents(user_id, id)
+relation incident_ids = incidents(id)
+
+rules {
+  R1 policy admins_can_view_audit_logs on audit_logs: authenticated select permissive using profiles(@uid, 'admin')
+  R2 policy system_can_create_audit_logs on audit_logs: authenticated insert permissive check true
+  R3 policy users_can_upload_evidence on evidence: authenticated insert permissive check uploaded_by = @uid
+  R4 policy users_can_view_evidence_for_accessible_incidents on evidence: authenticated select permissive using own_incidents(@uid, incident_id) or incident_ids(incident_id) and (profiles(@uid, 'responder') or profiles(@uid, 'admin'))
+  R5 policy responders_and_admins_can_update_any_incident on incidents: authenticated update permissive using profiles(@uid, 'responder') or profiles(@uid, 'admin') check profiles(@uid, 'responder') or profiles(@uid, 'admin')
+  R6 policy users_can_create_incidents on incidents: authenticated insert permissive check user_id = @uid
+  R7 policy users_can_update_own_incidents on incidents: authenticated update permissive using user_id = @uid
+  R8 policy users_can_view_own_incidents on incidents: authenticated select permissive using user_id = @uid or profiles(@uid, 'responder') or profiles(@uid, 'admin')
+  R9 check incidents_incident_type_check on incidents: incident_type in ('phishing', 'malware', 'data_breach', 'unauthorized_access', 'ddos', 'ransomware', 'insider_threat', 'other')
+  R10 check incidents_risk_score_check on incidents: risk_score >= 0 and risk_score <= 100
+  R11 check incidents_severity_check on incidents: severity in ('low', 'medium', 'high', 'critical')
+  R12 check incidents_status_check on incidents: status in ('pending', 'investigating', 'resolved', 'closed')
+  R13 policy system_can_create_notifications on notifications: authenticated insert permissive check true
+  R14 policy users_can_update_own_notifications on notifications: authenticated update permissive using user_id = @uid
+  R15 policy users_can_view_own_notifications on notifications: authenticated select permissive using user_id = @uid
+  R16 check notifications_type_check on notifications: type in ('info', 'warning', 'error', 'success')
+  R17 policy anyone_can_view_opsec_tips on opsec_tips: authenticated select permissive using true
+  R18 policy admins_can_update_any_profile on profiles: authenticated update permissive using profiles(@uid, 'admin')
+  R19 policy users_can_insert_own_profile on profiles: authenticated insert permissive check id = @uid
+  R20 policy users_can_update_own_profile on profiles: authenticated update permissive using id = @uid
+  R21 policy users_can_view_all_profiles on profiles: authenticated select permissive using true
+  R22 check profiles_role_check on profiles: role in ('complainant', 'responder', 'admin')
+  R23 check profiles_status_check on profiles: status in ('pending', 'active', 'suspended')
+}
+
+properties {
+}
