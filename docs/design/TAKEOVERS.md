@@ -214,6 +214,7 @@ project's rules; it was not established policy by policy, as step 5 now does.
 | THIX-ID (12-01) | drawn 73 | Supabase JWT, M, an identity, chat and emergency-alert app: users read and write their own alerts, evidence and access requests (text user ids compared with `auth.uid()::text`), enterprise members their company's vault and delegations, admins (free-text role, compared lower-cased) manage the training catalogue; 24 migrations (242 of 251 statements load; `profiles` lives only in the project's database) | 1, 0 | 42 / 0 | yes: 54 of 54 policies (text ids as the `sub` claim, `@sub`, as draw 30 read them; an alert's evidence through `thix_emergency_alerts(user_id, id)`; the admins as `thix_admin_memberships(user_id) where lower(role) in (...)` after #135), 1 of 1 CHECK | 1 | 55 / 55 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
 | Event-Meal-Management-System (12-01) | drawn 74 | Supabase JWT, S, multi-tenant event catering: a super admin sees everything, an organizer their tenant's events, sessions, participants and check-ins, staff (registration, catering, finance) their own event within it; roles, tenant and event read by definer helpers from `users` | 2, 0 | 13 / 0 | yes: 13 of 13 policies (the helpers as trusted-function context values, the role an enum one, as draws 42 and 65); the override-reason CHECK is not (`length(btrim(..)) > 0`, trim declined) | 0 | 13 / 14 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
 | stimergie-image-hub (12-01) | drawn 75 | Supabase JWT, S as loaded, an image library for clients: users request their own zip downloads, admins (a `user_roles` row) manage roles and the legal pages; 53 migrations, of which only these three tables load (`profiles`, `projets`, `images`, `clients` and the rest live only in the project's database) | 1, 0 | 10 / 0 | yes: 12 of 12 policies, 2 of 2 CHECKs, as imported | 0 | 14 / 14 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
+| new-kandy-essence (12-01) | drawn 76 | Supabase JWT, M, a shop's stock, purchases and invoicing: every signed-in user reads the catalogue and the issued invoices (their lines and payments through a subquery over invoices, read as the caller), the owner (an active `profiles` row of role 'owner', a definer helper) manages everything; 36 migrations | 1, 0 | 42 / 0 | yes: 52 of 52 policies (the owner as `profiles(id) where role = 'owner' and active = true`, the issued invoices as a set relation); 59 of 70 CHECKs (unscaled numeric columns as `numeric(p, s)`); not: 7 with a regex (printable ASCII, digits, no line breaks), 3 with column arithmetic (paid plus credit equals the total, page width less margins times characters per inch), 1 with trim; the code and timestamp triggers derive data | 0 | 111 / 122 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
 
 Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 
@@ -294,15 +295,16 @@ Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 | 73 | sonathixgroup-ai/THIX-ID (f1aed84) | 8 | taken over (242 of 251 statements load; 42 eligible policies on 22 tables) |
 | 74 | killiansarsah/Event-Meal-Management-System (61f7dee) | 6 | taken over (47 of 47 statements load; 13 eligible policies on 9 tables) |
 | 75 | EruditioFR/stimergie-image-hub (94b39ac) | 1 | taken over (125 of 257 statements load; 10 eligible policies on 3 tables) |
+| 76 | david9644/new-kandy-essence (8e231b1) | 14 | taken over (631 of 631 statements load; 42 eligible policies on 23 tables) |
 
-Language closure after draw 75: **not met**.  Over the last 20 drawn takeovers (draws 45 to
-75), 1,092 / 1,217 objects are expressible as loaded (89.7%, 95% lower bound 83.3%); 5 of the 20 needed
-a language change (95% upper bound on the chance, 46%).  Draw 54 alone holds 245 of the 1,217: the
+Language closure after draw 76: **not met**.  Over the last 20 drawn takeovers (draws 49 to
+76), 1,162 / 1,296 objects are expressible as loaded (89.7%, 95% lower bound 83.5%); 4 of the 20 needed
+a language change (95% upper bound on the chance, 40%).  Draw 54 alone holds 245 of the 1,296: the
 share is pooled by object, so a large schema weighs as its rules do.  Pooled share
-over every drawn takeover, with the language as each found it: 2,609 / 2,877 (90.7%: 438 / 442,
+over every drawn takeover, with the language as each found it: 2,720 / 2,999 (90.7%: 438 / 442,
 47 / 47, 83 / 125, 41 / 41, 37 / 37, 33 / 40, 87 / 87, 53 / 97, 31 / 31, 36 / 36, 15 / 15, 66 / 66,
 34 / 34, 85 / 95, 14 / 14, 16 / 16, 31 / 32, 34 / 34, 55 / 80, 23 / 23, 16 / 23, 29 / 29, 125 / 128,
-9 / 9, 6 / 6, 22 / 22, 25 / 25, 26 / 26, 41 / 43, 26 / 26, 28 / 29, 27 / 31, 23 / 23, 177 / 245, 43 / 48, 10 / 10, 33 / 33, 89 / 111, 25 / 28, 38 / 38, 153 / 153, 29 / 40, 53 / 60, 25 / 25, 190 / 191, 55 / 55, 13 / 14, 14 / 14).  Draws 9 to 16 had
+9 / 9, 6 / 6, 22 / 22, 25 / 25, 26 / 26, 41 / 43, 26 / 26, 28 / 29, 27 / 31, 23 / 23, 177 / 245, 43 / 48, 10 / 10, 33 / 33, 89 / 111, 25 / 28, 38 / 38, 153 / 153, 29 / 40, 53 / 60, 25 / 25, 190 / 191, 55 / 55, 13 / 14, 14 / 14, 111 / 122).  Draws 9 to 16 had
 been loaded without the stock image's `extensions` and `storage`; re-run with them, only
 Egie-Ecommerce's schema changed (12 more policies load), and its row is the re-run's.
 

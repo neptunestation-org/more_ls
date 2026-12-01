@@ -1,0 +1,580 @@
+mls 0.1
+comment 'takeover draw 76: david9644/new-kandy-essence at 8e231b1, hand spec of what loads'
+
+identity supabase { uid: auth.uid uuid unset for anon }
+roles anon, authenticated
+
+enum cheque_status ('pending', 'cleared', 'bounced')
+enum cheque_source ('purchase', 'payment')
+enum user_role ('owner', 'store_keeper')
+enum purchase_payment_type ('cash', 'credit', 'cheque')
+enum payment_method ('cash', 'cheque')
+
+table app_settings adopted {
+  print_lpi numeric(14, 4) not null,
+  print_margin_right_in numeric(14, 4) not null,
+  print_cpi numeric(14, 4) not null,
+  print_margin_left_in numeric(14, 4) not null,
+  print_margin_bottom_in numeric(14, 4) not null,
+  print_margin_top_in numeric(14, 4) not null,
+  print_page_height_in numeric(14, 4) not null,
+  print_page_width_in numeric(14, 4) not null,
+  daily_cheque_limit numeric(14, 4) not null,
+  id bool not null default true,
+  business_name text default 'New Kandy Essence Suppliers',
+  business_address text default '16, Wadugodapitiya Street, Kandy',
+  business_phone1 text,
+  business_phone2 text,
+  print_footer text not null default 'Thank you. Come again.',
+  print_continuous bool not null default true,
+  print_max_sheets int not null default 6,
+  print_strike_mode text not null default 'strike',
+  print_cashier_text text not null default 'New Kandy Essence',
+  business_tagline text not null default 'Dealers in All Kind of Essence, Cake Ingredients, Grocery & Scent etc...',
+  business_phones text not null default '081-4550561 / 0779278100';
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table bank_accounts adopted {
+  id uuid not null default fresh,
+  name text not null,
+  active bool not null default true,
+  created_at timestamp not null default @now;
+  primary_key (id);
+  unique (name);
+  assume ('rls not_forced')
+}
+
+table categories adopted {
+  id uuid not null default fresh,
+  name text not null,
+  created_at timestamp not null default @now;
+  primary_key (id);
+  unique (name);
+  assume ('rls not_forced')
+}
+
+table cheques adopted {
+  amount numeric(14, 4) not null,
+  id uuid not null default fresh,
+  supplier_id uuid not null,
+  bank_account_id uuid not null,
+  cheque_number text not null,
+  cheque_date date not null,
+  status enum cheque_status not null default 'pending',
+  source enum cheque_source not null,
+  status_updated_at timestamp,
+  status_updated_by uuid,
+  created_at timestamp not null default @now;
+  primary_key (id);
+  unique (bank_account_id, cheque_number);
+  assume ('rls not_forced')
+}
+
+table customer_credits adopted {
+  amount numeric(14, 4) not null,
+  id uuid not null default fresh,
+  customer_id uuid not null,
+  date date not null,
+  notes text,
+  created_by uuid,
+  created_at timestamp not null default @now,
+  invoice_id uuid;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table customer_financials adopted {
+  opening_balance numeric(14, 4) not null,
+  customer_id uuid not null,
+  updated_at timestamp not null default @now;
+  primary_key (customer_id);
+  assume ('rls not_forced')
+}
+
+table customer_payments adopted {
+  amount numeric(14, 4) not null,
+  id uuid not null default fresh,
+  customer_id uuid not null,
+  date date not null,
+  notes text,
+  created_by uuid,
+  created_at timestamp not null default @now,
+  invoice_id uuid;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table customers adopted {
+  id uuid not null default fresh,
+  code text not null,
+  name text not null,
+  contact text,
+  active bool not null default true,
+  created_by uuid,
+  updated_by uuid,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  unique (code);
+  assume ('rls not_forced')
+}
+
+table delete_pin_settings adopted {
+  id bool not null default true,
+  pin_hash text,
+  failed_attempts int not null default 0,
+  locked_until timestamp,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table invoice_counter adopted {
+  id bool not null default true,
+  last_no int not null default 0;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table invoice_items adopted {
+  base_quantity numeric(14, 4) not null,
+  quantity numeric(14, 4) not null,
+  conversion_factor numeric(14, 4) not null,
+  id uuid not null default fresh,
+  invoice_id uuid not null,
+  line_no int not null,
+  item_id uuid not null,
+  unit_name text not null,
+  unit_price numeric(14, 2) not null,
+  line_discount numeric(14, 2) not null default 0,
+  line_total numeric(14, 2) not null,
+  cost_total numeric(16, 4) not null default 0,
+  stock_out_id uuid,
+  created_at timestamp not null default @now,
+  list_unit_price numeric(14, 2);
+  primary_key (id);
+  unique (stock_out_id);
+  assume ('rls not_forced')
+}
+
+table invoice_payments adopted {
+  id uuid not null default fresh,
+  invoice_id uuid not null,
+  method text not null,
+  amount numeric(14, 2) not null,
+  cheque_number text,
+  cheque_bank text,
+  cheque_date date,
+  reference text,
+  created_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table invoices adopted {
+  id uuid not null default fresh,
+  invoice_no text not null,
+  client_key uuid,
+  date date not null,
+  customer_id uuid,
+  customer_name text,
+  customer_code text,
+  subtotal numeric(14, 2) not null,
+  line_discount_total numeric(14, 2) not null default 0,
+  bill_discount numeric(14, 2) not null default 0,
+  total numeric(14, 2) not null,
+  paid_amount numeric(14, 2) not null default 0,
+  credit_amount numeric(14, 2) not null default 0,
+  status text not null default 'issued',
+  notes text,
+  created_by uuid,
+  created_at timestamp not null default @now,
+  edited_at timestamp,
+  edited_by uuid,
+  edit_count int not null default 0,
+  cancelled_by uuid,
+  cancelled_at timestamp,
+  cash_received numeric(14, 2),
+  created_by_name text,
+  customer_phone text,
+  print_count int not null default 0,
+  first_printed_at timestamp,
+  last_edit_key uuid;
+  primary_key (id);
+  unique (client_key);
+  unique (invoice_no);
+  assume ('rls not_forced')
+}
+
+table item_price_history adopted {
+  new_price numeric(14, 4),
+  old_price numeric(14, 4),
+  id uuid not null default fresh,
+  item_id uuid not null,
+  changed_by uuid,
+  changed_at timestamp not null default @now,
+  source text not null;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table item_units adopted {
+  conversion_factor_to_base numeric(14, 4) not null,
+  id uuid not null default fresh,
+  item_id uuid not null,
+  unit_name text not null;
+  primary_key (id);
+  unique (item_id, unit_name);
+  assume ('rls not_forced')
+}
+
+table items adopted {
+  reorder_level numeric(14, 4) not null,
+  sale_price numeric(14, 4),
+  last_purchase_cost numeric(14, 4),
+  id uuid not null default fresh,
+  code text not null,
+  name text not null,
+  category_id uuid,
+  base_unit text not null,
+  batch_tracked bool not null default true,
+  active bool not null default true,
+  created_by uuid,
+  updated_by uuid,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  unique (code);
+  assume ('rls not_forced')
+}
+
+table login_attempts adopted {
+  id uuid not null default fresh,
+  ip text not null,
+  window_start timestamp not null default @now,
+  attempt_count int not null default 1;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table opening_stock_entries adopted {
+  cost_price numeric(14, 4) not null,
+  base_quantity numeric(14, 4) not null,
+  conversion_factor numeric(14, 4) not null,
+  quantity numeric(14, 4) not null,
+  id uuid not null default fresh,
+  item_id uuid not null,
+  batch_number text,
+  expiry_date date,
+  unit_name text not null,
+  stock_batch_id uuid not null,
+  notes text,
+  created_by uuid,
+  created_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table profile_credentials adopted {
+  profile_id uuid not null,
+  pin_lookup_hash text not null,
+  pin_hash text not null,
+  updated_at timestamp not null default @now;
+  primary_key (profile_id);
+  unique (pin_lookup_hash);
+  assume ('rls not_forced')
+}
+
+table profiles adopted {
+  id uuid not null,
+  full_name text not null default '',
+  role enum user_role not null default 'store_keeper',
+  active bool not null default true,
+  created_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table purchase_items adopted {
+  line_total numeric(14, 4) not null,
+  unit_cost numeric(14, 4) not null,
+  base_quantity numeric(14, 4) not null,
+  conversion_factor numeric(14, 4) not null,
+  quantity numeric(14, 4) not null,
+  id uuid not null default fresh,
+  purchase_id uuid not null,
+  item_id uuid not null,
+  batch_number text,
+  expiry_date date,
+  unit_name text not null,
+  stock_batch_id uuid not null,
+  created_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table purchases adopted {
+  total_amount numeric(14, 4) not null,
+  id uuid not null default fresh,
+  purchase_no int not null default fresh,
+  supplier_id uuid not null,
+  date date not null,
+  payment_type enum purchase_payment_type not null,
+  cheque_id uuid,
+  reference_no text,
+  notes text,
+  created_by uuid,
+  updated_by uuid,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table salary_payments adopted {
+  amount numeric(14, 4) not null,
+  id uuid not null default fresh,
+  worker_id uuid not null,
+  date date not null,
+  period text,
+  notes text,
+  created_by uuid,
+  created_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table stock_adjustments adopted {
+  quantity_change numeric(14, 4) not null,
+  id uuid not null default fresh,
+  item_id uuid not null,
+  stock_batch_id uuid not null,
+  reason text not null,
+  date date not null,
+  created_by uuid,
+  created_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table stock_batches adopted {
+  quantity_remaining numeric(14, 4) not null,
+  unit_cost numeric(14, 4) not null,
+  id uuid not null default fresh,
+  item_id uuid not null,
+  batch_number text,
+  expiry_date date,
+  created_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table stock_out adopted {
+  base_quantity numeric(14, 4) not null,
+  conversion_factor numeric(14, 4) not null,
+  quantity numeric(14, 4) not null,
+  id uuid not null default fresh,
+  item_id uuid not null,
+  unit_name text not null,
+  date date not null,
+  created_by uuid,
+  created_at timestamp not null default @now,
+  invoice_id uuid;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table stock_out_batches adopted {
+  quantity_deducted numeric(14, 4) not null,
+  id uuid not null default fresh,
+  stock_out_id uuid not null,
+  stock_batch_id uuid not null,
+  created_at timestamp not null default @now;
+  primary_key (id);
+  unique (stock_out_id, stock_batch_id);
+  assume ('rls not_forced')
+}
+
+table supplier_financials adopted {
+  opening_balance numeric(14, 4) not null,
+  supplier_id uuid not null,
+  updated_at timestamp not null default @now;
+  primary_key (supplier_id);
+  assume ('rls not_forced')
+}
+
+table supplier_payments adopted {
+  amount numeric(14, 4) not null,
+  id uuid not null default fresh,
+  supplier_id uuid not null,
+  date date not null,
+  payment_type enum payment_method not null,
+  cheque_id uuid,
+  notes text,
+  created_by uuid,
+  created_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table suppliers adopted {
+  id uuid not null default fresh,
+  code text not null,
+  name text not null,
+  contact text,
+  address text,
+  active bool not null default true,
+  created_by uuid,
+  updated_by uuid,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  unique (code);
+  assume ('rls not_forced')
+}
+
+table workers adopted {
+  monthly_salary numeric(14, 4),
+  id uuid not null default fresh,
+  code text not null,
+  name text not null,
+  contact text,
+  position text,
+  active bool not null default true,
+  created_by uuid,
+  updated_by uuid,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now,
+  salary_start_date date,
+  salary_end_date date;
+  primary_key (id);
+  unique (code);
+  assume ('rls not_forced')
+}
+
+relation invoices = invoices(id)
+
+
+relation owners = profiles(id) where role = 'owner' and active = true
+relation issued_invoices = invoices(id) where status = 'issued'
+
+rules {
+  R1 policy app_settings_select on app_settings: authenticated select permissive using true
+  R2 policy app_settings_update on app_settings: authenticated update permissive using owners(@uid)
+  R3 check app_settings_id_check on app_settings: id = true
+  R4 check app_settings_print_max_sheets_check on app_settings: print_max_sheets >= 1 and print_max_sheets <= 20
+  R5 check app_settings_print_strike_mode_check on app_settings: print_strike_mode in ('strike', 'text', 'off')
+  R6 policy bank_accounts_delete on bank_accounts: authenticated delete permissive using owners(@uid)
+  R7 policy bank_accounts_insert on bank_accounts: authenticated insert permissive check owners(@uid)
+  R8 policy bank_accounts_select on bank_accounts: authenticated select permissive using true
+  R9 policy bank_accounts_update on bank_accounts: authenticated update permissive using owners(@uid)
+  R10 policy categories_delete on categories: authenticated delete permissive using owners(@uid)
+  R11 policy categories_insert on categories: authenticated insert permissive check owners(@uid)
+  R12 policy categories_select on categories: authenticated select permissive using true
+  R13 policy categories_update on categories: authenticated update permissive using owners(@uid)
+  R14 policy cheques_select on cheques: authenticated select permissive using owners(@uid)
+  R15 policy customer_credits_select on customer_credits: authenticated select permissive using owners(@uid)
+  R16 policy customer_financials_all on customer_financials: authenticated all permissive using owners(@uid)
+  R17 policy customer_payments_select on customer_payments: authenticated select permissive using owners(@uid)
+  R18 policy customers_delete on customers: authenticated delete permissive using owners(@uid)
+  R19 policy customers_insert on customers: authenticated insert permissive check owners(@uid)
+  R20 policy customers_select on customers: authenticated select permissive using owners(@uid)
+  R21 policy customers_update on customers: authenticated update permissive using owners(@uid)
+  R22 check delete_pin_settings_id_check on delete_pin_settings: id = true
+  R23 check invoice_counter_id_check on invoice_counter: id = true
+  R24 policy invoice_items_select on invoice_items: authenticated select permissive using issued_invoices(invoice_id)
+  R25 column_rule invoice_items_authenticated_read on invoice_items: authenticated read created_at, id, invoice_id, item_id, line_discount, line_no, line_total, list_unit_price, stock_out_id, unit_name, unit_price
+  R26 check invoice_items_line_discount_check on invoice_items: line_discount >= 0
+  R27 check invoice_items_line_total_check on invoice_items: line_total >= 0
+  R28 check invoice_items_unit_price_check on invoice_items: unit_price >= 0
+  R29 policy invoice_payments_select on invoice_payments: authenticated select permissive using issued_invoices(invoice_id)
+  R30 check invoice_payments_amount_check on invoice_payments: amount > 0
+  R31 check invoice_payments_check on invoice_payments: method <> 'cheque' or not cheque_number is null and not cheque_bank is null and not cheque_date is null
+  R32 check invoice_payments_method_check on invoice_payments: method in ('cash', 'cheque', 'bank_transfer')
+  R33 policy invoices_select on invoices: authenticated select permissive using status = 'issued'
+  R34 check invoices_bill_discount_check on invoices: bill_discount >= 0
+  R35 check invoices_check1 on invoices: credit_amount = 0 or not customer_id is null
+  R36 check invoices_credit_amount_check on invoices: credit_amount >= 0
+  R37 check invoices_line_discount_total_check on invoices: line_discount_total >= 0
+  R38 check invoices_paid_amount_check on invoices: paid_amount >= 0
+  R39 check invoices_print_count_check on invoices: print_count >= 0
+  R40 check invoices_status_check on invoices: status in ('issued', 'cancelled')
+  R41 check invoices_subtotal_check on invoices: subtotal >= 0
+  R42 check invoices_total_check on invoices: total > 0
+  R43 policy item_price_history_select on item_price_history: authenticated select permissive using owners(@uid)
+  R44 check item_price_history_source_check on item_price_history: source in ('item form', 'price list', 'purchase')
+  R45 policy item_units_delete on item_units: authenticated delete permissive using owners(@uid)
+  R46 policy item_units_insert on item_units: authenticated insert permissive check owners(@uid)
+  R47 policy item_units_select on item_units: authenticated select permissive using true
+  R48 policy item_units_update on item_units: authenticated update permissive using owners(@uid)
+  R49 policy items_delete on items: authenticated delete permissive using owners(@uid)
+  R50 policy items_insert on items: authenticated insert permissive check owners(@uid)
+  R51 policy items_select on items: authenticated select permissive using true
+  R52 policy items_update on items: authenticated update permissive using owners(@uid)
+  R53 column_rule items_authenticated_read on items: authenticated read active, base_unit, batch_tracked, category_id, code, created_at, created_by, id, name, updated_at, updated_by
+  R54 policy opening_stock_entries_select on opening_stock_entries: authenticated select permissive using owners(@uid)
+  R55 policy profiles_delete on profiles: authenticated delete permissive using owners(@uid)
+  R56 policy profiles_insert on profiles: authenticated insert permissive check owners(@uid)
+  R57 policy profiles_select on profiles: authenticated select permissive using id = @uid or owners(@uid)
+  R58 policy profiles_update on profiles: authenticated update permissive using owners(@uid)
+  R59 policy purchase_items_select on purchase_items: authenticated select permissive using owners(@uid)
+  R60 policy purchases_select on purchases: authenticated select permissive using owners(@uid)
+  R61 policy salary_payments_select on salary_payments: authenticated select permissive using owners(@uid)
+  R62 policy stock_adjustments_select on stock_adjustments: authenticated select permissive using true
+  R63 policy stock_batches_select on stock_batches: authenticated select permissive using true
+  R64 policy stock_out_select on stock_out: authenticated select permissive using true
+  R65 policy stock_out_batches_select on stock_out_batches: authenticated select permissive using true
+  R66 policy supplier_financials_all on supplier_financials: authenticated all permissive using owners(@uid)
+  R67 policy supplier_payments_select on supplier_payments: authenticated select permissive using owners(@uid)
+  R68 policy suppliers_delete on suppliers: authenticated delete permissive using owners(@uid)
+  R69 policy suppliers_insert on suppliers: authenticated insert permissive check owners(@uid)
+  R70 policy suppliers_select on suppliers: authenticated select permissive using true
+  R71 policy suppliers_update on suppliers: authenticated update permissive using owners(@uid)
+  R72 policy workers_delete on workers: authenticated delete permissive using owners(@uid)
+  R73 policy workers_insert on workers: authenticated insert permissive check owners(@uid)
+  R74 policy workers_select on workers: authenticated select permissive using owners(@uid)
+  R75 policy workers_update on workers: authenticated update permissive using owners(@uid)
+  K1 check cheques_amount_check on cheques: amount > 0
+  K2 check customer_credits_amount_check on customer_credits: amount > 0
+  K3 check customer_payments_amount_check on customer_payments: amount > 0
+  K4 check invoice_items_base_quantity_check on invoice_items: base_quantity > 0
+  K5 check invoice_items_conversion_factor_check on invoice_items: conversion_factor > 0
+  K6 check invoice_items_list_unit_price_check on invoice_items: list_unit_price is null or list_unit_price >= 0
+  K7 check invoice_items_quantity_check on invoice_items: quantity > 0
+  K8 check invoices_cash_received_check on invoices: cash_received is null or cash_received >= 0
+  K9 check item_units_conversion_factor_to_base_check on item_units: conversion_factor_to_base > 0
+  K10 check items_last_purchase_cost_check on items: last_purchase_cost is null or last_purchase_cost >= 0
+  K11 check items_reorder_level_check on items: reorder_level >= 0
+  K12 check items_sale_price_check on items: sale_price is null or sale_price >= 0
+  K13 check opening_stock_entries_base_quantity_check on opening_stock_entries: base_quantity > 0
+  K14 check opening_stock_entries_conversion_factor_check on opening_stock_entries: conversion_factor > 0
+  K15 check opening_stock_entries_cost_price_check on opening_stock_entries: cost_price >= 0
+  K16 check opening_stock_entries_quantity_check on opening_stock_entries: quantity > 0
+  K17 check purchase_items_base_quantity_check on purchase_items: base_quantity > 0
+  K18 check purchase_items_conversion_factor_check on purchase_items: conversion_factor > 0
+  K19 check purchase_items_line_total_check on purchase_items: line_total >= 0
+  K20 check purchase_items_quantity_check on purchase_items: quantity > 0
+  K21 check purchase_items_unit_cost_check on purchase_items: unit_cost >= 0
+  K22 check purchases_total_amount_check on purchases: total_amount >= 0
+  K23 check salary_payments_amount_check on salary_payments: amount > 0
+  K24 check stock_adjustments_quantity_change_check on stock_adjustments: quantity_change <> 0
+  K25 check stock_batches_unit_cost_check on stock_batches: unit_cost >= 0
+  K26 check stock_out_base_quantity_check on stock_out: base_quantity > 0
+  K27 check stock_out_conversion_factor_check on stock_out: conversion_factor > 0
+  K28 check stock_out_quantity_check on stock_out: quantity > 0
+  K29 check stock_out_batches_quantity_deducted_check on stock_out_batches: quantity_deducted > 0
+  K30 check supplier_payments_amount_check on supplier_payments: amount > 0
+  K31 check app_settings_print_cpi_check on app_settings: print_cpi >= 5 and print_cpi <= 30
+  K32 check app_settings_print_lpi_check on app_settings: print_lpi >= 3 and print_lpi <= 16
+  K33 check app_settings_print_margin_bottom_in_check on app_settings: print_margin_bottom_in >= 0 and print_margin_bottom_in <= 3
+  K34 check app_settings_print_margin_left_in_check on app_settings: print_margin_left_in >= 0 and print_margin_left_in <= 3
+  K35 check app_settings_print_margin_right_in_check on app_settings: print_margin_right_in >= 0 and print_margin_right_in <= 3
+  K36 check app_settings_print_margin_top_in_check on app_settings: print_margin_top_in >= 0 and print_margin_top_in <= 3
+  K37 check app_settings_print_page_height_in_check on app_settings: print_page_height_in >= 2 and print_page_height_in <= 14
+  K38 check app_settings_print_page_width_in_check on app_settings: print_page_width_in >= 2 and print_page_width_in <= 12
+}
+
+properties {
+}

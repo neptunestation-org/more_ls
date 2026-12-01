@@ -168,5 +168,10 @@
     "draw": 75,
     "repo": "EruditioFR/stimergie-image-hub",
     "commit": "94b39acf3dfd5eace02403a5279b5dbd5ed0ebaf"
+  },
+  "draw76_kandy_essence.mls": {
+    "draw": 76,
+    "repo": "david9644/new-kandy-essence",
+    "commit": "8e231b1438a5b4c351a37ba87b63ab77421a42a4"
   }
 }
