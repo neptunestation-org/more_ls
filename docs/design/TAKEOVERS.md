@@ -207,8 +207,9 @@ Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 | 30 | wendrick1998/alexia-cognitive-core (785da88) | 2 | taken over (79 of 86 statements load; 27 eligible policies on 9 tables) |
 | 31 | WeWatchWall/stark-os (2d71afc) | 9 | taken over (all 578 statements load; 43 eligible policies on 18 tables) |
 | 32 | thesamarpan-in/cabjnu-website (8ca58be) | 4 | taken over (all 46 statements load; 13 eligible policies on 9 tables) |
+| 33 | Islandyout/lifetrack (11ec113) | 4 | ineligible: 8 policies, all `true` |
 
-Language closure after draw 32: **n = 1** (draw 32 needed no language change; draw 31 needed one, a
+Language closure after draw 33: **n = 1** (draw 33 was ineligible; draw 32 needed no language change; draw 31 needed one, a
 constant among a list the session supplies), so the bound on the next drawn project needing one is
 1 − 0.05^(1/1) = 95%.  Pooled share over the drawn takeovers, with the language as each found it:
 1,259 / 1,392 (90.4%: 438 / 442, 47 / 47, 83 / 125, 41 / 41, 37 / 37, 33 / 40, 87 / 87, 53 / 97,
