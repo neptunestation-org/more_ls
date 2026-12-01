@@ -171,6 +171,7 @@ project's rules; it was not established policy by policy, as step 5 now does.
 | stark-os (12-01) | drawn 31 | Supabase JWT, M, a Kubernetes-like cluster manager: nodes, pods, packs, services, namespaces, secrets; roles from the token's `app_metadata.roles` through `get_user_roles()` (25 objects: `'admin' = ANY(get_user_roles())`, `&&` a role list), from `users.roles` (10), or by owner; 43 migrations (all 578 statements load) | 18, 76 | 35 / — (import not fixed: the token's role list read through helpers; `users.roles` read in an EXISTS) | yes, after one language change (a constant among a list the session supplies), on `trusted_function` with `auth.uid` and `get_user_roles` as the functions; `users.roles` through a hop to each element; a user's own roles unchanged unless an admin as a column guard (a NULL role with no admin is UNKNOWN there and lets the change through, where the policy refuses it) | 1 (#123) | 55 / 80 (80 / 80 after it) | 0 | 0 (#111) | 0 | not run (step 6 skipped) | — | steps 2–5 |
 | cabjnu-website (12-01) | drawn 32 | Supabase JWT, S, a research database of plants, compounds and papers: public reads, writes by researchers, faculty and admins, a role read through `current_role()` (the caller's `profiles.role`, else `'visitor'`); two migrations (all 46 statements load) | 9, 20 | 14 / — (import not fixed: a text-returning helper, which the lifter does not inline) | yes, as is: the role as the membership `profiles(id, role)` (the `'visitor'` default never equals a tested role) | 0 | 23 / 23 | 0 | 0 (#111) | 0 | not run (step 6 skipped) | — | steps 2–5 |
 | cs308-team9-ecommerce-app (12-01) | drawn 34 | Supabase JWT, M, a course project's shop: own carts, wishlists, orders and profiles, staff by tables of one column (`sales_managers`, `product_managers`, `support_agents`) read through `EXISTS` and definer helpers, support chats; unnumbered scripts in six folders, loaded folder by folder and by name (104 of 179 statements load and 3 DROPs before their objects exist are not run again: a missing semicolon in `create_table_1.sql` leaves `categories` and `products_belong_to` uncreated, and with them reviews, order items, refunds and notifications; `discount_campaigns`' row security is never enabled, so its 2 policies are not in force) | 9, 20 | 10 / — (import not fixed: the role tables' `EXISTS` is read, but kept as the caller's read, whose visibility it cannot show; `auth.uid()::text`; LIKE) | partly: all but a guest conversation's `user_id LIKE 'guest_%'` (declined, with regular expressions), after one language change (the user among a set: 6 policies); `customers` as `customers(uid, tax_id)` with `(@uid, _)`, the text `user_id` against the `sub` claim | 1 (#124), 1 declined (#125) | 16 / 23 (22 / 23 after it) | 0 | 0 (#111) | 0 | not run (step 6 skipped) | — | steps 2–5 |
+| Klin-Ghana (12-01) | drawn 35 | Supabase JWT, M, a smart-bin waste service: public reads of bins, alerts and telemetry, own AI conversations and push tokens, staff by the token's `app_metadata.role` or a profile whose role is not `USER`; seven migrations (all 120 statements load) | 21, 25 | 6 / — (import not fixed: `coalesce(<claim>, '') = ANY (..)`, which the lifter reads only as `coalesce(p, false)`) | yes, as is: `@app_metadata_role in (..)` (a missing claim is FALSE there and UNKNOWN here, and both deny) | 0 | 29 / 29 | 0 | 0 (#111) | 0 | not run (step 6 skipped) | — | steps 2–5 |
 
 Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 
@@ -210,12 +211,13 @@ Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 | 32 | thesamarpan-in/cabjnu-website (8ca58be) | 4 | taken over (all 46 statements load; 13 eligible policies on 9 tables) |
 | 33 | Islandyout/lifetrack (11ec113) | 4 | ineligible: 8 policies, all `true` |
 | 34 | Raamizkn/cs308-team9-ecommerce-app (32ad1a5) | 6 | taken over (rule 1 as amended: 104 of 179 statements load; 17 eligible policies on 9 tables) |
+| 35 | PhilipTheBackendDeveloper/Klin-Ghana (ca98447) | 2 | taken over (all 120 statements load; 12 eligible policies on 11 tables) |
 
-Language closure after draw 34: **n = 0**: draw 34 needed one, the user among a set (draw 32 had
-needed none, draw 33 was ineligible).  Pooled share over the drawn takeovers, with the language as
-each found it: 1,275 / 1,415 (90.1%: 438 / 442, 47 / 47, 83 / 125, 41 / 41, 37 / 37, 33 / 40, 87 / 87,
-53 / 97, 31 / 31, 36 / 36, 15 / 15, 66 / 66, 34 / 34, 85 / 95, 14 / 14, 16 / 16, 31 / 32, 34 / 34,
-55 / 80, 23 / 23, 16 / 23).  Draws 9 to 16 had
+Language closure after draw 35: **n = 1** (draw 35 needed no language change; draw 34 needed one,
+the user among a set), so the bound on the next drawn project needing one is 1 − 0.05^(1/1) = 95%.
+Pooled share over the drawn takeovers, with the language as each found it: 1,304 / 1,444 (90.3%:
+438 / 442, 47 / 47, 83 / 125, 41 / 41, 37 / 37, 33 / 40, 87 / 87, 53 / 97, 31 / 31, 36 / 36, 15 / 15,
+66 / 66, 34 / 34, 85 / 95, 14 / 14, 16 / 16, 31 / 32, 34 / 34, 55 / 80, 23 / 23, 16 / 23, 29 / 29).  Draws 9 to 16 had
 been loaded without the stock image's `extensions` and `storage`; re-run with them, only
 Egie-Ecommerce's schema changed (12 more policies load), and its row is the re-run's.
 
