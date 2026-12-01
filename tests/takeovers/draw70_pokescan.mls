@@ -1,0 +1,156 @@
+mls 0.1
+comment 'takeover draw 70: Steveibbo1986/pokescan at 8bbe650, hand spec of what loads'
+
+identity supabase { uid: auth.uid uuid unset for anon }
+roles anon, authenticated
+
+table collection_cards adopted {
+  id uuid not null default fresh,
+  user_id uuid not null,
+  card_id text not null,
+  card_name text not null,
+  set_id text not null,
+  set_name text not null,
+  set_series text,
+  card_number text,
+  rarity text,
+  image_url text,
+  scan_image_url text,
+  quantity int default 1,
+  condition text default 'near_mint',
+  is_tradeable bool default false,
+  added_at timestamp default @now;
+  primary_key (id);
+  unique (user_id, card_id);
+  assume ('rls not_forced')
+}
+
+table friendships adopted {
+  id uuid not null default fresh,
+  requester_id uuid not null,
+  addressee_id uuid not null,
+  status text default 'pending',
+  created_at timestamp default @now;
+  primary_key (id);
+  unique (requester_id, addressee_id);
+  assume ('rls not_forced')
+}
+
+table price_cache adopted {
+  card_id text not null,
+  market_price numeric(10, 2),
+  low_price numeric(10, 2),
+  mid_price numeric(10, 2),
+  high_price numeric(10, 2),
+  currency text default 'USD',
+  source text default 'tcgplayer',
+  fetched_at timestamp default @now;
+  primary_key (card_id);
+  assume ('rls not_forced')
+}
+
+table profiles adopted {
+  id uuid not null,
+  username text not null,
+  display_name text,
+  avatar_url text,
+  bio text,
+  created_at timestamp default @now;
+  primary_key (id);
+  unique (username);
+  assume ('rls not_forced')
+}
+
+table scan_sessions adopted {
+  id uuid not null default fresh,
+  user_id uuid not null,
+  raw_image_urls text[],
+  cards_saved int default 0,
+  status text default 'processing',
+  created_at timestamp default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table trade_offers adopted {
+  id uuid not null default fresh,
+  from_user_id uuid not null,
+  to_user_id uuid not null,
+  offered_card_ids text[] not null,
+  wanted_card_ids text[] not null,
+  message text,
+  status text default 'pending',
+  counter_offer_id uuid,
+  created_at timestamp default @now,
+  updated_at timestamp default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table wishlist_cards adopted {
+  id uuid not null default fresh,
+  user_id uuid not null,
+  card_id text not null,
+  card_name text not null,
+  set_id text not null,
+  set_name text not null,
+  card_number text,
+  rarity text,
+  image_url text,
+  priority int default 2,
+  notes text,
+  added_at timestamp default @now;
+  primary_key (id);
+  unique (user_id, card_id);
+  assume ('rls not_forced')
+}
+
+rules {
+  R1 policy collection_delete on collection_cards: anon delete permissive using user_id = @uid
+  R2 policy collection_delete_authenticated on collection_cards: authenticated delete permissive using user_id = @uid
+  R3 policy collection_insert on collection_cards: anon insert permissive check user_id = @uid
+  R4 policy collection_insert_authenticated on collection_cards: authenticated insert permissive check user_id = @uid
+  R5 policy collection_read_all on collection_cards: anon select permissive using true
+  R6 policy collection_read_all_authenticated on collection_cards: authenticated select permissive using true
+  R7 policy collection_update on collection_cards: anon update permissive using user_id = @uid
+  R8 policy collection_update_authenticated on collection_cards: authenticated update permissive using user_id = @uid
+  R9 policy friendships_delete on friendships: anon delete permissive using requester_id = @uid or addressee_id = @uid
+  R10 policy friendships_delete_authenticated on friendships: authenticated delete permissive using requester_id = @uid or addressee_id = @uid
+  R11 policy friendships_insert on friendships: anon insert permissive check requester_id = @uid
+  R12 policy friendships_insert_authenticated on friendships: authenticated insert permissive check requester_id = @uid
+  R13 policy friendships_read on friendships: anon select permissive using requester_id = @uid or addressee_id = @uid
+  R14 policy friendships_read_authenticated on friendships: authenticated select permissive using requester_id = @uid or addressee_id = @uid
+  R15 policy friendships_update on friendships: anon update permissive using requester_id = @uid or addressee_id = @uid
+  R16 policy friendships_update_authenticated on friendships: authenticated update permissive using requester_id = @uid or addressee_id = @uid
+  R17 policy prices_read_all on price_cache: anon select permissive using true
+  R18 policy prices_read_all_authenticated on price_cache: authenticated select permissive using true
+  R19 policy profiles_read_all on profiles: anon select permissive using true
+  R20 policy profiles_read_all_authenticated on profiles: authenticated select permissive using true
+  R21 policy profiles_update_own on profiles: anon update permissive using id = @uid
+  R22 policy profiles_update_own_authenticated on profiles: authenticated update permissive using id = @uid
+  R23 policy scans_own on scan_sessions: anon all permissive using user_id = @uid
+  R24 policy scans_own_authenticated on scan_sessions: authenticated all permissive using user_id = @uid
+  R25 policy trades_insert on trade_offers: anon insert permissive check from_user_id = @uid
+  R26 policy trades_insert_authenticated on trade_offers: authenticated insert permissive check from_user_id = @uid
+  R27 policy trades_read on trade_offers: anon select permissive using from_user_id = @uid or to_user_id = @uid
+  R28 policy trades_read_authenticated on trade_offers: authenticated select permissive using from_user_id = @uid or to_user_id = @uid
+  R29 policy trades_update on trade_offers: anon update permissive using from_user_id = @uid or to_user_id = @uid
+  R30 policy trades_update_authenticated on trade_offers: authenticated update permissive using from_user_id = @uid or to_user_id = @uid
+  R31 policy wishlist_delete on wishlist_cards: anon delete permissive using user_id = @uid
+  R32 policy wishlist_delete_authenticated on wishlist_cards: authenticated delete permissive using user_id = @uid
+  R33 policy wishlist_insert on wishlist_cards: anon insert permissive check user_id = @uid
+  R34 policy wishlist_insert_authenticated on wishlist_cards: authenticated insert permissive check user_id = @uid
+  R35 policy wishlist_read_all on wishlist_cards: anon select permissive using true
+  R36 policy wishlist_read_all_authenticated on wishlist_cards: authenticated select permissive using true
+  R37 policy wishlist_update on wishlist_cards: anon update permissive using user_id = @uid
+  R38 policy wishlist_update_authenticated on wishlist_cards: authenticated update permissive using user_id = @uid
+  C1 check friendships_status_check on friendships: status is null or status in ('pending', 'accepted', 'declined')
+  C2 check collection_cards_quantity_check on collection_cards: quantity is null or quantity > 0
+  C3 check collection_cards_condition_check on collection_cards: condition is null or condition in ('mint', 'near_mint', 'excellent', 'good', 'lightly_played', 'played', 'poor')
+  C4 check wishlist_cards_priority_check on wishlist_cards: priority is null or priority >= 1 and priority <= 3
+  C5 check trade_offers_status_check on trade_offers: status is null or status in ('pending', 'accepted', 'declined', 'countered', 'cancelled')
+  C6 check scan_sessions_status_check on scan_sessions: status is null or status in ('processing', 'complete', 'failed')
+}
+
+properties {
+}

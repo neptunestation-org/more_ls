@@ -143,5 +143,10 @@
     "draw": 69,
     "repo": "franznean14/millennial-reign-app",
     "commit": "563174e9c38646cec5155e8fbb34d33eec2d11b3"
+  },
+  "draw70_pokescan.mls": {
+    "draw": 70,
+    "repo": "Steveibbo1986/pokescan",
+    "commit": "8bbe6509f435e96ab5599693d8022fc553dd4649"
   }
 }
