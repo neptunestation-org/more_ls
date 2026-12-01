@@ -21,9 +21,9 @@ from mls.compile.column import privileges
 from mls.compile.plan import Script
 from mls.identity import Adapter, get_adapter
 from mls.pg.model import SET_KEY, Database, Oracle, Row, eval_pred, holds
-from mls.props.effective import simple_fks
+from mls.props.effective import members_in, simple_fks
 from mls.spec.chain import levels
-from mls.spec.model import ARRAY_TYPES, CONTEXT_NOW, INT_RANGE, Spec
+from mls.spec.model import ARRAY_TYPES, CONTEXT_NOW, INT_RANGE, ColRef, Spec
 
 Outcome = str  # "filtered" | "ok" | "error"
 EXPECTED_SQLSTATES = ("23", "42501", "22")  # integrity, RLS/privilege, data exceptions
@@ -140,6 +140,15 @@ class ValueGen:
                        for lv in levels(spec, m.relation)[:1]} & self.user_cols
         self.user_ctx = adapter.user_context_name()
         self.chained = chained_columns(spec)
+        # #134: a check's membership keyed by a column (`collab_assignment(collab_id, assignment_id)`):
+        # most written rows take a pair of the relation's table, so that the test can hold
+        self.col_keyed: dict[str, list[tuple[str, str, str, str, str]]] = {}
+        for pol in spec.policies():
+            for m in members_in(pol.check, []) if pol.check is not None else []:
+                lv = levels(spec, m.relation)
+                if isinstance(m.key, ColRef) and isinstance(m.value, ColRef) and len(lv) == 1:
+                    self.col_keyed.setdefault(pol.table, []).append(
+                        (m.key.col, m.value.col, lv[0].table, lv[0].key, lv[0].value))
         self.array_labels = sorted(array_labels(spec))
         self.citexts = sorted({v for c in string_constants(spec) if c.isascii() for v in (c, c.lower(), c.upper())})
 
@@ -195,6 +204,10 @@ class ValueGen:
             if inc.table == table and pairs and self.rnd.random() < 0.7:
                 k, v = self.rnd.choice(pairs)
                 r[inc.columns[0]], r[inc.columns[1]] = k, v
+        for kc, vc, rt, rk, rv in self.col_keyed.get(table, []):
+            pairs = [(x[rk], x[rv]) for x in self.rows.get(rt, []) if x[rk] is not None and x[rv] is not None]
+            if pairs and self.rnd.random() < 0.7:
+                r[kc], r[vc] = self.rnd.choice(pairs)
         # D56: a hop row's key and a composed membership's value column mostly name a value of the
         # level before, so that chains actually connect
         for col, (src_table, src_col) in self.chained.get(table, {}).items():

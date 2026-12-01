@@ -224,6 +224,10 @@ union member the renderer does not cover.
   lapses, `admin_sessions(user_id) where now_between(-, expires_at)`); facts at the obligation's `ctx.now`, the oracle at
   the harness's (`Dataset.database`); refused as an inclusion target or a cardinality condition's set (`check.reads_now`),
   and in hops; fixture `specs.timed_grant_spec`, mutation `RELATION_CONDITION_DROPPED`.
+- D136 (#134): a policy's `check` may key a membership by a column (`collab_assignment(collab_id, assignment_id)`;
+  `policy_scope(.., check=True)` sets `member_col_key`; in_group still refused); always routed (`recursion.Use.const_key`)
+  to `mls_lookup_<R>(col)`, so no visibility policy (it would have to grant every row); the harness writes most rows
+  with a pair of the relation's table (`ValueGen.col_keyed`); fixture `specs.col_key_spec`, mutation `LOOKUP_KEY_DROPPED`.
 - D135 (#133): a policy's `check` may negate a membership of a column (`not authored(@uid, post_id)`; `policy_scope(..,
   check=True)`, `Scope.negated_col_ok`, `check.check_negated`; value column NOT NULL); `using` keeps the anti-join refusal;
   fixture `specs.not_own_spec`, mutation `MEMBER_NEGATION_DROPPED`.

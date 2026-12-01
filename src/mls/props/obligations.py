@@ -1048,6 +1048,15 @@ def relation_visibility_obligations(spec: Spec, only: set[tuple[str, str]] | Non
                         if cond is not None:
                             reach = enc.T(cond, "x", rel.table)
                             which += " that meet the relation's condition"
+                    elif lvl == 0 and isinstance(m.key, ColRef):  # #134: a check's column key, any value
+                        reach = TRUE
+                        if spec.tables[rel.table].columns[rel.key].nullable:
+                            reach = not_(col_null_var("x", rel.key))
+                        which = f"rows (the key is a column of the written row, so any {rel.key})"
+                        cond = condition(spec, m.relation)
+                        if cond is not None:
+                            reach = and_(reach, enc.T(cond, "x", rel.table))
+                            which += " that meet the relation's condition"
                     elif lvl == 0:
                         kv, kn = enc.term(m.key, "x", rel.table)
                         reach = and_(eq(col_value_var("x", rel.key), kv), not_(kn))  # #75: an unset key reaches none
@@ -1058,6 +1067,11 @@ def relation_visibility_obligations(spec: Spec, only: set[tuple[str, str]] | Non
                         if cond is not None:  # D61: only the rows the condition keeps are read
                             reach = and_(reach, enc.T(cond, "x", rel.table))
                             which += " that meet the relation's condition"
+                    elif isinstance(m.key, ColRef):  # #134: from any key, every row of the hop
+                        reach, which = TRUE, f"rows of {rel.table} (the key is a column of the written row)"
+                        if rel.where is not None:
+                            reach = and_(reach, enc.T(rel.where, "x", rel.table))
+                            which += " that meet the hop's condition"
                     else:
                         prev = hop_prefix(spec, m.relation, lvl)
                         reach = enc.T(Member(member=MemberBody(relation=prev, key=m.key, value=ColRef(col=rel.key))),

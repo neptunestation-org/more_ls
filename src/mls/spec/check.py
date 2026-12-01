@@ -99,8 +99,11 @@ class Scope:
 
 
 def policy_scope(table: str, check: bool = False) -> Scope:
-    return Scope("policy", table, cols=True, ctx=True, member=True, now_between=True, opaque=True,
-                 opaque_ctx=True, reject_negated_member=True, is_policy=True, negated_col_ok=check)
+    """A policy's predicate.  Its `check` tests the one row written and drives no scan, so it may
+    negate a membership of a column (#133) and key one by a column (#134,
+    `collab_assignment(collaboration_id, project_assignment_id)`); its `using` may do neither."""
+    return Scope("policy", table, cols=True, ctx=True, member=True, member_col_key=check, now_between=True,
+                 opaque=True, opaque_ctx=True, reject_negated_member=True, is_policy=True, negated_col_ok=check)
 
 
 def guard_scope(table: str) -> Scope:
@@ -583,9 +586,15 @@ class Checker:
                 return
             vt = self.term_type(m.value, scope, f"{path}.member.value")
             if isinstance(m.key, ColRef) and not scope.member_col_key:
-                self.err(f"{path}.member.key", "the membership key must be a context value or "
-                                               "constant (a column key is a per-row correlated "
-                                               "subquery)", "use {\"ctx\": name}")
+                if scope.is_policy:
+                    self.err(f"{path}.member.key", "a membership keyed by a column in a policy's using is a "
+                                                   "per-row correlated subquery and cannot be index-driven",
+                             "key it by a context value or constant, or move the test to the policy's check "
+                             "(an insert or update tests the written row only)")
+                else:
+                    self.err(f"{path}.member.key", "the membership key must be a context value or "
+                                                   "constant (a column key is a per-row correlated "
+                                                   "subquery)", "use {\"ctx\": name}")
             # #90: a constant value with a key that is no column: a fact of the caller alone, the
             # same for every row (Supabase's authorize('channels.delete'): the caller's role has it)
             const_value = isinstance(m.value, Const) and not isinstance(m.key, (ColRef, OldRef, NewRef)) \
@@ -647,7 +656,7 @@ class Checker:
                                "index-driven", "restate positively, or wrap it in an opaque block")
             kt = self.term_type(g.key, scope, f"{path}.in_group.key")
             vt = self.term_type(g.value, scope, f"{path}.in_group.value")
-            if isinstance(g.key, ColRef) and not scope.member_col_key:
+            if isinstance(g.key, ColRef) and (not scope.member_col_key or scope.is_policy):
                 self.err(f"{path}.in_group.key", "the in_group key must be a context value or "
                                                  "constant", "use {\"ctx\": name}")
             if not isinstance(g.value, (ColRef, OldRef, NewRef)):

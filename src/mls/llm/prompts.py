@@ -49,7 +49,10 @@ triggers, grants).  You never write SQL.
 - A negated member is allowed in a policy's "using" only when it reads no column of the row: its value
   is a constant, or absent (some value), e.g. {"not": {"member": {"relation": "suspended", "key": {"ctx":
   "uid"}}}}.  A policy's "check" may also negate one of a column (not one's own post: {"not": {"member":
-  {"relation": "authored", "key": {"ctx": "uid"}, "value": {"col": "post_id"}}}}).  Negated in_group is not allowed in policies.  Context values are not allowed in checks.
+  {"relation": "authored", "key": {"ctx": "uid"}, "value": {"col": "post_id"}}}}).  A member's key is a
+  context value or constant, except in a policy's "check", which may key it by a column of the written row
+  (a pilot names a collaboration of its own project: {"member": {"relation": "collab_assignment", "key":
+  {"col": "collab_id"}, "value": {"col": "assignment_id"}}}).  Negated in_group is not allowed in policies.  Context values are not allowed in checks.
 
 ## Relations (part of the schema: "relations": {name: relation})
 - {"table": t, "key": k, "value": v}   the (k, v) pairs of table t (the user, the group they belong to);

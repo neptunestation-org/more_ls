@@ -1807,10 +1807,11 @@ These are decisions, not gaps; `docs/design/DECISIONS.md` has the reasoning.
   it.  Any other function stays an opaque call.
 - **The fragment.**  No joins, subqueries, arithmetic or functions in predicates (a chain of
   lookups through keys is a composed relation, section 7).  Comparison
-  right-hand sides are context or constants; membership keys in policies are context or constants,
-  not columns; a negated
-  membership of a column is rejected in policies (it is an anti-join the planner cannot drive from an
-  index), and one that reads no column of the row (`not suspended(@uid, _)`, `not
+  right-hand sides are context or constants; membership keys in a policy's `using` are context or
+  constants, not columns, and a negated
+  membership of a column is rejected there (it is an anti-join the planner cannot drive from an
+  index); its `check` tests the one row written, so it may do both.  A negated membership that reads
+  no column of the row (`not suspended(@uid, _)`, `not
   restricted(@uid, 'comments')`) is allowed; `in_group` is not allowed in checks and transitions (it reads other tables).  Anything
   else is an `opaque` block, and its proofs are conditional.
 - **Names** of tables, columns and roles are case-sensitive and may mix case (`"userId"`), but

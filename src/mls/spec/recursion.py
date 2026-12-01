@@ -8,7 +8,9 @@ instead calls a SECURITY DEFINER helper owned by `mls_internal` (`compile/lookup
 the tables without the caller's policies, so its lookup is no step of the expansion.
 
 `routed(spec)` is the set of (policy table, relation) whose lookups go through a helper: those
-whose key is a constant (#48: the visibility policy would be `key = <constant>`, every row with
+whose key is a column of the written row (#134, a check's `collab_assignment(collab_id,
+assignment_id)`: any key at all, so no visibility policy could grant just the rows it reads), or a
+constant (#48: the visibility policy would be `key = <constant>`, every row with
 that key whoever asks, so a storefront's "is this product active" would list the active products
 of every shop; the helper answers without granting a row), those whose relation reads the
 policy's own table, then, in order of policy table and relation name,
@@ -26,7 +28,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from mls.spec.model import And, Const, Member, MemberBody, Not, Or, PolicyRule, Pred, Spec
+from mls.spec.model import And, ColRef, Const, Member, MemberBody, Not, Or, PolicyRule, Pred, Spec
 
 
 @dataclass(frozen=True)
@@ -37,7 +39,7 @@ class Use:
     relation: str
     tables: tuple[str, ...]   # the relation's levels' tables, base first
     reads_rows: bool    # a SELECT (or FOR ALL) policy's USING: a step of a later lookup's expansion
-    const_key: bool = False   # keyed by a constant, not a context value; or a set (#63), no key
+    const_key: bool = False   # keyed by a constant or (#134) a column, not a context value; or a set (#63), no key
 
 
 def members(p: Pred | None, out: list[MemberBody]) -> list[MemberBody]:
@@ -67,7 +69,7 @@ def uses(spec: Spec) -> list[Use]:
             for m in members(expr, []):
                 lv = tuple(lvl.table for lvl in levels(spec, m.relation))
                 out.append(Use(role, table, r.id, m.relation, lv, steps,
-                               m.key is None or isinstance(m.key, Const)))
+                               m.key is None or isinstance(m.key, (Const, ColRef))))
     return out
 
 

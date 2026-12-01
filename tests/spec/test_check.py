@@ -1444,3 +1444,19 @@ def test_a_list_context_value_is_tested_only_for_an_element_among_its_elements()
     sb = base()  # a token claim is JSON, not a Postgres array
     sb["identity"]["context"]["teams"] = {"source": "jwt.claims.teams", "type": "uuid", "array": True}
     assert [e.path for e in errors(sb) if "teams" in e.path] == ["$.identity.context.teams.array"]
+
+
+def test_a_policy_check_may_key_a_membership_by_a_column():
+    """#134: a policy's check tests the one row written, so a membership may be keyed by one of its
+    columns (`collab_assignment(collab_id, assignment_id)`); its using may not (a correlated
+    subquery driving the scan)."""
+    from tests.templates import specs
+
+    d = json.loads(specs.col_key_spec().model_dump_json(by_alias=True, exclude_none=True))
+    assert errors(d) == []
+    i = next(i for i, r in enumerate(d["rules"]) if r["id"] == "R3")
+    bad = copy.deepcopy(d)
+    bad["rules"][i]["using"] = {"member": {"relation": "collab_assignment", "key": {"col": "collab_id"},
+                                           "value": {"col": "assignment_id"}}}
+    assert has(errors(bad), f"$.rules[{i}].using.member.key", "in a policy's using is a per-row")
+

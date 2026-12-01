@@ -1662,3 +1662,47 @@ def array_dict() -> dict:
 
 def array_spec() -> Spec:
     return make(array_dict())
+
+
+COL_KEY = """mls 0.1
+identity session_setting { uid: app.uid uuid }
+roles member
+
+table collabs owned {
+  id int not null,
+  assignment_id int not null;
+  primary_key (id)
+}
+
+table pilots owned {
+  id bigint not null,
+  owner_id uuid not null,
+  collab_id int,
+  assignment_id int not null;
+  primary_key (id)
+}
+
+relation collab_assignment = collabs(id, assignment_id)
+
+rules {
+  R1 policy read_collabs on collabs: member select permissive using true
+  R2 policy start_pilot on pilots: member insert permissive check collab_id is null or collab_assignment(collab_id, assignment_id)
+  R3 policy own_pilots on pilots: member select permissive using owner_id = @uid
+  R4 policy drop_pilot on pilots: member delete permissive using owner_id = @uid
+}
+
+properties {
+  P1 must_allow pilots member insert: collab_assignment(collab_id, assignment_id)
+  P2 custom pilots member insert new: collab_id is null or collab_assignment(collab_id, assignment_id)
+}
+"""
+
+
+def col_key_spec() -> Spec:
+    """#134 (vision-coders' pilot records: a pilot names a collaboration of its own project): a
+    policy's check keys a membership by a column, `collab_assignment(collab_id, assignment_id)`,
+    which tests the one row written.  Any key may come up, so the lookup goes through the definer
+    helper; its mutation returns the values of every key, so a pilot may name any collaboration."""
+    from mls.spec.syntax import parse
+
+    return make(parse(COL_KEY).model_dump(mode="json", by_alias=True, exclude_none=True))

@@ -2808,3 +2808,29 @@ fragment's negation rule).**
 - *Tests:* `test_check.py` (accepted in check; refused in using; a nullable value column refused).
   Fixture `specs.not_own_spec`, mutation `MEMBER_NEGATION_DROPPED` (now dropping any negated
   membership's `not`: only one's own posts could be reported), caught on PG 15-18.
+
+**D136. A policy's check may key a membership by a column (#134).**
+
+- *Context:* takeover draw 71 (vision-coders, a civic-innovation platform on Supabase) has two
+  insert checks that tie the written row to another row through two of its own columns, e.g. a pilot
+  record names a collaboration of its own project assignment: `exists (select 1 from
+  collaboration_records cr where cr.id = collaboration_id and cr.project_assignment_id =
+  pilot_records.project_assignment_id)`. That is the membership `collab_assignment(collaboration_id,
+  project_assignment_id)` over `collaboration_records(id, project_assignment_id)`, keyed by a column.
+  Policies refused a column key because in `using` it is a per-row correlated subquery driving the
+  scan; invariants and goals already allowed it, so the encoding existed. A `with check` drives no
+  scan (the D135 argument).
+- *Decision (the user's choice):* a policy's `check` may key a membership by a column of the written
+  row; `using` keeps the refusal, now with its own message and the fix "move the test to the policy's
+  check". A hierarchy's `in_group` keeps a context or constant key everywhere in policies.
+- *Semantics and proofs:* unchanged; the encoder already reads a column key on the obligation's row.
+- *Compilation:* always routed to the relation's definer helper, `v = any ((select
+  mls_lookup_R(t.c))::type[])`, as a constant key is (D70): a caller's subquery would need a
+  visibility policy granting the rows of every key the written row may name, that is every row, so
+  none is added and no visibility obligation arises. The check then means the pair is a fact, read
+  without the caller's policies, as every routed lookup does. Mutation `LOOKUP_KEY_DROPPED`.
+- *Harness:* the value generator writes most rows of such a table with a (key, value) pair of the
+  relation's table (`ValueGen.col_keyed`), else a matching pair almost never comes up.
+- *Import:* the lifter still reads such an `exists` as opaque; widening it is an import shape.
+- *Tests:* `test_check.py` (accepted in check; refused in using). Fixture `specs.col_key_spec` (a
+  pilot names a collaboration of its own project), caught on PG 15-18.

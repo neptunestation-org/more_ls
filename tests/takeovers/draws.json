@@ -148,5 +148,10 @@
     "draw": 70,
     "repo": "Steveibbo1986/pokescan",
     "commit": "8bbe6509f435e96ab5599693d8022fc553dd4649"
+  },
+  "draw71_vision_coders.mls": {
+    "draw": 71,
+    "repo": "uvpraveenkumar0-cmd/vision-coders",
+    "commit": "75be116d8ebb882d1e0a4a2b76de42d2cc6c2aa0"
   }
 }

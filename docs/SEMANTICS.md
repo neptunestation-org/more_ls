@@ -60,8 +60,10 @@ table, key and value, and the proofs assume so.  Every predicate an obligation r
 relations alike, is evaluated at one `now`.
 
 Restrictions checked by the fragment checker: right-hand sides of comparisons are context or
-constants; membership keys are context or constants, not columns (no per-row correlated
-subqueries in policies), and a key read through an enum column is one of its labels;
+constants; membership keys in a policy's `using` are context or constants, not columns (no per-row
+correlated subqueries driving a scan), while its `check`, which tests the one row being written, may
+key a membership by a column of that row (`collab_assignment(collab_id, assignment_id)`), and a key
+read through an enum column is one of its labels;
 a negated membership whose value is a column is rejected in a policy's `using` (anti-join) unless
 inside an `opaque` block, and allowed in its `check`, which tests the one row being written (`not
 authored(@uid, post_id)`: not one's own post).  A negated membership that reads no column of the

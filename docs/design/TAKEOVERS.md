@@ -210,6 +210,7 @@ project's rules; it was not established policy by policy, as step 5 now does.
 | robinshop (12-01) | drawn 65 | Supabase JWT, S, a food bank's points shop: households read their own advances, members, scans and visits (a definer `my_household_id()`), admins (a definer `is_admin()` over `admins`) manage everything; 6 migrations (all 79 statements load) | 24, 0 | 9 / 0 | partly: 16 of 16 policies (both helpers as trusted-function context values, as draws 31, 42 and 57 read theirs), 13 of 24 CHECKs; 11 not: 4 `trim` (#128), 5 regex (#125), 2 first-of-month dates (#130) | 0 | 29 / 40 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
 | millennial-reign-app (12-01) | drawn 69 | Supabase JWT, M, a congregation's ministry records: members read their congregation, active business-witnessing participants write its calls, establishments and householders, elders read their congregation's records (definer helpers `is_elder`, `same_congregation`, `my_congregation_id`); 54 migrations (390 of 404 statements load) | 17, 1 | 42 / 0 | partly: 42 of 42 policies (memberships through calls, establishments and to-dos as composed relations, a to-do's own or its call's congregation as two chains), 11 of 17 CHECKs (5 after `smallint` to `int`); 7 not: 4 single-privilege tests with `@>` (a NULL element makes `= any` UNKNOWN under a NOT) and `<@` allowed values, a regex (#125), the profile self-update trigger (compares privilege sets less two pioneer kinds) | 0 | 53 / 60 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
 | pokescan (12-01) | drawn 70 | Supabase JWT, S, a trading-card collector's app: everyone reads profiles, collections, wishlists and prices; users write their own, and the two sides of a friendship or a trade read it; `schema.sql` then `rls.sql` (all 44 statements load) | 6, 0 | 15 / 0 | yes: 19 of 19 policies, 6 of 6 CHECKs (`is null or`) | 0 | 25 / 25 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
+| vision-coders (12-01) | drawn 71 | Supabase JWT, L, a civic-innovation hub: citizens file problems, government officers verify and allocate them, universities, faculty and student teams work the projects, industry funds and pilots them (definer helpers `auth_is_*()`, `auth_user_university_id()`, `auth_faculty_member_id()`, `auth_user_company_id()`); `docs/backend/schema/*.sql` by name, less the deprecated `01_phase0` and the test scripts (2,269 of 2,282 statements load) | 25, 35 | 153 / 0 | partly: 159 of 159 policies (helpers as trusted-function context values, the boolean ones `@auth_is_university = true`; project, milestone and pilot access as composed relations; a team member's teams through the row key, `team_members(student_id, id) . team_members(id, team_id)`; two insert checks keyed by a column after #134), 25 of 25 CHECKs (after `smallint` to `int`), 6 of 7 guard triggers (five affiliation guards and the users escalation guard as column guards and a restrictive insert check); 1 not: the problems tamper guard compares the nullable `citizen_id` with `<>` (a NULL edge) | 1 | 190 / 191 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
 
 Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 
@@ -285,15 +286,16 @@ Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 | 68 | harihartosuryaangestiono/Time-Travel-Design (d94a14a) | 2 | skipped (rule 1: 200 of 565 statements load; no script creates `organizations`, `expenses` or the other base tables, and no policy loads) |
 | 69 | franznean14/millennial-reign-app (563174e) | 15 | taken over (390 of 404 statements load; 41 eligible policies on 13 tables) |
 | 70 | Steveibbo1986/pokescan (8bbe650) | 7 | taken over (all 44 statements load; 15 eligible policies on 6 tables) |
+| 71 | uvpraveenkumar0-cmd/vision-coders (75be116) | 17 | taken over (2,269 of 2,282 statements load; 153 eligible policies on 36 tables) |
 
-Language closure after draw 70: **not met**.  Over the last 20 drawn takeovers (draws 38 to
-70), 899 / 1,022 objects are expressible as loaded (88.0%, 95% lower bound 81.8%); 3 of the 20 needed
-a language change (95% upper bound on the chance, 34%).  Draw 54 alone holds 245 of the 1,022: the
+Language closure after draw 71: **not met**.  Over the last 20 drawn takeovers (draws 39 to
+71), 1,083 / 1,207 objects are expressible as loaded (89.7%, 95% lower bound 83.1%); 4 of the 20 needed
+a language change (95% upper bound on the chance, 40%).  Draw 54 alone holds 245 of the 1,207: the
 share is pooled by object, so a large schema weighs as its rules do.  Pooled share
-over every drawn takeover, with the language as each found it: 2,337 / 2,603 (89.8%: 438 / 442,
+over every drawn takeover, with the language as each found it: 2,527 / 2,794 (90.4%: 438 / 442,
 47 / 47, 83 / 125, 41 / 41, 37 / 37, 33 / 40, 87 / 87, 53 / 97, 31 / 31, 36 / 36, 15 / 15, 66 / 66,
 34 / 34, 85 / 95, 14 / 14, 16 / 16, 31 / 32, 34 / 34, 55 / 80, 23 / 23, 16 / 23, 29 / 29, 125 / 128,
-9 / 9, 6 / 6, 22 / 22, 25 / 25, 26 / 26, 41 / 43, 26 / 26, 28 / 29, 27 / 31, 23 / 23, 177 / 245, 43 / 48, 10 / 10, 33 / 33, 89 / 111, 25 / 28, 38 / 38, 153 / 153, 29 / 40, 53 / 60, 25 / 25).  Draws 9 to 16 had
+9 / 9, 6 / 6, 22 / 22, 25 / 25, 26 / 26, 41 / 43, 26 / 26, 28 / 29, 27 / 31, 23 / 23, 177 / 245, 43 / 48, 10 / 10, 33 / 33, 89 / 111, 25 / 28, 38 / 38, 153 / 153, 29 / 40, 53 / 60, 25 / 25, 190 / 191).  Draws 9 to 16 had
 been loaded without the stock image's `extensions` and `storage`; re-run with them, only
 Egie-Ecommerce's schema changed (12 more policies load), and its row is the re-run's.
 

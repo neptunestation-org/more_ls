@@ -691,7 +691,7 @@ predicate; "col key" means the membership key may be a column instead of a conte
 
 | Predicate kind | `col` | `ctx` | `old`/`new` | `member` | col key | `in_group` | `now_between` | `opaque` | opaque with context |
 |---|---|---|---|---|---|---|---|---|---|
-| policy `using` / `check` | yes | yes | no | yes¹ | no | yes¹ | yes | yes | yes |
+| policy `using` / `check` | yes | yes | no | yes¹ | `check` only² | yes¹ | yes | yes | yes |
 | `check` rule | yes | no | no | no | – | no | no | yes | no |
 | `transition` rule | no | no | yes | no | – | no | no | no | no |
 | `column_rule.when` | yes | yes | no | yes | no | yes | yes | no | no |
@@ -708,6 +708,14 @@ post_id)` (anyone reports a post but their own).  A negated membership that read
 row is allowed anywhere: `not suspended(@uid, _)` (the caller has no value) or `not
 restricted(@uid, 'comments')` (the caller does not have that one).  A negated constant's or
 column's relation value column must be NOT NULL.
+
+² A `using` drives the scan of a read, update or delete, so its membership keys are context values
+or constants (an index on the relation's key serves the subquery once per statement).  A `check`
+tests the one row written, so it may key a membership by one of its columns:
+`check collab_id is null or collab_assignment(collab_id, assignment_id)` (a pilot names a
+collaboration of its own project).  Any key may come up, so such a lookup goes through the
+relation's definer helper, `mls_lookup_<R>(collab_id)`, as a constant key's does, and grants the
+caller no row of the relation.  A hierarchy's `in_group` keeps a context or constant key in both.
 
 A `check` rule cannot mention membership; that is what `inclusion` is for (and it compiles to
 a foreign key, which a CHECK cannot express soundly).
@@ -1716,7 +1724,8 @@ Classes of error, with the typical message:
   least one constant`;
 - **fragment**: `context values are not allowed in a check predicate`; `membership is not
   allowed in a check predicate`; `negated membership of a column in a policy's using is an
-  anti-join and cannot be ...`; `in_group is not allowed in a transition predicate`; `comparisons in policies must be
+  anti-join and cannot be ...`; `a membership keyed by a column in a policy's using is a per-row
+  correlated subquery and cannot be index-driven`; `in_group is not allowed in a transition predicate`; `comparisons in policies must be
   column op (context | constant)`; `old/new references are only allowed in transition
   predicates and in the ...`;
 - **structure**: `a select policy needs 'using'`; `an insert policy has no 'using' (no existing
