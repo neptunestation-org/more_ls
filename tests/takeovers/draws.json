@@ -83,5 +83,10 @@
   "draw": 51,
   "repo": "victorpru/jogo-futebol-completo",
   "commit": "57c327f"
+ },
+ "draw52_landlord_compliance.mls": {
+  "draw": 52,
+  "repo": "sailenceresw/landlord-compliance",
+  "commit": "b8b0975"
  }
 }

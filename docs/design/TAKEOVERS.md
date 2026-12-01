@@ -197,6 +197,7 @@ project's rules; it was not established policy by policy, as step 5 now does.
 | kotizz (12-01) | drawn 45 | Supabase JWT, M, rotating savings groups (a Haitian *sòl*): organizers and members through definer helpers, contributions and payouts, a free plan limited by two quota triggers (one draft or active group per organizer, five members per group, unless the organizer's plan is 'pro'); sixteen unnumbered scripts loaded by name (147 of 170 statements load: pg_cron and a byte-order mark keep some out) | 7, 27 | 0 / 0 | partly, then yes: every policy as imported, the CHECKs on two `smallint` columns after a schema change (`integer`) and on two unscaled `numeric` ones after another (`numeric(p, s)`), and the two quotas after one language change (a limit exempting the groups a set names: `not pro_users(organizer_id)`, and through `groups` for the members) | 1 (#127) | 41 / 43 (43 / 43 after it) | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
 | science.beach (12-01) | drawn 49 | Supabase JWT, S, a science forum: authors' own posts, comments, reactions and votes, published posts and their comments for anyone (signed out too), profiles and topic coves public; six migrations (187 of 249 statements load: a backfill and a later migration name `posts` and `reactions` outside the search path) | 9, 21 | 1 / 0 | yes: every policy as imported but one, the comment read (`exists` over posts whose `or` reads a status and the author), as `published_posts(post_id) or authored_posts(@uid, post_id)` with two relations on `posts`; the CHECK on the nullable `image_status` as `image_status is null or image_status in (..)` | 0 | 26 / 26 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
 | jogo-futebol-completo (12-01) | drawn 51 | Supabase JWT, S, a football management game: each user's own team and item draws, shared NPC tournament state (one row, id 'global'), winners written only by the administrator (an email claim compared with a constant); four unnumbered scripts loaded by name (all 66 statements load) | 6, 22 | 0 / 0 | partly: every policy as imported (the email claim a context value), six of seven CHECKs; the seventh, `char_length(trim(name))` between 1 and 80, calls `trim`, declined (#128, with LIKE and regular expressions) | 0 | 28 / 29 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
+| landlord-compliance (12-01) | drawn 52 | Supabase JWT, M, a UK lettings-compliance app: organisations and their members, landlords (a member's organisation's, or the landlord's own account), their properties, certificates and transactions through definer helpers that chain them, owners editing their organisation, a public waitlist; nine migrations (all 116 statements load) | 11, 16 | 4 / 0 | partly: every policy, the four helpers as composed relations (`memberships . landlords(organisation_id, id) . "properties"(landlord_id, id)`, and from `landlords(user_id, id)`), so all 16; 11 of 15 CHECKs (`bedrooms` after a schema change, `smallint` to `integer`; a one-letter regex as an `in` list; a `CASE` as an `or` of two `and`s); four call `trim` or a regex, declined (#128, #125) | 0 | 27 / 31 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
 
 Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 
@@ -253,14 +254,15 @@ Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 | 49 | moleculeprotocol/science.beach (6b5d2a1) | 7 | taken over (21 policies on 6 tables, 16 eligible on 5) |
 | 50 | YongilChoi/care.todak.ai.kr (7be8760) | 9 | skipped (rule 1: 30 of 30 statements load, but the eight conditional policies are on one table, `audio_files`; the other two are `true`) |
 | 51 | victorpru/jogo-futebol-completo (57c327f) | 3 | taken over (all 66 statements load; 16 eligible policies on 5 tables) |
+| 52 | sailenceresw/landlord-compliance (b8b0975) | 2 | taken over (all 116 statements load; 15 eligible policies on 10 tables) |
 
-Language closure after draw 51: **not met**.  Over the last 20 drawn takeovers (draws 17 to
-51), 711 / 760 objects are expressible as loaded (93.6%, 95% lower bound 88.4%); 4 of the 20 needed
+Language closure after draw 52: **not met**.  Over the last 20 drawn takeovers (draws 23 to
+52), 672 / 725 objects are expressible as loaded (92.7%, 95% lower bound 87.4%); 4 of the 20 needed
 a language change (95% upper bound on the chance, 40%).  Pooled share
-over every drawn takeover, with the language as each found it: 1,612 / 1,758 (91.7%: 438 / 442,
+over every drawn takeover, with the language as each found it: 1,639 / 1,789 (91.6%: 438 / 442,
 47 / 47, 83 / 125, 41 / 41, 37 / 37, 33 / 40, 87 / 87, 53 / 97, 31 / 31, 36 / 36, 15 / 15, 66 / 66,
 34 / 34, 85 / 95, 14 / 14, 16 / 16, 31 / 32, 34 / 34, 55 / 80, 23 / 23, 16 / 23, 29 / 29, 125 / 128,
-9 / 9, 6 / 6, 22 / 22, 25 / 25, 26 / 26, 41 / 43, 26 / 26, 28 / 29).  Draws 9 to 16 had
+9 / 9, 6 / 6, 22 / 22, 25 / 25, 26 / 26, 41 / 43, 26 / 26, 28 / 29, 27 / 31).  Draws 9 to 16 had
 been loaded without the stock image's `extensions` and `storage`; re-run with them, only
 Egie-Ecommerce's schema changed (12 more policies load), and its row is the re-run's.
 

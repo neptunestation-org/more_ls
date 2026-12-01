@@ -1,0 +1,221 @@
+mls 0.1
+comment 'imported by mls import from schema ''public'' on 2026-12-01: 11 tables (11 adopted, 0 observed), 17 policy and CHECK expressions lifted into the fragment, 4 opaque blocks; see the import notes for what was left out'
+
+identity supabase { uid: auth.uid uuid unset for anon }
+roles anon, authenticated
+
+enum certificate_type ('gas_safety', 'eicr', 'epc', 'other', 'hmo_licence', 'fire_risk_assessment', 'legionella_risk_assessment', 'deposit_protection', 'smoke_co_alarms', 'right_to_rent', 'tenant_information')
+enum certificate_status ('pending_review', 'confirmed', 'rejected')
+enum registration_status ('not_started', 'in_progress', 'ready', 'registered')
+enum member_role ('owner', 'staff')
+enum organisation_type ('agent', 'accountant', 'landlord')
+enum transaction_kind ('income', 'expense')
+
+table audit_log adopted {
+  id bigint not null default fresh,
+  organisation_id uuid,
+  actor uuid,
+  actor_email text,
+  action text not null,
+  record_table text,
+  record_id uuid,
+  created_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced', 'inlined function is_org_member(uuid) md5 4c92df0ecaf15faad8803aec42dc5f95')
+}
+
+table certificates adopted {
+  id uuid not null default fresh,
+  property_id uuid not null,
+  type enum certificate_type not null default 'other',
+  status enum certificate_status not null default 'pending_review',
+  issued_on date,
+  expires_on date,
+  certificate_number text,
+  epc_rating text,
+  file_path text,
+  file_name text,
+  confirmed_by uuid,
+  confirmed_at timestamp,
+  created_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced', 'inlined function can_access_property(uuid) md5 ea3076fdf6410194073fd515e59736fd')
+}
+
+table landlord_invites adopted {
+  token uuid not null default fresh,
+  landlord_id uuid not null,
+  email text not null,
+  created_by uuid,
+  created_at timestamp not null default @now,
+  accepted_at timestamp,
+  expires_at timestamp not null;
+  primary_key (token);
+  assume ('rls not_forced')
+}
+
+table landlords adopted {
+  id uuid not null default fresh,
+  organisation_id uuid not null,
+  user_id uuid,
+  full_name text not null,
+  email text,
+  phone text,
+  correspondence_address text,
+  is_company bool not null default false,
+  company_number text,
+  registration_status enum registration_status not null default 'not_started',
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced', 'inlined function is_org_member(uuid) md5 4c92df0ecaf15faad8803aec42dc5f95')
+}
+
+table memberships adopted {
+  organisation_id uuid not null,
+  user_id uuid not null,
+  role enum member_role not null default 'staff',
+  created_at timestamp not null default @now;
+  primary_key (organisation_id, user_id);
+  assume ('rls not_forced', 'inlined function is_org_member(uuid) md5 4c92df0ecaf15faad8803aec42dc5f95')
+}
+
+table organisations adopted {
+  id uuid not null default fresh,
+  name text not null,
+  type enum organisation_type not null,
+  plan text not null default 'free',
+  stripe_customer_id text,
+  created_at timestamp not null default @now;
+  primary_key (id);
+  unique (stripe_customer_id);
+  assume ('rls not_forced', 'inlined function is_org_member(uuid) md5 4c92df0ecaf15faad8803aec42dc5f95')
+}
+
+table "properties" adopted {
+  id uuid not null default fresh,
+  landlord_id uuid not null,
+  bedrooms int,
+  address_line1 text not null,
+  address_line2 text,
+  town text,
+  postcode text not null,
+  region_id text,
+  property_type text,
+  has_gas bool not null default true,
+  is_hmo bool not null default false,
+  tenancy_type text,
+  tenancy_start date,
+  registration_status enum registration_status not null default 'not_started',
+  registration_number text,
+  registered_on date,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now,
+  has_deposit bool not null default true;
+  primary_key (id);
+  assume ('rls not_forced', 'inlined function can_access_landlord(uuid) md5 28587a868f82de2a273e750e854d3be6')
+}
+
+table regions adopted {
+  id text not null,
+  name text not null,
+  opens_on date not null,
+  deadline date not null;
+  primary_key (id);
+  unique (name);
+  assume ('rls not_forced')
+}
+
+table reminders adopted {
+  id uuid not null default fresh,
+  organisation_id uuid not null,
+  target_type text not null,
+  target_id uuid not null,
+  type text not null,
+  due_on date not null,
+  recipient text,
+  sent_at timestamp,
+  error text,
+  created_at timestamp not null default @now;
+  primary_key (id);
+  unique (target_type, target_id, type, due_on);
+  assume ('rls not_forced', 'inlined function is_org_member(uuid) md5 4c92df0ecaf15faad8803aec42dc5f95')
+}
+
+table transactions adopted {
+  id uuid not null default fresh,
+  property_id uuid not null,
+  kind enum transaction_kind not null,
+  occurred_on date not null,
+  amount_pence int not null,
+  category text not null,
+  "description" text,
+  tax_quarter text not null,
+  receipt_path text,
+  created_by uuid,
+  created_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced', 'inlined function can_access_property(uuid) md5 ea3076fdf6410194073fd515e59736fd')
+}
+
+table waitlist adopted {
+  id uuid not null default fresh,
+  email text not null,
+  name text not null,
+  role text not null,
+  organisation text,
+  portfolio_size int,
+  wants_pilot bool not null default false,
+  note text,
+  ip_hash text,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+relation memberships = memberships(user_id, organisation_id)
+relation memberships_by_role = memberships(user_id, organisation_id) where role = 'owner'
+
+
+relation org_landlords = memberships . landlords(organisation_id, id)
+relation own_landlords = landlords(user_id, id)
+relation org_properties = memberships . landlords(organisation_id, id) . "properties"(landlord_id, id)
+relation own_properties = own_landlords . "properties"(landlord_id, id)
+
+rules {
+  X1 check properties_bedrooms_check on "properties": bedrooms is null or bedrooms >= 0 and bedrooms <= 50
+  X2 check certificates_epc_rating_check on certificates: epc_rating is null or epc_rating in ('A', 'B', 'C', 'D', 'E', 'F', 'G')
+  X3 check certificates_file_matches_kind on certificates: type in ('smoke_co_alarms', 'right_to_rent', 'tenant_information') and file_path is null or not type in ('smoke_co_alarms', 'right_to_rent', 'tenant_information') and not file_path is null
+  X4 check waitlist_ip_hash_check on waitlist: ip_hash is null or char_length(ip_hash) <= 128
+  X5 check waitlist_note_check on waitlist: note is null or char_length(note) <= 1000
+  X6 check waitlist_organisation_check on waitlist: organisation is null or char_length(organisation) <= 160
+  X7 check waitlist_portfolio_size_check on waitlist: portfolio_size is null or portfolio_size >= 0 and portfolio_size <= 100000
+  R1 policy audit_read on audit_log: authenticated select permissive using memberships(@uid, organisation_id)
+  R2 policy certificates_all on certificates: authenticated all permissive using org_properties(@uid, property_id) or own_properties(@uid, property_id) check org_properties(@uid, property_id) or own_properties(@uid, property_id)
+  R3 check certificates_check on certificates: status <> 'confirmed' or not confirmed_by is null and not confirmed_at is null
+  R4 policy invites_all on landlord_invites: authenticated all permissive using org_landlords(@uid, landlord_id) check org_landlords(@uid, landlord_id)
+  R5 policy landlords_delete on landlords: authenticated delete permissive using memberships(@uid, organisation_id)
+  R6 policy landlords_insert on landlords: authenticated insert permissive check memberships(@uid, organisation_id)
+  R7 policy landlords_read on landlords: authenticated select permissive using memberships(@uid, organisation_id) or user_id = @uid
+  R8 policy landlords_update on landlords: authenticated update permissive using memberships(@uid, organisation_id) or user_id = @uid
+  R9 column_rule landlords_authenticated_write on landlords: authenticated write company_number, correspondence_address, email, full_name, is_company, phone, registration_status
+  R10 policy memberships_read on memberships: authenticated select permissive using memberships(@uid, organisation_id)
+  R11 policy organisations_read on organisations: authenticated select permissive using memberships(@uid, id)
+  R12 policy organisations_update on organisations: authenticated update permissive using memberships_by_role(@uid, id)
+  R13 column_rule organisations_authenticated_write on organisations: authenticated write name
+  R14 policy properties_all on "properties": authenticated all permissive using org_landlords(@uid, landlord_id) or own_landlords(@uid, landlord_id) check org_landlords(@uid, landlord_id) or own_landlords(@uid, landlord_id)
+  R15 policy regions_read on regions: anon select permissive using true
+  R16 policy regions_read_authenticated on regions: authenticated select permissive using true
+  R17 check regions_check on regions: deadline > opens_on
+  R18 policy reminders_insert on reminders: authenticated insert permissive check memberships(@uid, organisation_id)
+  R19 policy reminders_read on reminders: authenticated select permissive using memberships(@uid, organisation_id)
+  R20 policy reminders_update on reminders: authenticated update permissive using memberships(@uid, organisation_id)
+  R21 check reminders_target_type_check on reminders: target_type in ('certificate', 'property', 'landlord')
+  R22 policy transactions_all on transactions: authenticated all permissive using org_properties(@uid, property_id) or own_properties(@uid, property_id) check org_properties(@uid, property_id) or own_properties(@uid, property_id)
+  R23 check transactions_amount_pence_check on transactions: amount_pence > 0
+  R24 check waitlist_role_check on waitlist: role in ('agent', 'accountant', 'landlord')
+}
+
+properties {
+}
