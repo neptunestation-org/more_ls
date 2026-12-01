@@ -1,0 +1,117 @@
+mls 0.1
+comment 'takeover draw 58: abialobrodzki/10x-notes at 2240e38, hand spec of what loads'
+
+identity supabase { uid: auth.uid uuid unset for anon }
+roles anon, authenticated
+
+enum goal_status_enum ('achieved', 'not_achieved', 'undefined')
+
+table llm_generations adopted {
+  id uuid not null default fresh,
+  note_id uuid,
+  user_id uuid,
+  model_name text not null,
+  generation_time_ms int not null,
+  tokens_used int,
+  status text not null,
+  error_message text,
+  created_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table notes adopted {
+  id uuid not null default fresh,
+  user_id uuid not null,
+  tag_id uuid not null,
+  original_content text not null,
+  summary_text text,
+  goal_status enum goal_status_enum,
+  suggested_tag text,
+  meeting_date date not null,
+  is_ai_generated bool not null default true,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table public_links adopted {
+  id uuid not null default fresh,
+  note_id uuid not null,
+  token uuid not null default fresh,
+  is_enabled bool not null default true,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  unique (note_id);
+  unique (token);
+  assume ('rls not_forced')
+}
+
+table tag_access adopted {
+  id uuid not null default fresh,
+  tag_id uuid not null,
+  recipient_id uuid not null,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  unique (tag_id, recipient_id);
+  assume ('rls not_forced')
+}
+
+table "tags" adopted {
+  id uuid not null default fresh,
+  user_id uuid not null,
+  name text not null,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+relation public_links = public_links(is_enabled, note_id)
+relation tag_access = tag_access(recipient_id, tag_id)
+relation notes = notes(user_id, id)
+relation "tags" = "tags"(user_id, id)
+relation shared_tag_with_notes = tag_access . notes(tag_id, id) . notes(id, tag_id)
+
+
+rules {
+  R1 policy allow_anon_insert_llm_generations on llm_generations: anon insert permissive check true
+  R2 policy allow_authenticated_insert_llm_generations on llm_generations: authenticated insert permissive check user_id = @uid
+  R3 policy llm_generations_select_user on llm_generations: authenticated select permissive using user_id = @uid
+  R4 check llm_generations_status_valid on llm_generations: status in ('success', 'failure')
+  R5 check llm_generations_time_non_negative on llm_generations: generation_time_ms >= 0
+  R6 policy allow_anon_read_public_notes on notes: anon select permissive using public_links(true, id)
+  R7 policy notes_delete_owner on notes: authenticated delete permissive using user_id = @uid
+  R8 policy notes_insert_owner on notes: authenticated insert permissive check user_id = @uid
+  R9 policy notes_select_authenticated on notes: authenticated select permissive using user_id = @uid or tag_access(@uid, tag_id)
+  R10 policy notes_update_owner on notes: authenticated update permissive using user_id = @uid
+  R11 check notes_original_content_max_length on notes: char_length(original_content) <= 5000
+  R12 policy allow_anon_read_enabled_public_links on public_links: anon select permissive using is_enabled = true
+  R13 policy public_links_delete_owner on public_links: authenticated delete permissive using notes(@uid, note_id)
+  R14 policy public_links_insert_owner on public_links: authenticated insert permissive check notes(@uid, note_id)
+  R15 policy public_links_select_owner on public_links: authenticated select permissive using notes(@uid, note_id)
+  R16 policy public_links_update_owner on public_links: authenticated update permissive using notes(@uid, note_id)
+  R17 policy tag_access_anon_delete on tag_access: anon delete permissive using false
+  R18 policy tag_access_anon_insert on tag_access: anon insert permissive check false
+  R19 policy tag_access_anon_select on tag_access: anon select permissive using false
+  R20 policy tag_access_anon_update on tag_access: anon update permissive using false
+  R21 policy tag_access_delete_owner on tag_access: authenticated delete permissive using "tags"(@uid, tag_id)
+  R22 policy tag_access_insert_owner on tag_access: authenticated insert permissive check true
+  R23 policy tag_access_select_recipient on tag_access: authenticated select permissive using recipient_id = @uid
+  R24 policy tags_anon_delete on "tags": anon delete permissive using false
+  R25 policy tags_anon_insert on "tags": anon insert permissive check false
+  R26 policy tags_anon_select on "tags": anon select permissive using false
+  R27 policy tags_anon_update on "tags": anon update permissive using false
+  R28 policy tags_delete_owner on "tags": authenticated delete permissive using user_id = @uid
+  R29 policy tags_insert_owner on "tags": authenticated insert permissive check user_id = @uid
+  R30 policy tags_select_authenticated on "tags": authenticated select permissive using user_id = @uid or shared_tag_with_notes(@uid, id)
+  R31 policy tags_update_owner on "tags": authenticated update permissive using user_id = @uid
+  C1 check notes_summary_text_max_length on notes: summary_text is null or char_length(summary_text) <= 2000
+  C2 check llm_generations_tokens_non_negative on llm_generations: tokens_used is null or tokens_used >= 0
+}
+
+properties {
+}

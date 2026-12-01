@@ -108,5 +108,10 @@
     "draw": 57,
     "repo": "dmehov-max/kalkulator",
     "commit": "c950c2ac3528150c7bb85d7572fa90682ac04535"
+  },
+  "draw58_10x_notes.mls": {
+    "draw": 58,
+    "repo": "abialobrodzki/10x-notes",
+    "commit": "2240e3847e1ae81f5e0ce1d9797f3b70b05c29ee"
   }
 }
