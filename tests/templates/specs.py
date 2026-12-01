@@ -1035,6 +1035,47 @@ def filtered_inclusion_base_spec() -> Spec:
     """#54: the same without the inclusion, the migration's starting point."""
     return filtered_inclusion_spec(with_rule=False)
 
+STAFF_SET = """mls 0.1
+identity session_setting { uid: app.uid uuid }
+roles member
+
+table staff adopted {
+  uid uuid not null;
+  primary_key (uid)
+}
+
+table orders adopted {
+  id bigint not null,
+  user_id uuid not null,
+  status text not null;
+  primary_key (id)
+}
+
+relation staff = staff(uid)
+
+rules {
+  R1 policy read_orders on orders: member select permissive using user_id = @uid or staff(@uid)
+  R2 policy staff_update on orders: member update permissive using staff(@uid) check staff(@uid)
+  R3 policy own_insert on orders: member insert permissive check user_id = @uid
+  R4 policy staff_delete on orders: member delete permissive using staff(@uid) and status = 'cancelled'
+}
+
+properties {
+  P1 must_allow orders member select: staff(@uid)
+  P2 custom orders member delete old: staff(@uid)
+}
+"""
+
+
+def staff_set_spec() -> Spec:
+    """#124 (cs308's `EXISTS (SELECT 1 FROM sales_managers WHERE uid = auth.uid())`, a role table of
+    one column): the user's own id among a set, `staff(@uid)`.  The role reads no row of `staff`
+    itself, so the set's helper must read it without the caller's policies; its mutation reads as
+    the caller, so a staff member is treated as no one."""
+    from mls.spec.syntax import parse
+
+    return make(parse(STAFF_SET).model_dump(mode="json", by_alias=True, exclude_none=True))
+
 def set_spec() -> Spec:
     """#63: team_tasks with a nullable `projects.public`.  `public_projects` is a set relation, the
     ids of the projects whose `public` is TRUE (NULL is UNKNOWN: not public), and `public_tasks`

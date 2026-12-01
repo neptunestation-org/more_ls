@@ -1197,6 +1197,21 @@ def test_a_column_among_a_session_list_lifts():
 
 
 
+
+def test_the_user_among_a_role_table_lifts_as_a_set():
+    """#124 (cs308's `EXISTS (SELECT 1 FROM sales_managers WHERE uid = auth.uid())`): an uncorrelated
+    EXISTS whose one filter puts the user's value on a key of the table is the user among the set of
+    that column's values; a filter on a column that is no key is not read."""
+    from tests.templates.specs import staff_set_spec
+
+    env = Env.of_spec(staff_set_spec())
+    r, _ = do("(EXISTS ( SELECT 1 FROM staff WHERE (staff.uid = (current_setting('app.uid'::text, true))::uuid)))",
+              env=env, table="orders")
+    assert r.kind == "lifted" and r.pred == {"member": {"relation": "staff", "value": {"ctx": "uid"}}}, r.reasons
+    r, _ = do("(EXISTS ( SELECT 1 FROM orders o WHERE (o.user_id = (current_setting('app.uid'::text, true))::uuid)))",
+              env=env, table="orders")
+    assert r.kind != "lifted", r.pred
+
 def test_a_constant_among_a_session_list_lifts():
     """#123 (stark-os's `'admin' = ANY(get_user_roles())`): a constant among the array context
     value's elements lifts as `has` with the constant, also under NOT."""

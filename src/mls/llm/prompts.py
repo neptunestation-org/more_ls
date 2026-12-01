@@ -67,7 +67,8 @@ triggers, grants).  You never write SQL.
   row without "where"); v is the primary key or a single-column unique column of t.  A row whose
   parent row meets a condition: {"table": "floors", "value": "id", "where": {"cmp": [{"col":
   "visibility"}, "<>", {"const": "private"}]}} as public_floors, read as {"member": {"relation":
-  "public_floors", "value": {"col": "floor_id"}}}, with no key.  A composed relation may start from
+  "public_floors", "value": {"col": "floor_id"}}}, with no key; the user among a table of users:
+  {"member": {"relation": "wardens", "value": {"ctx": "uid"}}}.  A composed relation may start from
   a set.  Not in inclusion rules, invariants, hierarchies or tenant_isolation.
 - {"of": R, "through": [{"table": t1, "key": k1, "value": v1}, ...]}   composed: (u, x) when (u, y) is a
   pair of the base relation R, a t1 row has k1 = y and v1 = x (and so on through each hop); 1 to 6

@@ -1305,6 +1305,12 @@ class Lifter:
                 # (`authorize('channels.delete')`: the caller's role holds that permission)
                 (key_col, key_term, _), (val_col, value_json, _) = ctx_keys[0], const_keys[0]
                 where = self.condition(rest, rel_table, sel.table_alias)
+            elif val_col is None and len(keys) == 1 and len(ctx_keys) == 1 and \
+                    frozenset((ctx_keys[0][0],)) in self.env.keys.get(rel_table, []):
+                # #124: no correlation, the user's own value on a key of the table: the user among a
+                # set (`EXISTS (SELECT 1 FROM staff WHERE uid = auth.uid())`, a role table)
+                key_col, key_term, (val_col, value_json, _) = None, None, ctx_keys[0]
+                where = self.condition(rest, rel_table, sel.table_alias)
             else:
                 (key_col, key_term), more = self.pick_key(keys)
                 # #63: no key filter: the parent rows that meet a condition, correlated on a key of their own

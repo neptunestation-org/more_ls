@@ -98,7 +98,8 @@ writers) is in `docs/design/archive/ROADMAP.md`, "Parallel track — Lean 4".
   oracle's `_set_null_ok`.
 - **Relations without a key (#63, D84)** are not transcribed: `Pred.member` takes a key.  A set is
   the relation with every fact's key a fixed constant, so the transcription is `Pred.member` with a
-  constant key and the set's row axiom, the untranscribed relation row axiom above.
+  constant key and the set's row axiom, the untranscribed relation row axiom above.  A membership
+  naming a context value (#124, `staff(@uid)`) is the same with the value a context term.
 - **Inclusions into a relation with a condition (#54, D86)** are not transcribed: `Relational.lean`'s
   inclusion is a foreign key onto every row of the target.  The triggers' at-commit check is the
   deferred inclusion's gap above with the relation's condition gap: the predicate is the same.

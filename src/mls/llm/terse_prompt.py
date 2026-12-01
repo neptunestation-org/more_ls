@@ -52,7 +52,8 @@ triggers, grants).  You never write SQL.
 - relation S = t(v) where p        a set, no key: the v of every row of t where p is TRUE (every row
   without p); v is the primary key or a single-column unique column of t.  A row whose parent row
   meets a condition: relation public_floors = floors(id) where visibility <> 'private', read as
-  public_floors(floor_id), with no key.  A composed relation may start from a set: relation
+  public_floors(floor_id), with no key; the user among a table of users, relation wardens =
+  wardens(user_id), read as wardens(@uid).  A composed relation may start from a set: relation
   public_rooms = public_floors . rooms(floor_id, id).  Not in inclusion rules, invariants,
   hierarchies or tenant_isolation.
 - relation C = R . t1(k1, v1) . t2(k2, v2)   composed: (u, x) when (u, y) is a pair of the base

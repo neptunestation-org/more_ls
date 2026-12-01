@@ -2716,3 +2716,24 @@ fragment's negation rule).**
   fixture `specs.role_list_spec`, mutation `CTX_ARRAY_FIRST_ONLY`, caught on PG 15-18.  The harness
   draws text lists from the constants the rules test them with, NULL among them.  Lean: the known gap
   of D130 covers it.
+
+**D132. The user among a set (#124).**
+
+- *Context:* takeover draw 34 (an e-commerce course project on Supabase) grants staff access by
+  `EXISTS (SELECT 1 FROM sales_managers WHERE uid = auth.uid())`, where `sales_managers`,
+  `product_managers` and `support_agents` hold only a `uid` column (6 of its 23 objects).  A relation
+  needs two different columns, and a set's membership named a row's column only, so "the user is in
+  this table" could not be stated even by hand.  A table of users per role is a common shape on any
+  Postgres.
+- *Decision:* a membership in a set may name a context value as its value: `{"member": {"relation":
+  "sales_managers", "value": {"ctx": "uid"}}}`, terse `sales_managers(@uid)`, in the scopes that read
+  context.  The encoding is the set's (`R(SET_KEY, v)` with `v` the context value's term), so the
+  obligations stay in the fragment; it compiles through the set's helper,
+  `(select auth.uid()) = any ((select mls_lookup_<R>())::uuid[])`, which reads the table without the
+  caller's policies, as every set's does.  A constant value is still refused.  Import reads an
+  uncorrelated `EXISTS` whose one filter puts a context value on a key of the table as this
+  membership, and keeps it as the caller's read only when the visibility obligation holds.
+- *Tests:* `test_check.py` (accepted in a policy, a constant refused), `test_lift.py` (the shape, and
+  a filter on a column that is no key not read); fixture `specs.staff_set_spec` (the role reads no row
+  of `staff` itself), mutation `SET_HELPER_INVOKER` (the helper as the caller: a staff member is
+  no one), caught on PG 15-18.

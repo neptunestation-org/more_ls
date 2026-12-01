@@ -474,9 +474,10 @@ not private".  The value must be the primary key or a single-column unique colum
 value is one row's; NULL in it, or a condition that is UNKNOWN, leaves the row out.  Without a
 condition the set is every row's key.  A set may be the base of a composed relation (the files of
 the collections that are not private, `shared_collections . collection_files(collection_id,
-file_id)`), whose memberships name no key either.  It is never a context value's, so its lookup
-always goes through a helper, as a constant key's does, and takes no argument:
-`v = any((select mls_lookup_<R>())::<type>[])`.  A visibility policy would grant every row the
+file_id)`), whose memberships name no key either.  The value may also be a context value: with
+`relation sales_managers = sales_managers(uid)` over a table of one column, `sales_managers(@uid)`
+reads "the user is a sales manager".  A set has no key, so its lookup always goes through a helper,
+as a constant key's does, and takes no argument: `v = any((select mls_lookup_<R>())::<type>[])`.  A visibility policy would grant every row the
 condition keeps to every role that reads it, while the helper grants none.  A set cannot be the
 target of an inclusion rule (a foreign key references a pair), a hierarchy's members or a
 `tenant_isolation` property's relation (both are per key), and an invariant cannot read one.

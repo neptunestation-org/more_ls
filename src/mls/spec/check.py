@@ -543,9 +543,14 @@ class Checker:
                     self.err(f"{path}.member.key", f"'{m.relation}' has no key (a set of "
                                                    f"{self.relation_ends(m.relation)[1][0]} values): a membership "
                                                    f"in it names only the value", f"remove the key: {m.relation}(col)")
-                if not isinstance(m.value, (ColRef, OldRef, NewRef)):
-                    self.err(f"{path}.member.value", "the membership value must be a column",
-                             "use {\"col\": name}")
+                if isinstance(m.value, CtxRef):  # #124: the user's own id among the set's, `staff(@uid)`
+                    if not scope.ctx:
+                        self.err(f"{path}.member.value", f"context values are not allowed in a {scope.name} "
+                                                         f"predicate (it must be a function of the row alone)",
+                                 "move the condition into a policy, or state it without context")
+                elif not isinstance(m.value, (ColRef, OldRef, NewRef)):
+                    self.err(f"{path}.member.value", "the membership value must be a column or a context value",
+                             "use {\"col\": name}, or {\"ctx\": name} for the user's own value")
                 if scope.name == "invariant":
                     self.err(f"{path}.member.relation", f"'{m.relation}' is a relation without a key; an "
                                                         f"invariant cannot read one (an update of its table's rows "

@@ -211,6 +211,9 @@ union member the renderer does not cover.
 - M4 (the LLM loop and evals): `src/mls/llm/CLAUDE.md`. Tests never call the API (`MLS_LLM_SCRIPT=<json>`
   or `ScriptedClient` replays answers); terse is the default, so tests that script JSON answers pass
   `syntax="json"` / `--syntax json`.
+- D132 (#124): a set membership may name a context value (`staff(@uid)`, a role table of one column; `check`'s set
+  branch), compiled through the set's helper; import reads an uncorrelated `EXISTS` whose one filter puts a context
+  value on a key (`Lifter.member`); fixture `specs.staff_set_spec`, mutation `SET_HELPER_INVOKER`.
 - D84 (#63): a relation may have no key, a set (`Relation.key`/`MemberBody.key` None, `chain.is_set`;
   value a single-column key), encoded with one key `tvl.SET_KEY`; always routed to a no-argument
   `mls_lookup_<R>()`; import reads keyless subqueries over a parent key as sets (`SET_ALIAS` marks the

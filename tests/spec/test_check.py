@@ -741,6 +741,18 @@ def test_a_set_relation_names_a_key_of_its_table_and_its_memberships_no_key():
     assert has(errors(d), f"$.properties[{len(d['properties']) - 1}].relation", "has no key; tenant isolation")
 
 
+
+def test_a_set_membership_may_name_the_users_own_value():
+    """#124: `staff(@uid)`, the user's id among a set (a role table of one column), in a policy; a
+    constant is still refused."""
+    from tests.templates import specs
+
+    d = json.loads(specs.staff_set_spec().model_dump_json(by_alias=True, exclude_none=True))
+    assert errors(d) == []
+    bad = copy.deepcopy(d)
+    bad["rules"][0]["using"] = {"member": {"relation": "staff", "value": {"const": "00000000-0000-0000-0000-000000000001"}}}
+    assert has(errors(bad), "$.rules[0].using.member.value", "a column or a context value")
+
 def test_array_columns_are_tested_by_a_constant_label():
     """#65: `has` takes an array column (text[], or enum[] of a declared type) and a text label, one
     of the enum's for an enum array; an array column compares with nothing, and needs an adopted
