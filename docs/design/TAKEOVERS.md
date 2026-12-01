@@ -166,6 +166,7 @@ project's rules; it was not established policy by policy, as step 5 now does.
 | andpay-platform (11-30) | drawn 25 | session settings on plain Postgres, M, a card fulfilment platform: six services' Prisma migrations in one database, a schema each (all 580 statements load on stock `postgres`, loaded as its superuser owner, the services' work roles without BYPASSRLS); restrictive reads by the caller's programs, a list the connection layer sets (`app.program_ids`), a vendor's batches, units and shipments (`app.vndr_id`), writes scoped to one program (`app.program_id`) | 59, 82 | 11 / 1 (the vendor's shipments, an EXISTS through two tables, written by hand as a composed relation) | yes, after one language change (a column among a list the session supplies: 10 policies) | 1 (#121) | 85 / 95 (95 / 95 after it) | 0 | 1 (#121) | 1 (#122: import crashes on a `--role` the database lacks) | not run (step 6 skipped) | — | steps 2–5 |
 | ai-marketing-agent (11-30) | drawn 27 | Supabase JWT, S, a marketing assistant: each table reached through the company its user owns, carousel slides two tables away; six migrations (92 of 111 statements load: 005 and 006 key `varchar(36)` columns to uuid ids, so the publishing and workspace tables and their 4 policies were never in force) | 13, 13 | 1 / — (an `IN` over a join, which import reads only inside an EXISTS) | yes, as is | 0 | 14 / 14 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
 | p023 (11-30) | drawn 28 | Supabase JWT, S, a meal and weight log: each user's own rows, meal items through their meal; a schema script and a storage script (all 54 statements load; 8 storage policies listed, not scored) | 5, 16 | 0 / — | yes, as is | 0 | 16 / 16 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
+| kalpana_latwade_ai_edu_tablet (11-30) | drawn 29 | Supabase JWT, S, a classroom app: a teacher's classes, topics and materials, students through class membership to published topics, quizzes, notebooks; 17 migrations (168 of 169 statements load: an index on a column no migration creates) | 10, 25 | 2 / — (import not fixed: a joined EXISTS with its condition on the hop's table; a teacher's read of quiz attempts through materials, which the caller's policies hide; two CHECKs on nullable columns listed, not imported) | partly: all but the join code's regular-expression CHECK (declined); the two chains, the two CHECKs (`c is null or c in (..)`) and the role-immutable trigger (a transition) by hand | 0 | 31 / 32 | 0 | 0 (#111) | 0 | not run (step 6 skipped) | — | steps 2–5 |
 
 Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 
@@ -199,12 +200,13 @@ Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 | 26 | BayTech-CSUMB/What-Can-We-Play-Today (c740e9a) | 1 | ineligible: 8 policies, all `true` |
 | 27 | anshvarshney20/ai-marketing-agent (9a4840a) | 1 | taken over (92 of 111 statements load; 12 eligible policies on 12 tables) |
 | 28 | knzexe/p023 (3307396) | 1 | taken over (all 54 statements load; 16 eligible policies on 5 tables) |
+| 29 | DevloperAnuj/kalpana_latwade_ai_edu_tablet (dea4a23) | 13 | taken over (168 of 169 statements load; 25 eligible policies on 10 tables) |
 
-Language closure after draw 28: **n = 2** (draws 27 and 28 needed no language change; draw 25 needed
+Language closure after draw 29: **n = 3** (draws 27 to 29 needed no language change; draw 25 needed
 one, a column among a list the session supplies), so the bound on the next drawn project needing one
-is 1 − 0.05^(1/2) = 78%.  Pooled share over the drawn takeovers, with the language as each found it:
-1,113 / 1,220 (91.2%: 438 / 442, 47 / 47, 83 / 125, 41 / 41, 37 / 37, 33 / 40, 86 / 86, 53 / 97,
-31 / 31, 36 / 36, 15 / 15, 66 / 66, 32 / 32, 85 / 95, 14 / 14, 16 / 16).  Draws 9 to 16 had
+is 1 − 0.05^(1/3) = 63%.  Pooled share over the drawn takeovers, with the language as each found it:
+1,144 / 1,252 (91.4%: 438 / 442, 47 / 47, 83 / 125, 41 / 41, 37 / 37, 33 / 40, 86 / 86, 53 / 97,
+31 / 31, 36 / 36, 15 / 15, 66 / 66, 32 / 32, 85 / 95, 14 / 14, 16 / 16, 31 / 32).  Draws 9 to 16 had
 been loaded without the stock image's `extensions` and `storage`; re-run with them, only
 Egie-Ecommerce's schema changed (12 more policies load), and its row is the re-run's.
 
@@ -441,11 +443,14 @@ upward:
    `extensions` schema on the search path with `uuid-ossp` and `pgcrypto`, the `storage` schema's
    tables and the `supabase_realtime` publication), in order, statement by statement, each in its
    own transaction; the statements that fail are run again, in order, in later passes until a pass
-   loads none.  What still fails was never in force and is not scored: the row lists how many
+   loads none, except a `DROP`: one that fails where it stands dropped nothing there, and run again
+   after the later migrations it would remove what they made (a script that clears old policies
+   before its tables exist), so it is reported and never run again.  What still fails was never in force and is not scored: the row lists how many
    statements, and the policies among them.  The takeover is of the database the migrations build.
    (Amended twice during draws 1–4: three of the first four eligible draws had migrations out of
    order, and none was complete, its tables partly made outside the migrations.  The rule applies
-   to every draw, earlier ones re-run under it.)
+   to every draw, earlier ones re-run under it.  The `DROP` exception was added at draw 29, whose
+   loader had otherwise removed 11 of its 25 policies.)
 2. its policies are dead: no role the application connects as is granted the tables;
 3. it is a copy of a project already run (same policies up to names).
 
