@@ -774,6 +774,31 @@ def test_a_cardinality_condition_reads_its_group_among_a_set():
     p["invariants"].append({"rule": "R5"})
     assert has(errors(bad), "$.properties[2].invariants[1].rule", "is no invariant")
 
+
+def test_a_relation_condition_may_say_when():
+    """#132: a base relation's condition may read the current time (`now_between(-, expires_at)`, a
+    grant that lapses); a hop's may not, and such a relation is no inclusion target and no set a
+    count reads, which time alone would change."""
+    from tests.templates import specs
+
+    d = json.loads(specs.timed_grant_spec().model_dump_json(by_alias=True, exclude_none=True))
+    assert errors(d) == []
+    bad = copy.deepcopy(d)
+    bad["tables"]["admin_sessions"]["columns"]["building_id"] = {"type": "bigint", "nullable": False}
+    bad["tables"]["admin_sessions"]["unique"] = [["user_id", "building_id"]]
+    bad["relations"]["session_building"] = {"table": "admin_sessions", "key": "user_id", "value": "building_id",
+                                            "where": d["relations"]["admin_unlocked"]["where"]}
+    bad["tables"]["buildings"]["columns"]["editor"] = {"type": "uuid", "nullable": False}
+    bad["rules"].append({"id": "I1", "kind": "inclusion", "name": "editor_has_session", "table": "buildings",
+                         "columns": ["editor", "id"], "relation": "session_building",
+                         "on_delete": "restrict", "deferred": True})
+    assert has(errors(bad), f"$.rules[{len(bad['rules']) - 1}].relation", "reads the current time")
+    bad = copy.deepcopy(d)
+    bad["rules"].append({"id": "C1", "kind": "cardinality", "name": "few", "table": "buildings", "group": "id",
+                         "parent": "buildings", "max": 1,
+                         "where": {"member": {"relation": "admin_unlocked", "value": {"col": "id"}}}})
+    assert has(errors(bad), f"$.rules[{len(bad['rules']) - 1}].where", "reads the current time")
+
 def test_array_columns_are_tested_by_a_constant_label():
     """#65: `has` takes an array column (text[], or enum[] of a declared type) and a text label, one
     of the enum's for an enum array; an array column compares with nothing, and needs an adopted

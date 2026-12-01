@@ -43,7 +43,8 @@ triggers, grants).  You never write SQL.
   to); k and v are different columns (a row with NULL in either is no pair), and the pair, or one
   of them, is the primary key or a unique constraint of t.  The owner of a row is one: relation owns_building = buildings(owner_id, id)
 - relation R = t(k, v) where p        only the rows of t where p is TRUE; p reads t's own columns and
-  constants only.  E.g. relation manager_of = building_staff(user_id, building_id) where role = 'manager'.
+  constants only, and now_between over them for a grant that lapses (where now_between(-, expires_at)).
+  E.g. relation manager_of = building_staff(user_id, building_id) where role = 'manager'.
   Not in invariants or hierarchies.  In a policy the key is a context value or a
   constant, never a column.  A constant key asks about the parent row's state: is the floor open? A
   relation keyed by the state column, text, bool or enum, read with a constant: relation

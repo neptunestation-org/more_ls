@@ -1,102 +1,107 @@
 {
- "draw17_sabaiapply.mls": {
-  "draw": 17,
-  "repo": "NikitaKuydin08/SabaiApply",
-  "commit": "e9051ed"
- },
- "draw23_v_6_bkpos.mls": {
-  "draw": 23,
-  "repo": "backupfadlan-afk/V.6-BKPOS",
-  "commit": "d234ff5"
- },
- "draw25_andpay_platform.mls": {
-  "draw": 25,
-  "repo": "bhupender-andpayments/andpay-platform",
-  "commit": "ce61413"
- },
- "draw27_ai_marketing_agent.mls": {
-  "draw": 27,
-  "repo": "anshvarshney20/ai-marketing-agent",
-  "commit": "9a4840a"
- },
- "draw29_kalpana_latwade_ai_edu_tablet.mls": {
-  "draw": 29,
-  "repo": "DevloperAnuj/kalpana_latwade_ai_edu_tablet",
-  "commit": "dea4a23"
- },
- "draw30_alexia_cognitive_core.mls": {
-  "draw": 30,
-  "repo": "wendrick1998/alexia-cognitive-core",
-  "commit": "785da88"
- },
- "draw31_stark_os.mls": {
-  "draw": 31,
-  "repo": "WeWatchWall/stark-os",
-  "commit": "2d71afc"
- },
- "draw32_cabjnu_website.mls": {
-  "draw": 32,
-  "repo": "thesamarpan-in/cabjnu-website",
-  "commit": "8ca58be"
- },
- "draw34_cs308_team9_ecommerce_app.mls": {
-  "draw": 34,
-  "repo": "Raamizkn/cs308-team9-ecommerce-app",
-  "commit": "32ad1a5"
- },
- "draw35_klin_ghana.mls": {
-  "draw": 35,
-  "repo": "PhilipTheBackendDeveloper/Klin-Ghana",
-  "commit": "ca98447"
- },
- "draw36_studio_lili.mls": {
-  "draw": 36,
-  "repo": "ar-conseil/studio-lili",
-  "commit": "da7a6f2"
- },
- "draw39_leetloop_dsa_mate.mls": {
-  "draw": 39,
-  "repo": "NIrmalpat3l/LeetLoop-DSA-MATE",
-  "commit": "1ddf866"
- },
- "draw40_agriconnect_liberia.mls": {
-  "draw": 40,
-  "repo": "Exploit-009/Agriconnect-Liberia",
-  "commit": "234a5e4"
- },
- "draw42_owner.mls": {
-  "draw": 42,
-  "repo": "elofavoritos-glitch/owner",
-  "commit": "d6b87be"
- },
- "draw45_kotizz.mls": {
-  "draw": 45,
-  "repo": "LlMrc/kotizz",
-  "commit": "c97a3b7"
- },
- "draw49_science_beach.mls": {
-  "draw": 49,
-  "repo": "moleculeprotocol/science.beach",
-  "commit": "6b5d2a1"
- },
- "draw51_jogo_futebol_completo.mls": {
-  "draw": 51,
-  "repo": "victorpru/jogo-futebol-completo",
-  "commit": "57c327f"
- },
- "draw52_landlord_compliance.mls": {
-  "draw": 52,
-  "repo": "sailenceresw/landlord-compliance",
-  "commit": "b8b0975"
- },
- "draw53_brave.mls": {
-  "draw": 53,
-  "repo": "2514-Aditi/Brave",
-  "commit": "fead573"
- },
- "draw54_praxa.mls": {
-  "draw": 54,
-  "repo": "horaciococodrilo-alt/PRAXA",
-  "commit": "704933f"
- }
+  "draw17_sabaiapply.mls": {
+    "draw": 17,
+    "repo": "NikitaKuydin08/SabaiApply",
+    "commit": "e9051ed"
+  },
+  "draw23_v_6_bkpos.mls": {
+    "draw": 23,
+    "repo": "backupfadlan-afk/V.6-BKPOS",
+    "commit": "d234ff5"
+  },
+  "draw25_andpay_platform.mls": {
+    "draw": 25,
+    "repo": "bhupender-andpayments/andpay-platform",
+    "commit": "ce61413"
+  },
+  "draw27_ai_marketing_agent.mls": {
+    "draw": 27,
+    "repo": "anshvarshney20/ai-marketing-agent",
+    "commit": "9a4840a"
+  },
+  "draw29_kalpana_latwade_ai_edu_tablet.mls": {
+    "draw": 29,
+    "repo": "DevloperAnuj/kalpana_latwade_ai_edu_tablet",
+    "commit": "dea4a23"
+  },
+  "draw30_alexia_cognitive_core.mls": {
+    "draw": 30,
+    "repo": "wendrick1998/alexia-cognitive-core",
+    "commit": "785da88"
+  },
+  "draw31_stark_os.mls": {
+    "draw": 31,
+    "repo": "WeWatchWall/stark-os",
+    "commit": "2d71afc"
+  },
+  "draw32_cabjnu_website.mls": {
+    "draw": 32,
+    "repo": "thesamarpan-in/cabjnu-website",
+    "commit": "8ca58be"
+  },
+  "draw34_cs308_team9_ecommerce_app.mls": {
+    "draw": 34,
+    "repo": "Raamizkn/cs308-team9-ecommerce-app",
+    "commit": "32ad1a5"
+  },
+  "draw35_klin_ghana.mls": {
+    "draw": 35,
+    "repo": "PhilipTheBackendDeveloper/Klin-Ghana",
+    "commit": "ca98447"
+  },
+  "draw36_studio_lili.mls": {
+    "draw": 36,
+    "repo": "ar-conseil/studio-lili",
+    "commit": "da7a6f2"
+  },
+  "draw39_leetloop_dsa_mate.mls": {
+    "draw": 39,
+    "repo": "NIrmalpat3l/LeetLoop-DSA-MATE",
+    "commit": "1ddf866"
+  },
+  "draw40_agriconnect_liberia.mls": {
+    "draw": 40,
+    "repo": "Exploit-009/Agriconnect-Liberia",
+    "commit": "234a5e4"
+  },
+  "draw42_owner.mls": {
+    "draw": 42,
+    "repo": "elofavoritos-glitch/owner",
+    "commit": "d6b87be"
+  },
+  "draw45_kotizz.mls": {
+    "draw": 45,
+    "repo": "LlMrc/kotizz",
+    "commit": "c97a3b7"
+  },
+  "draw49_science_beach.mls": {
+    "draw": 49,
+    "repo": "moleculeprotocol/science.beach",
+    "commit": "6b5d2a1"
+  },
+  "draw51_jogo_futebol_completo.mls": {
+    "draw": 51,
+    "repo": "victorpru/jogo-futebol-completo",
+    "commit": "57c327f"
+  },
+  "draw52_landlord_compliance.mls": {
+    "draw": 52,
+    "repo": "sailenceresw/landlord-compliance",
+    "commit": "b8b0975"
+  },
+  "draw53_brave.mls": {
+    "draw": 53,
+    "repo": "2514-Aditi/Brave",
+    "commit": "fead573"
+  },
+  "draw54_praxa.mls": {
+    "draw": 54,
+    "repo": "horaciococodrilo-alt/PRAXA",
+    "commit": "704933f"
+  },
+  "draw56_byustudyspots.mls": {
+    "draw": 56,
+    "repo": "crehks/IS401byustudyspots",
+    "commit": "e608175e399487cf5e1e09b92e34f2af0c3c8446"
+  }
 }

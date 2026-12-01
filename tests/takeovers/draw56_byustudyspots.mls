@@ -1,0 +1,313 @@
+mls 0.1
+comment 'takeover draw 56: crehks/IS401byustudyspots at e608175, hand spec of what loads (double precision as numeric, smallint as int)'
+
+identity supabase { uid: auth.uid uuid unset for anon; app_metadata_role: jwt.claims.app_metadata.role text optional unset for anon }
+roles anon, authenticated
+
+enum report_level ('low', 'medium', 'high')
+
+table BuildingHours adopted {
+  hours_id bigint not null default fresh,
+  building_id bigint not null,
+  special_date date,
+  open_time time,
+  close_time time,
+  is_closed bool not null default false,
+  day_of_week int,
+  note text;
+  primary_key (hours_id);
+  assume ('rls not_forced')
+}
+
+table Buildings adopted {
+  building_id bigint not null default fresh,
+  created_at timestamp not null default @now,
+  building_location text,
+  opening_hrs time,
+  closing_hrs time,
+  building_name text,
+  reservation_url text,
+  lat numeric(9, 6),
+  lng numeric(9, 6);
+  primary_key (building_id);
+  assume ('rls not_forced')
+}
+
+table Floors adopted {
+  floor_id bigint not null default fresh,
+  created_at timestamp not null default @now,
+  floor_number bigint,
+  building_id bigint;
+  primary_key (floor_id);
+  assume ('rls not_forced')
+}
+
+table ReportSpotStatus adopted {
+  report_id bigint not null default fresh,
+  spot_id bigint not null,
+  user_id bigint,
+  notes text,
+  created_at timestamp not null default @now,
+  was_available bool,
+  noise_level int;
+  primary_key (report_id);
+  assume ('rls not_forced')
+}
+
+table ResourceType adopted {
+  resource_type_id bigint not null default fresh,
+  created_at timestamp not null default @now,
+  resource_name text;
+  primary_key (resource_type_id);
+  assume ('rls not_forced')
+}
+
+table Resources adopted {
+  resource_id bigint not null default fresh,
+  resource_type_id bigint,
+  created_at timestamp not null default @now,
+  floor_id bigint,
+  resource_info text,
+  building_id bigint,
+  resource_location text,
+  deleted_at timestamp,
+  plan_key text,
+  plan_x numeric(5, 2),
+  plan_y numeric(5, 2);
+  primary_key (resource_id);
+  assume ('rls not_forced')
+}
+
+table SpotSubmission adopted {
+  submission_id bigint not null default fresh,
+  spot_name text not null default 'sample',
+  plan_key text,
+  ai_checked_at timestamp,
+  ai_reason text,
+  client_token text,
+  noise_level int not null,
+  plan_x numeric(5, 2),
+  plan_y numeric(5, 2);
+  primary_key (submission_id);
+  assume ('rls not_forced')
+}
+
+table SpotType adopted {
+  spot_type_id bigint not null default fresh,
+  created_at timestamp not null default @now,
+  type_name text;
+  primary_key (spot_type_id);
+  assume ('rls not_forced')
+}
+
+table StudySpot adopted {
+  spot_id bigint not null default fresh,
+  created_at timestamp not null default @now,
+  spot_type_id bigint,
+  building_id bigint,
+  floor_id bigint,
+  outlets bool,
+  capacity bigint,
+  spot_location text,
+  reservable bool,
+  group_type text,
+  plan_key text,
+  deleted_at timestamp,
+  noise_level text,
+  is_private bool,
+  lat numeric(9, 6),
+  lng numeric(9, 6),
+  plan_x numeric(5, 2),
+  plan_y numeric(5, 2);
+  primary_key (spot_id);
+  assume ('rls not_forced')
+}
+
+table User adopted {
+  user_id bigint not null default fresh,
+  auth_id uuid,
+  first_name text,
+  last_name text;
+  primary_key (user_id);
+  unique (auth_id);
+  assume ('rls not_forced')
+}
+
+table admin_codes adopted {
+  user_id uuid not null,
+  code_hash text not null,
+  failed int not null default 0,
+  locked_until timestamp;
+  primary_key (user_id);
+  assume ('rls not_forced')
+}
+
+table admin_sessions adopted {
+  user_id uuid not null,
+  expires_at timestamp not null;
+  primary_key (user_id);
+  assume ('rls not_forced')
+}
+
+table buildings adopted {
+  building_id text not null,
+  location text not null,
+  building_opens time not null,
+  building_closes time not null;
+  primary_key (building_id);
+  assume ('rls not_forced')
+}
+
+table floors adopted {
+  floor_id text not null,
+  building_id text not null,
+  floor_number int not null;
+  primary_key (floor_id, building_id);
+  unique (building_id, floor_number);
+  assume ('rls not_forced')
+}
+
+table spot_choice_events adopted {
+  event_id bigint not null default fresh,
+  created_at timestamp not null default @now,
+  seconds int not null;
+  primary_key (event_id);
+  assume ('rls not_forced')
+}
+
+table spot_reports adopted {
+  id bigint not null default fresh,
+  space_id bigint not null,
+  body text not null default 'sample',
+  self_noise enum report_level,
+  self_crowd enum report_level,
+  noise_level enum report_level,
+  crowd_level enum report_level,
+  was_available bool;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table spot_types adopted {
+  type_id text not null,
+  "description" text not null;
+  primary_key (type_id);
+  assume ('rls not_forced')
+}
+
+table study_spots adopted {
+  spot_id text not null,
+  spot_type_id text not null,
+  building_id text not null,
+  floor_id text not null,
+  spot_name text not null,
+  outlets bool not null default false,
+  capacity int not null,
+  location text not null,
+  reservable bool not null default false,
+  seat_type text not null;
+  primary_key (spot_id);
+  assume ('rls not_forced')
+}
+
+table user_reports adopted {
+  report_id uuid not null default fresh,
+  spot_id text not null,
+  user_id uuid not null default '00000000-0000-4000-8000-000000000001',
+  noise_level text not null,
+  crowd_levels text not null,
+  notes text not null default '',
+  time_reported timestamp not null;
+  primary_key (report_id);
+  assume ('rls not_forced')
+}
+
+table user_visits adopted {
+  id bigint not null default fresh,
+  user_id bigint not null,
+  visited_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table users adopted {
+  user_id uuid not null default fresh,
+  first_name text not null,
+  last_name text not null;
+  primary_key (user_id);
+  assume ('rls not_forced')
+}
+
+relation studyspot_by_deleted_at_plan_key = StudySpot(spot_id) where not plan_key is null and deleted_at is null
+relation studyspot_by_deleted_at_plan_key_spot_id = StudySpot(reservable, spot_id) where spot_id >= 1001 and spot_id <= 1025 or not plan_key is null and deleted_at is null
+relation user = User(auth_id, user_id)
+relation admin_unlocked = admin_sessions(user_id) where now_between(-, expires_at)
+relation study_spots_by_reservable = study_spots(spot_id) where not reservable = true
+
+
+rules {
+  R1 policy admin_all on BuildingHours: authenticated all permissive using @app_metadata_role = 'admin' and admin_unlocked(@uid)
+  R2 policy studybyu_read_hours on BuildingHours: anon select permissive using true
+  R3 policy studybyu_read_hours_authenticated on BuildingHours: authenticated select permissive using true
+  R4 policy admin_all on Buildings: authenticated all permissive using @app_metadata_role = 'admin' and admin_unlocked(@uid)
+  R5 policy studybyu_read_buildings on Buildings: anon select permissive using true
+  R6 policy studybyu_read_buildings_authenticated on Buildings: authenticated select permissive using true
+  R7 policy admin_all_select on Floors: authenticated select permissive using @app_metadata_role = 'admin' and admin_unlocked(@uid)
+  R8 policy admin_all_insert on Floors: authenticated insert permissive check @app_metadata_role = 'admin' and admin_unlocked(@uid)
+  R9 policy studybyu_read_reports on ReportSpotStatus: anon select permissive using spot_id >= 1001 and spot_id <= 1025 or studyspot_by_deleted_at_plan_key(spot_id)
+  R10 policy studybyu_read_reports_authenticated on ReportSpotStatus: authenticated select permissive using spot_id >= 1001 and spot_id <= 1025 or studyspot_by_deleted_at_plan_key(spot_id)
+  R11 policy studybyu_submit_report_guest on ReportSpotStatus: anon insert permissive check user_id = 1001 and studyspot_by_deleted_at_plan_key_spot_id(false, spot_id)
+  R12 policy studybyu_submit_report_user on ReportSpotStatus: authenticated insert permissive check (user_id = 1001 or user(@uid, user_id)) and studyspot_by_deleted_at_plan_key_spot_id(false, spot_id)
+  R13 policy admin_all on ResourceType: authenticated all permissive using @app_metadata_role = 'admin' and admin_unlocked(@uid)
+  R14 policy public_read_resource_types on ResourceType: anon select permissive using true
+  R15 policy public_read_resource_types_authenticated on ResourceType: authenticated select permissive using true
+  R16 policy admin_all on Resources: authenticated all permissive using @app_metadata_role = 'admin' and admin_unlocked(@uid)
+  R17 policy public_read_pinned_resources on Resources: anon select permissive using deleted_at is null and not plan_key is null
+  R18 policy public_read_pinned_resources_authenticated on Resources: authenticated select permissive using deleted_at is null and not plan_key is null
+  R19 policy admin_all on SpotType: authenticated all permissive using @app_metadata_role = 'admin' and admin_unlocked(@uid)
+  R20 policy admin_all on StudySpot: authenticated all permissive using @app_metadata_role = 'admin' and admin_unlocked(@uid)
+  R21 policy studybyu_read_spots on StudySpot: anon select permissive using true
+  R22 policy studybyu_read_spots_authenticated on StudySpot: authenticated select permissive using true
+  R23 policy studybyu_read_own_user on User: authenticated select permissive using auth_id = @uid
+  R24 policy user_own_row on User: authenticated select permissive using auth_id = @uid
+  R25 policy read_demo_buildings on buildings: anon select permissive using true
+  R26 policy read_demo_buildings_authenticated on buildings: authenticated select permissive using true
+  R27 policy read_demo_floors on floors: anon select permissive using true
+  R28 policy read_demo_floors_authenticated on floors: authenticated select permissive using true
+  R29 policy okr_choice_insert on spot_choice_events: anon insert permissive check true
+  R30 policy okr_choice_insert_authenticated on spot_choice_events: authenticated insert permissive check true
+  R31 column_rule spot_choice_events_anon_write on spot_choice_events: anon write seconds
+  R32 column_rule spot_choice_events_authenticated_write on spot_choice_events: authenticated write seconds
+  R33 check spot_choice_events_seconds_check on spot_choice_events: seconds >= 1 and seconds <= 3600
+  R34 policy read_demo_spot_types on spot_types: anon select permissive using true
+  R35 policy read_demo_spot_types_authenticated on spot_types: authenticated select permissive using true
+  R36 policy read_demo_spots on study_spots: anon select permissive using true
+  R37 policy read_demo_spots_authenticated on study_spots: authenticated select permissive using true
+  R38 check study_spots_capacity_check on study_spots: capacity >= 1 and capacity <= 8
+  R39 policy read_public_classroom_reports on user_reports: anon select permissive using true
+  R40 policy read_public_classroom_reports_authenticated on user_reports: authenticated select permissive using true
+  R41 policy submit_fictional_classroom_report on user_reports: anon insert permissive check user_id = '00000000-0000-4000-8000-000000000001' and study_spots_by_reservable(spot_id)
+  R42 policy submit_fictional_classroom_report_authenticated on user_reports: authenticated insert permissive check user_id = '00000000-0000-4000-8000-000000000001' and study_spots_by_reservable(spot_id)
+  R43 column_rule user_reports_anon_write on user_reports: anon write crowd_levels, noise_level, notes, spot_id
+  R44 column_rule user_reports_authenticated_write on user_reports: authenticated write crowd_levels, noise_level, notes, spot_id
+  R45 check user_reports_crowd_levels_check on user_reports: crowd_levels in ('low', 'medium', 'high')
+  R46 check user_reports_noise_level_check on user_reports: noise_level in ('low', 'medium', 'high')
+  R47 check user_reports_notes_check on user_reports: char_length(notes) <= 240
+  C1 check buildinghours_day_of_week_check on BuildingHours: day_of_week is null or day_of_week >= 0 and day_of_week <= 6
+  C2 check spotsubmission_noise_level_check on SpotSubmission: noise_level >= 1 and noise_level <= 3
+  C3 check buildings_coords_in_provo on Buildings: (lat is null and lng is null or not lat is null and not lng is null) and (lat is null or lat >= '40.240' and lat <= '40.262' and lng >= '-111.665' and lng <= '-111.635')
+  C4 check studyspot_coords_in_provo on StudySpot: (lat is null and lng is null or not lat is null and not lng is null) and (lat is null or lat >= '40.240' and lat <= '40.262' and lng >= '-111.665' and lng <= '-111.635')
+  C5 check studyspot_plan_pin_valid on StudySpot: (plan_x is null and plan_y is null or not plan_x is null and not plan_y is null) and (plan_x is null and plan_key is null or not plan_x is null and not plan_key is null) and (plan_x is null or plan_x >= 0 and plan_x <= 100 and plan_y >= 0 and plan_y <= 100)
+  C6 check resources_plan_pin_valid on Resources: (plan_x is null and plan_y is null or not plan_x is null and not plan_y is null) and (plan_x is null and plan_key is null or not plan_x is null and not plan_key is null) and (plan_x is null or plan_x >= 0 and plan_x <= 100 and plan_y >= 0 and plan_y <= 100)
+  C7 check reportspotstatus_noise_quiet_social on ReportSpotStatus: noise_level is null or noise_level in (1, 2)
+  C8 check spotsubmission_noise_quiet_social on SpotSubmission: noise_level in (1, 2)
+  C9 check spot_reports_noise_quiet_social on spot_reports: (noise_level is null or noise_level in ('low', 'medium')) and (self_noise is null or self_noise in ('low', 'medium'))
+  C10 check studyspot_noise_quiet_social on StudySpot: noise_level is null or noise_level in ('low', 'medium')
+  C11 check spotsubmission_plan_pin_valid on SpotSubmission: (plan_x is null and plan_y is null or not plan_x is null and not plan_y is null) and (plan_x is null and plan_key is null or not plan_x is null and not plan_key is null) and (plan_key is null or char_length(plan_key) >= 1 and char_length(plan_key) <= 20) and (plan_x is null or plan_x >= 0 and plan_x <= 100 and plan_y >= 0 and plan_y <= 100)
+  C12 check spotsubmission_ai_reason_len on SpotSubmission: ai_reason is null or char_length(ai_reason) <= 500
+  C13 check spotsubmission_client_token_len on SpotSubmission: client_token is null or char_length(client_token) >= 16 and char_length(client_token) <= 64
+  T1 transition protect_floors on Floors: (old.building_id is null and new.building_id is null or old.building_id = new.building_id) and (old.floor_number is null and new.floor_number is null or old.floor_number = new.floor_number)
+}
+
+properties {
+}

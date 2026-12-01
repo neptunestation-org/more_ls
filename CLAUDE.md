@@ -220,6 +220,10 @@ union member the renderer does not cover.
   `internal_reads` grants its tables); no invariant (`invariant_preserved` refuses it), unused by the proofs; the
   harness crowds one parent inside the set and one outside (`ValueGen.crowd`); fixture `specs.exempt_count_spec`,
   mutations `RELATION_CONDITION_DROPPED`, `CARDINALITY_WHERE_DROPPED`; Lean known gap.
+- D134 (#132): a base relation's `where` may use `now_between` (`check.relation_scope(.., now=True)`; a grant that
+  lapses, `admin_sessions(user_id) where now_between(-, expires_at)`); facts at the obligation's `ctx.now`, the oracle at
+  the harness's (`Dataset.database`); refused as an inclusion target or a cardinality condition's set (`check.reads_now`),
+  and in hops; fixture `specs.timed_grant_spec`, mutation `RELATION_CONDITION_DROPPED`.
 - D84 (#63): a relation may have no key, a set (`Relation.key`/`MemberBody.key` None, `chain.is_set`;
   value a single-column key), encoded with one key `tvl.SET_KEY`; always routed to a no-argument
   `mls_lookup_<R>()`; import reads keyless subqueries over a parent key as sets (`SET_ALIAS` marks the

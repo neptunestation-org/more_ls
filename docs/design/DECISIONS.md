@@ -2761,3 +2761,29 @@ fragment's negation rule).**
   tenants(id) where tier >= 2`), mutations `RELATION_CONDITION_DROPPED` (every tenant exempt) and
   `CARDINALITY_WHERE_DROPPED` (none), caught on PG 15-18. To make both reachable, the harness crowds
   counted rows into one parent inside the set and one outside (`ValueGen.crowd`).
+
+**D134. A relation's condition may say when (#132).**
+
+- *Context:* takeover draw 56 (BYU study spots, Supabase) guards seven admin policies with
+  `is_admin_unlocked()`: an 'admin' role claim and a row of `admin_sessions` (one per user) whose
+  `expires_at` is still in the future. A relation's condition read only its table's columns and
+  constants, so a grant that lapses could be written only as an opaque block. Time-limited grants
+  (sessions, invitations, temporary access) are a common, relational shape on any Postgres.
+- *Decision (the user's choice):* a base relation's `where` may use `now_between` over its own
+  table's columns: `relation admin_unlocked = admin_sessions(user_id) where now_between(-,
+  expires_at)`. A hop's `where` may not: the hop axioms and visibility policies would need the time
+  too, and no draw has asked for it.
+- *Semantics:* the facts are the rows whose condition is TRUE at the statement's `now`, the same
+  `ctx.now` every other predicate of the obligation reads, so `relation_row_axioms` needs no change
+  (the encoder's `now_between` clause already reads `ctx.now`). The subset axioms between a timed
+  relation and its untimed twin still hold at any one `now`. The compiler's subquery, helper and
+  visibility policy conjoin `(select now()) < expires_at` as they conjoin any condition.
+- *Refused:* such a relation as an inclusion target and as the set a cardinality condition reads.
+  Time alone would take a pair out, or change which groups count, with no write for a trigger to
+  refuse or check. Invariants and hierarchies already refuse any condition.
+- *Oracle:* `Dataset.database` evaluates a relation's condition at the harness's `now`; the value
+  generator draws timestamps a few days either side of it, so both lapsed and live rows meet the
+  policies.
+- *Tests:* `test_check.py` (accepted; refused as an inclusion target and in a cardinality condition).
+  Fixture `specs.timed_grant_spec` (admins edit buildings while their session is unexpired),
+  mutation `RELATION_CONDITION_DROPPED` (a lapsed session still grants), caught on PG 15-18.

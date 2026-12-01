@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from pydantic import ValidationError
 
 from mls.errors import ErrorSink, MlsError, SpecError
-from mls.spec.chain import is_set
+from mls.spec.chain import base_name, is_set
 from mls.spec.recursion import members
 from mls.spec.model import (
     MAX_HOPS, ComposedRelation, Relation,
@@ -112,10 +112,16 @@ def check_scope(table: str) -> Scope:
     return Scope("check", table, cols=True, opaque=True)
 
 
-def relation_scope(table: str) -> Scope:
+def relation_scope(table: str, now: bool = False) -> Scope:
     """A relation's condition (D61): the relation's own table's columns and constants, nothing
-    that depends on who asks or on other tables."""
-    return Scope("relation condition", table, cols=True)
+    that depends on who asks or on other tables; a base relation's may also say when (#132,
+    `now_between(-, expires_at)`, a grant that lapses)."""
+    return Scope("relation condition", table, cols=True, now_between=now)
+
+
+def reads_now(p) -> bool:
+    """Whether a predicate reads the current time (`now_between`)."""
+    return p is not None and '"now_between"' in p.model_dump_json(by_alias=True)
 
 
 def transition_scope(table: str) -> Scope:
@@ -1306,7 +1312,7 @@ class Checker:
                          f"'{rel.value}' the table's primary key, or give the relation a condition that "
                          f"fixes the key's other columns to one value each")
             if rel.where is not None:
-                self.pred(rel.where, relation_scope(rel.table), path + ".where")
+                self.pred(rel.where, relation_scope(rel.table, now=True), path + ".where")
 
     def check_hierarchies(self) -> None:
         for hname, h in self.spec.hierarchies.items():
@@ -1478,6 +1484,12 @@ class Checker:
             # free plan (the trigger reads the set when the row is written)
             self.pred(r.where, Scope("cardinality condition", r.table, cols=True, member=True), path + ".where")
             for m in members(r.where, []):
+                base = self.spec.relations.get(base_name(self.spec, m.relation)) \
+                    if self.base_resolves(m.relation) else None
+                if isinstance(base, Relation) and reads_now(base.where):  # #132
+                    self.err(path + ".where", f"'{m.relation}' reads the current time; a count by it would "
+                                              f"change as time passes, with no write to check",
+                             "count by a set whose condition does not use now_between")
                 if not (self.base_resolves(m.relation) and is_set(self.spec, m.relation)) \
                         or m.value != ColRef(col=r.group):
                     self.err(path + ".where", f"a cardinality condition may read a membership only as its group "
@@ -1522,6 +1534,12 @@ class Checker:
             self.err(path + ".relation", f"'{r.relation}' has no key; an inclusion rule is a foreign key "
                                          f"onto a pair of columns",
                      f"name a relation with a key on '{rel.table}', or a foreign key the schema keeps")
+            return
+        if reads_now(rel.where):  # #132: time alone would take a pair out, with no write to refuse
+            self.err(path + ".relation", f"'{r.relation}' has a condition that reads the current time; an "
+                                         f"inclusion into it would stop holding as time passes, with no "
+                                         f"write to refuse",
+                     "name a relation whose condition does not use now_between")
             return
         if rel.where is not None:
             # #54 (D86): not a foreign key, which references every row of its table, but constraint

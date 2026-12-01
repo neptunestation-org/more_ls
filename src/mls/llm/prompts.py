@@ -55,7 +55,8 @@ triggers, grants).  You never write SQL.
   k and v are different columns (a row with NULL in either is no pair), and the pair, or one of them,
   is the primary key or a unique constraint of t.  The owner of a row is one: {"table": "buildings", "key": "owner_id", "value": "id"}
 - {"table": t, "key": k, "value": v, "where": p}   only the rows of t where p is TRUE; p reads t's own
-  columns and constants only.  E.g. the managers: {"table": "building_staff", "key": "user_id",
+  columns and constants only, and now_between over them for a grant that lapses ({"now_between":
+  {"from": null, "until": {"col": "expires_at"}}}).  E.g. the managers: {"table": "building_staff", "key": "user_id",
   "value": "building_id", "where": {"cmp": [{"col": "role"}, "=", {"const": "manager"}]}}.  Not in
   invariants or hierarchies.  In a policy the key is a context value or a constant,
   never a column.  A constant key asks about the parent row's state: is the floor open? A relation
@@ -79,7 +80,7 @@ triggers, grants).  You never write SQL.
   "building_id"}, or through a membership table keyed by the pair, e.g. the users who share a
   building with a user: {"of": "staff_of", "through": [{"table": "building_staff", "key":
   "building_id", "value": "user_id"}]}.  A hop may add "where": a predicate on its own table's
-  columns and constants, as a base relation's, and then steps only through the rows it keeps.
+  columns and constants (no now_between), and then steps only through the rows it keeps.
   A hop may add "elements": true when its value is a text[] column: it steps to each element, e.g.
   the rooms tagged with a tag a user's building lists: {"of": "staff_of", "through": [{"table":
   "buildings", "key": "id", "value": "room_tags", "elements": true}, {"table": "rooms", "key": "tag",

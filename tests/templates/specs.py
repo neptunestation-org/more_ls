@@ -914,6 +914,17 @@ def enum_lookup_spec() -> Spec:
 
     return make(parse(ENUM_LOOKUP).model_dump(mode="json", by_alias=True, exclude_none=True))
 
+
+def timed_grant_spec() -> Spec:
+    """#132 (study spots' `is_admin_unlocked()`: an admin session row that has not expired): a set
+    whose condition reads the current time, `admin_sessions(user_id) where now_between(-,
+    expires_at)`.  The harness draws expiry times a few days either side of its now, so both lapsed
+    and live sessions meet the policies; the mutation drops the condition, so a lapsed session
+    still grants."""
+    from mls.spec.syntax import parse
+
+    return make(parse(TIMED_GRANT).model_dump(mode="json", by_alias=True, exclude_none=True))
+
 def org_base_spec() -> Spec:
     return make(org_base())
 
@@ -1122,6 +1133,36 @@ rules {
 
 properties {
   P1 must_allow profiles member select: profile_role(@uid, 'super_admin')
+}
+"""
+
+TIMED_GRANT = """mls 0.1
+identity session_setting { uid: app.uid uuid }
+roles member
+
+table admin_sessions adopted {
+  user_id uuid not null,
+  expires_at timestamp not null;
+  primary_key (user_id)
+}
+
+table buildings adopted {
+  id bigint not null,
+  name text not null;
+  primary_key (id)
+}
+
+relation admin_unlocked = admin_sessions(user_id) where now_between(-, expires_at)
+
+rules {
+  R1 policy read_buildings on buildings: member select permissive using admin_unlocked(@uid)
+  R2 policy edit_buildings on buildings: member update permissive using admin_unlocked(@uid) check admin_unlocked(@uid)
+  R3 policy own_session on admin_sessions: member select permissive using user_id = @uid
+}
+
+properties {
+  P1 must_allow buildings member select: admin_unlocked(@uid)
+  P2 custom buildings member update old: admin_unlocked(@uid)
 }
 """
 

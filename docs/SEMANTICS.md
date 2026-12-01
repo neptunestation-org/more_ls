@@ -53,9 +53,11 @@ one of its columns, is a primary key or unique constraint of the table (the owne
 `projects(owner_id, id)`, is the second case), or, for a relation with a condition, a key of the
 table lies within the pair and the columns the condition fixes to a constant (its conjuncts `c =
 const`): the pair is then unique among the rows the condition admits.  Its facts are the pairs of the stored rows; a
-relation with a condition (`where p`, over the table's own columns and constants) has the pairs
-of the stored rows for which `p` is TRUE, so they are among the facts of a relation without a
-condition over the same table, key and value, and the proofs assume so.
+relation with a condition (`where p`, over the table's own columns and constants, and the current
+time through `now_between`) has the pairs of the stored rows for which `p` is TRUE at the
+statement's `now`, so they are among the facts of a relation without a condition over the same
+table, key and value, and the proofs assume so.  Every predicate an obligation reads, policies and
+relations alike, is evaluated at one `now`.
 
 Restrictions checked by the fragment checker: right-hand sides of comparisons are context or
 constants; membership keys are context or constants, not columns (no per-row correlated

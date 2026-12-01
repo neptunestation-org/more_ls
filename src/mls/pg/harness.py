@@ -40,8 +40,8 @@ class Dataset:
         bare = Database({})
         for name, rel in spec.base_relations().items():
             rows = self.tables.get(rel.table, [])
-            if rel.where is not None:  # D61: the rows where the condition is TRUE
-                rows = [r for r in rows if eval_pred(rel.where, r, {}, bare) is True]
+            if rel.where is not None:  # D61: the rows where the condition is TRUE (#132: at this time)
+                rows = [r for r in rows if eval_pred(rel.where, r, {CONTEXT_NOW: self.now}, bare) is True]
             # #49: a row with NULL in the key or the value is no pair
             if rel.key is None:  # #63: a set's facts have the one key SET_KEY
                 rels[name] = {(SET_KEY, r[rel.value]) for r in rows if r[rel.value] is not None}

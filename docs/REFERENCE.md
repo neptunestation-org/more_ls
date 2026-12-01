@@ -424,10 +424,15 @@ org_admin = organization_members(userId, workspaceId) where role in ('OWNER', 'A
 pair `(k, v)` is in it when a row with that key and value exists and the predicate is TRUE for
 it; a predicate that is UNKNOWN (a NULL column) leaves the row out, as a SQL `WHERE` does.  The
 predicate reads the relation table's own columns and constants (comparisons, `in`, `is null`,
-`and`, `or`, `not`); no context value, membership, group, `now_between` or opaque block, since a
+`and`, `or`, `not`) and may say when, with `now_between` over the table's timestamp columns
+(`relation admin_unlocked = admin_sessions(user_id) where now_between(-, expires_at)`: a grant
+that lapses when its row expires); no context value, membership, group or opaque block, since a
 relation does not depend on who asks.  Such a relation may be the base of a composed relation and
 is used like any other in policies, goals, `must_allow`, `tenant_isolation` and `monotone_in`, and
-it may be the target of an inclusion rule (section 11.3, checked by triggers at commit).  It cannot
+it may be the target of an inclusion rule (section 11.3, checked by triggers at commit) unless its
+predicate reads the current time, which would take a pair out with no write to refuse; for the
+same reason a cardinality condition cannot read such a set.  A hop's `where` cannot use
+`now_between`.  It cannot
 be a hierarchy's members or appear in an invariant (an update of the row's other columns changes it).  The
 membership subquery is `select value from t where key = k and (<predicate>)`.
 
