@@ -395,6 +395,24 @@ its repository with probability one over the repository's matching files, so a p
 migration files is not favoured.  GitHub's counts are estimates, which skews the pick slightly; the
 log of every try (`--log`) is kept with the row.
 
+From draw 25 on, three changes make a try cheap, since search answers this account about two to
+four requests a minute and bisecting anew took about a dozen a try (draw 24: 26 tries, four hours).
+The slices are counted once into a table (`--build-table`, committed as `takeover_slices.jsonl` with
+its build date) and the index is drawn from its total (`--table`); the pick is uniform over the
+files as counted at the build.  The table built on 2026-11-30 holds 849,627 files in 1,218 slices,
+against search's own estimate of some 928,000 for the whole range (the slices' small counts are
+the closer).  Each try logs its slice's live count beside the table's, at no extra search; when a
+draw's slices sum more than 5% away from the table's, the table is rebuilt before the next draw.  Each
+repository's count is saved across draws (`--repo-files`).  And a try is first read in a clone of
+its repository, at no search (`--precheck`): one with fewer than five `create policy` statements, or
+naming fewer than three tables, cannot be eligible and is rejected before its count is searched.
+Rejecting such tries leaves the draw uniform over the repositories that pass, which hold every
+eligible one, so the pooled draws are drawn as before; what changes is that those repositories are
+no longer logged as ineligible draws.  Checked against draws 1 to 24: every eligible draw passes,
+and six of the eleven ineligible ones fail.  The count itself stays search's: a clone
+holds more matching files than search indexes (19 of draw 24's 21 repositories, up to 11 against 3),
+and the pick is among the files search indexes.
+
 - **Seed**: `6e1c86900d8e979c8dac6dc21122d538f9a383d0`, the commit that fixed this protocol, chosen before any draw.  It is never
   changed; a new seed starts a new series, and draws from two series are not pooled.
 - **Eligible**: at least five policies, on at least three tables, that give a role without BYPASSRLS
