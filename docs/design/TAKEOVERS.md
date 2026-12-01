@@ -234,9 +234,10 @@ Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 | 47 | shekar2280/dispatch-ai (94ff75d) | 13 | skipped (rule 1: no eligible policy loads; the documented baseline `schemas/schema.sql` loads 176 of 178 statements, its 14 policies give `service_role` every row, and the two with a condition call `private.current_org_id()`, a schema it never creates) |
 | 48 | Armib20/ram (c4c81a5) | 22 | skipped (rule 1: no eligible policy; its three scripts' policies are all `using (true) with check (true)`, so none was loaded) |
 | 49 | moleculeprotocol/science.beach (6b5d2a1) | 7 | taken over (21 policies on 6 tables, 16 eligible on 5) |
+| 50 | YongilChoi/care.todak.ai.kr (7be8760) | 9 | skipped (rule 1: 30 of 30 statements load, but the eight conditional policies are on one table, `audio_files`; the other two are `true`) |
 
-Language closure after draw 49: **n = 1** (draw 49 needed no language change, draws 46 to 48 were
-skipped; draw 45 needed one), at 26 / 26.  Pooled share
+Language closure after draw 50: **n = 1** (draw 49 needed no language change, draws 46 to 48 and 50
+were skipped; draw 45 needed one), at 26 / 26.  Pooled share
 over every drawn takeover, with the language as each found it: 1,584 / 1,729 (91.6%: 438 / 442,
 47 / 47, 83 / 125, 41 / 41, 37 / 37, 33 / 40, 87 / 87, 53 / 97, 31 / 31, 36 / 36, 15 / 15, 66 / 66,
 34 / 34, 85 / 95, 14 / 14, 16 / 16, 31 / 32, 34 / 34, 55 / 80, 23 / 23, 16 / 23, 29 / 29, 125 / 128,
