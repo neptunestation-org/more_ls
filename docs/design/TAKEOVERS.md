@@ -229,8 +229,9 @@ Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 | 43 | 1st-Petaling-Jaya-Boys-Brigade/1stPetalingJayaBoys-Brigade- (d7bf7be) | 2 | skipped (rule 1: one eligible policy loads; 324 of 462 statements load, the migrations never create `bb_members`, `bb_config`, `bb_orders`, `bb_tasks` and the other tables their policies govern; what loads is four `false` policies and `active = true` on stories) |
 | 44 | kazumasaxx/pg (fa958eb) | 4 | skipped (rule 1: three eligible policies load, on one table; 37 of 40 statements load, the rest restate policies an earlier migration made; the other six policies are `true`) |
 | 45 | LlMrc/kotizz (c97a3b7) | 3 | taken over (147 of 170 statements load; 26 eligible policies on 7 tables) |
+| 46 | Libbyjane35/Triqu (d34139b) | 5 | skipped (rule 1: no policy loads; 97 of 223 statements load, the migrations never create `schools`, `classes`, `user_profiles`, `questions` or the other tables their policies govern) |
 
-Language closure after draw 45: **n = 0**: draw 45 needed one, a limit exempting the groups a set
+Language closure after draw 46: **n = 0** (draw 46 was skipped): draw 45 needed one, a limit exempting the groups a set
 names (the seven draws before it, 35 to 40 and 42, had needed none, at 242 / 245).  Pooled share
 over every drawn takeover, with the language as each found it: 1,558 / 1,703 (91.5%: 438 / 442,
 47 / 47, 83 / 125, 41 / 41, 37 / 37, 33 / 40, 87 / 87, 53 / 97, 31 / 31, 36 / 36, 15 / 15, 66 / 66,
