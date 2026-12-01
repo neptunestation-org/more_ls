@@ -158,6 +158,8 @@ class Encoder:
     array_labels: dict[tuple[str, str], set[str]] = field(default_factory=dict)
     # #121: array context value -> the (row, table, column) values a `has` tested against it
     ctx_elements: dict[str, set[tuple[str, str, str]]] = field(default_factory=dict)
+    # #123: array context value -> the constants a `has` tested against it
+    ctx_consts: dict[str, set] = field(default_factory=dict)
     # #83: the role the formula speaks for (#98: a context value says per role whether it is set)
     role: str | None = None
     # #98: the diff's common null flag of a context value whose availability differs between the versions
@@ -288,9 +290,13 @@ class Encoder:
             arr, elem = p.has
             a, an = self.term(arr, row, table)
             v, vn = self.term(elem, row, table)
-            name = elem.col if isinstance(elem, ColRef) else elem.old if isinstance(elem, OldRef) else elem.new
-            r = row if isinstance(elem, ColRef) else "old" if isinstance(elem, OldRef) else "new"
-            self.ctx_elements.setdefault(arr.ctx, set()).add((r, table, name))
+            if isinstance(elem, Const):  # #123: `'admin' = any(@roles)`, interned with the list's element type
+                self.const_types.setdefault(elem.const, set()).add(self.spec.identity.context[arr.ctx].type)
+                self.ctx_consts.setdefault(arr.ctx, set()).add(elem.const)
+            else:
+                name = elem.col if isinstance(elem, ColRef) else elem.old if isinstance(elem, OldRef) else elem.new
+                r = row if isinstance(elem, ColRef) else "old" if isinstance(elem, OldRef) else "new"
+                self.ctx_elements.setdefault(arr.ctx, set()).add((r, table, name))
             has, empty = ARRAY_HAS(a, v), ARRAY_EMPTY(a)
             # TRUE: an element equals the value.  FALSE: the array is empty, or the value is set, no
             # element equals it and none is NULL.  UNKNOWN otherwise (a NULL array, value or element)

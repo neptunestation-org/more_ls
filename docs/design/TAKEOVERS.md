@@ -168,6 +168,7 @@ project's rules; it was not established policy by policy, as step 5 now does.
 | p023 (11-30) | drawn 28 | Supabase JWT, S, a meal and weight log: each user's own rows, meal items through their meal; a schema script and a storage script (all 54 statements load; 8 storage policies listed, not scored) | 5, 16 | 0 / — | yes, as is | 0 | 16 / 16 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
 | kalpana_latwade_ai_edu_tablet (11-30) | drawn 29 | Supabase JWT, S, a classroom app: a teacher's classes, topics and materials, students through class membership to published topics, quizzes, notebooks; 17 migrations (168 of 169 statements load: an index on a column no migration creates) | 10, 25 | 2 / — (import not fixed: a joined EXISTS with its condition on the hop's table; a teacher's read of quiz attempts through materials, which the caller's policies hide; two CHECKs on nullable columns listed, not imported) | partly: all but the join code's regular-expression CHECK (declined); the two chains, the two CHECKs (`c is null or c in (..)`) and the role-immutable trigger (a transition) by hand | 0 | 31 / 32 | 0 | 0 (#111) | 0 | not run (step 6 skipped) | — | steps 2–5 |
 | alexia-cognitive-core (12-01) | drawn 30 | Supabase JWT, S, an assistant's memory: each user's own conversations, messages through them, documents, memories, model logs and caches; three migrations (79 of 86 statements load: `cognitive_clusters` is never created, so its 4 policies never load, and 2 policies already exist) | 9, 28 | 10 / — (import not fixed: `auth.uid()::text = user_id::text` on a uuid column; the same against a text column; two CHECKs on nullable columns listed, not imported) | yes, as is: the uuid ones as `user_id = @uid`, the text ones against a second context value, the token's `sub` claim as text (the same string while the auth service writes ids in canonical form, as it does) | 0 | 34 / 34 | 0 | 0 (#111) | 0 | not run (step 6 skipped) | — | steps 2–5 |
+| stark-os (12-01) | drawn 31 | Supabase JWT, M, a Kubernetes-like cluster manager: nodes, pods, packs, services, namespaces, secrets; roles from the token's `app_metadata.roles` through `get_user_roles()` (25 objects: `'admin' = ANY(get_user_roles())`, `&&` a role list), from `users.roles` (10), or by owner; 43 migrations (all 578 statements load) | 18, 76 | 35 / — (import not fixed: the token's role list read through helpers; `users.roles` read in an EXISTS) | yes, after one language change (a constant among a list the session supplies), on `trusted_function` with `auth.uid` and `get_user_roles` as the functions; `users.roles` through a hop to each element; a user's own roles unchanged unless an admin as a column guard (a NULL role with no admin is UNKNOWN there and lets the change through, where the policy refuses it) | 1 (#123) | 55 / 80 (80 / 80 after it) | 0 | 0 (#111) | 0 | not run (step 6 skipped) | — | steps 2–5 |
 
 Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 
@@ -203,12 +204,13 @@ Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 | 28 | knzexe/p023 (3307396) | 1 | taken over (all 54 statements load; 16 eligible policies on 5 tables) |
 | 29 | DevloperAnuj/kalpana_latwade_ai_edu_tablet (dea4a23) | 13 | taken over (168 of 169 statements load; 25 eligible policies on 10 tables) |
 | 30 | wendrick1998/alexia-cognitive-core (785da88) | 2 | taken over (79 of 86 statements load; 27 eligible policies on 9 tables) |
+| 31 | WeWatchWall/stark-os (2d71afc) | 9 | taken over (all 578 statements load; 43 eligible policies on 18 tables) |
 
-Language closure after draw 30: **n = 4** (draws 27 to 30 needed no language change; draw 25 needed
-one, a column among a list the session supplies), so the bound on the next drawn project needing one
-is 1 − 0.05^(1/4) = 53%.  Pooled share over the drawn takeovers, with the language as each found it:
-1,181 / 1,289 (91.6%: 438 / 442, 47 / 47, 83 / 125, 41 / 41, 37 / 37, 33 / 40, 87 / 87, 53 / 97,
-31 / 31, 36 / 36, 15 / 15, 66 / 66, 34 / 34, 85 / 95, 14 / 14, 16 / 16, 31 / 32, 34 / 34).  Draws 9 to 16 had
+Language closure after draw 31: **n = 0**: draw 31 needed one, a constant among a list the session
+supplies (draws 27 to 30 had needed none).  Pooled share over the drawn takeovers, with the language as
+each found it: 1,236 / 1,369 (90.3%: 438 / 442, 47 / 47, 83 / 125, 41 / 41, 37 / 37, 33 / 40, 87 / 87,
+53 / 97, 31 / 31, 36 / 36, 15 / 15, 66 / 66, 34 / 34, 85 / 95, 14 / 14, 16 / 16, 31 / 32, 34 / 34,
+55 / 80).  Draws 9 to 16 had
 been loaded without the stock image's `extensions` and `storage`; re-run with them, only
 Egie-Ecommerce's schema changed (12 more policies load), and its row is the re-run's.
 

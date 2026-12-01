@@ -240,8 +240,13 @@ class ValueGen:
             elif a == "optional" and self.rnd.random() < 0.25:
                 ctx[name] = None  # #75: a caller who lacks it (a signed-out visitor)
             elif cv.array:  # #121: up to three elements of the pool the columns draw from, NULL among them
-                ctx[name] = [self.value(cv.type, True, null_p=0.15)
-                             for _ in range(self.rnd.choice([0, 1, 1, 2, 2, 3]))]
+                if cv.type == "text" and self.ctx_texts:  # #123: and the constants the rules test it with
+                    pool = [*self.ctx_texts, self.texts[0]]
+                    ctx[name] = [None if self.rnd.random() < 0.15 else self.rnd.choice(pool)
+                                 for _ in range(self.rnd.choice([0, 1, 1, 2, 2, 3]))]
+                else:
+                    ctx[name] = [self.value(cv.type, True, null_p=0.15)
+                                 for _ in range(self.rnd.choice([0, 1, 1, 2, 2, 3]))]
             elif name == self.user_ctx:
                 ctx[name] = self.outsider if self.outsider is not None and self.rnd.random() < 0.3 \
                     else self.rnd.choice(self.users)
@@ -329,7 +334,7 @@ def ctx_text_constants(spec: Spec) -> set[str]:
     """The strings a rule or property compares a text context value with (#120)."""
     from pydantic import BaseModel
 
-    from mls.spec.model import Cmp, Const, CtxRef
+    from mls.spec.model import Cmp, Const, CtxRef, Has
 
     text_ctx = {n for n, cv in spec.identity.context.items() if cv.type == "text"}
     found: set[str] = set()
@@ -340,6 +345,9 @@ def ctx_text_constants(spec: Spec) -> set[str]:
             for a, b in ((l, r), (r, l)):
                 if isinstance(a, CtxRef) and a.ctx in text_ctx and isinstance(b, Const) and isinstance(b.const, str):
                     found.add(b.const)
+        elif isinstance(x, Has) and isinstance(x.has[0], CtxRef) and x.has[0].ctx in text_ctx \
+                and isinstance(x.has[1], Const) and isinstance(x.has[1].const, str):
+            found.add(x.has[1].const)  # #123: `'admin' = any(@roles)`
         elif isinstance(x, BaseModel):
             for f in type(x).model_fields:
                 walk(getattr(x, f))

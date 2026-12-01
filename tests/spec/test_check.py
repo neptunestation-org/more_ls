@@ -1328,9 +1328,10 @@ def test_a_claim_source_is_a_path_of_names():
         assert any("claim" in e.message for e in Checker(Spec.model_validate(d)).run()), bad
 
 
-def test_a_list_context_value_is_tested_only_for_a_column_among_its_elements():
-    """#121: `program_id = any(@program_ids)` with `program_ids: app.program_ids uuid[]`; a list is
-    refused anywhere else, on an adapter without lists, or against a column of another type."""
+def test_a_list_context_value_is_tested_only_for_an_element_among_its_elements():
+    """#121: `program_id = any(@program_ids)` with `program_ids: app.program_ids uuid[]`; #123: or a
+    constant, `'..' = any(@program_ids)`.  A list is refused anywhere else, on an adapter without
+    lists, or against a column or constant of another type."""
     from tests.templates.specs import ctx_array_spec
 
     d = ctx_array_spec().model_dump(mode="json", by_alias=True, exclude_none=True)
@@ -1346,8 +1347,15 @@ def test_a_list_context_value_is_tested_only_for_a_column_among_its_elements():
     bad["tables"]["batch"]["columns"]["label"] = {"type": "text", "nullable": True}
     bad["rules"][0]["using"] = {"has": [{"ctx": "program_ids"}, {"col": "label"}]}
     assert [(e.path, "array of uuid" in e.message) for e in errors(bad)] == [("$.rules[0].using.has[1]", True)]
-    bad = copy.deepcopy(d)  # a constant element
-    bad["rules"][0]["using"] = {"has": [{"ctx": "program_ids"}, {"const": "00000000-0000-0000-0000-000000000001"}]}
+    ok = copy.deepcopy(d)  # #123: a constant of the element type, `'..' = any(@program_ids)`
+    ok["rules"][0]["using"] = {"has": [{"ctx": "program_ids"}, {"const": "00000000-0000-0000-0000-000000000001"}]}
+    assert errors(ok) == []
+    for const, says in (("p1", "not a UUID literal"), (1, "not a uuid constant")):
+        bad = copy.deepcopy(d)  # a constant of another type
+        bad["rules"][0]["using"] = {"has": [{"ctx": "program_ids"}, {"const": const}]}
+        assert [(e.path, says in e.message) for e in errors(bad)] == [("$.rules[0].using.has[1]", True)], const
+    bad = copy.deepcopy(d)  # another context value as the element
+    bad["rules"][0]["using"] = {"has": [{"ctx": "program_ids"}, {"ctx": "program_id"}]}
     assert [e.path for e in errors(bad)] == ["$.rules[0].using.has[1]"]
     bad = copy.deepcopy(d)  # a bool list
     bad["identity"]["context"]["flags"] = {"source": "app.flags", "type": "bool", "array": True}

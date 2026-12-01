@@ -95,6 +95,10 @@ def render_scenario(spec: Spec, ob: Obligation, model: Model) -> Scenario:
                     if x is not None and not null and model.app(ARRAY_HAS, v, x):
                         universe.setdefault(c.type, set()).add(x)
                         elems.append(_render(spec, c.type, x, consts, now))
+                for k in sorted({x for e in ob.encoders for x in e.ctx_consts.get(name, ())}, key=str):
+                    i = k if isinstance(k, int) else ob.encoders[0].const_id(k)  # #123: a tested constant
+                    if model.app(ARRAY_HAS, v, i):
+                        elems.append(_render(spec, cv.type, i, consts, now))
                 if model.app(ARRAY_HAS_NULL, v):
                     elems.append("NULL")
                 if not elems:  # not empty, yet none of the tested values: a value no row has

@@ -521,6 +521,55 @@ def ctx_array_spec() -> Spec:
     return make(parse(CTX_ARRAY).model_dump(mode="json", by_alias=True, exclude_none=True))
 
 
+ROLE_LIST = """mls 0.1
+identity trusted_function { uid: mls_ident.current_uid uuid md5 '00000000000000000000000000000000'; roles: mls_ident.current_roles text[] md5 '00000000000000000000000000000000' }
+roles authenticated
+
+table services adopted {
+  id bigint not null,
+  created_by uuid not null,
+  replicas int not null;
+  primary_key (id)
+}
+
+rules {
+  R1 policy read_services on services: authenticated select permissive using created_by = @uid or 'admin' = any(@roles) or 'viewer' = any(@roles)
+  R2 policy create_services on services: authenticated insert permissive check created_by = @uid and ('user' = any(@roles) or 'admin' = any(@roles))
+  R3 policy update_services on services: authenticated update permissive using created_by = @uid or 'admin' = any(@roles)
+  R4 policy not_suspended on services: authenticated select restrictive using not 'suspended' = any(@roles)
+  R5 policy delete_services on services: authenticated delete permissive using 'admin' = any(@roles)
+}
+
+properties {
+  P1 must_allow services authenticated select: 'admin' = any(@roles) and not 'suspended' = any(@roles)
+  P2 custom services authenticated delete old: 'admin' = any(@roles)
+}
+"""
+
+
+def role_list_spec() -> Spec:
+    """#123 (stark-os's `'admin' = ANY(get_user_roles())`, the token's role list): a constant among a
+    list context value, here on the trusted_function adapter (the harness's stand-ins return the
+    drawn list).  The harness draws lists of the tested labels and NULL; `not 'suspended' = any(@roles)`
+    tells FALSE from UNKNOWN (no element equal and one NULL is UNKNOWN, so the restrictive policy
+    hides the row).  The mutation compares with the first element only."""
+    from mls.identity.base import ctx_type_sql
+    from mls.identity.trusted_function import stand_in_body
+    from mls.spec.syntax import parse
+
+    d = parse(ROLE_LIST).model_dump(mode="json", by_alias=True, exclude_none=True)
+    for n, cv in d["identity"]["context"].items():
+        sql_type = ctx_type_sql(make_ctx(cv))
+        cv["md5"] = hashlib.md5(stand_in_body(n, sql_type).encode()).hexdigest()
+    return make(d)
+
+
+def make_ctx(cv: dict):
+    from mls.spec.model import ContextVar
+
+    return ContextVar.model_validate(cv)
+
+
 GRANTS = """mls 0.1
 identity supabase { uid: auth.uid uuid; user_role: jwt.claims.user_role enum app_role optional }
 roles authenticated

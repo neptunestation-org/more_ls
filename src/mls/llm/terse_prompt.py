@@ -29,6 +29,7 @@ triggers, grants).  You never write SQL.
                              arr is NULL, or has a NULL element and no 'x'); an array column is tested
                              only this way
 - c = any(@ids)               the column c is one of the elements of @ids, a context value declared as a list
+- 'admin' = any(@roles)       the constant is one of the elements of @roles, a context value declared as a list
                              (`ids: app.ids uuid[]`); UNKNOWN when @ids is unset, or c or an element is NULL
                              and none equals c; a list context value is tested only this way
 - a is null, p and q, p or q, not p, true, false, opaque(name); parentheses group; not binds

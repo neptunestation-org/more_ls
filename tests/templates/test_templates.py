@@ -81,6 +81,7 @@ CASES = {
     "filtered_inclusion": (specs.filtered_inclusion_spec, Mutation.INCLUSION_CONDITION_DROPPED, None),  # #54
     "array": (specs.array_spec, Mutation.HAS_NULL_ELEMENT_FALSE, None),  # #65
     "ctx_array": (specs.ctx_array_spec, Mutation.CTX_ARRAY_FIRST_ONLY, None),  # #121: a column in a session's list
+    "role_list": (specs.role_list_spec, Mutation.CTX_ARRAY_FIRST_ONLY, None),  # #123: a constant in a session's list
     "filtered_inclusion_target": (specs.filtered_inclusion_spec, Mutation.INCLUSION_TARGET_UNCHECKED, None),
 }
 

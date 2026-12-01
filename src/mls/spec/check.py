@@ -428,7 +428,8 @@ class Checker:
                          f"one of: {', '.join(map(repr, labels))}")
 
     def _has_ctx(self, t: CtxRef, elem, scope: Scope, path: str) -> None:
-        """#121: `col = any(@ids)`, an array context value and a column of its element type."""
+        """#121: `col = any(@ids)`, an array context value and a column of its element type; #123: or a
+        constant of that type, `'admin' = any(@roles)`."""
         cv = self.spec.identity.context.get(t.ctx)
         if not scope.ctx:
             self.err(f"{path}[0]", f"context values are not allowed in a {scope.name} predicate "
@@ -442,9 +443,17 @@ class Checker:
                      f"declare it with an array type (`{t.ctx}: <source> uuid[]`), or use one of: "
                      f"{', '.join(arrays) or '(none declared)'}")
             return
+        if isinstance(elem, Const):  # #123: `'admin' = any(@roles)`
+            if elem.const is None or isinstance(elem.const, bool) or (
+                    isinstance(elem.const, int) != (cv.type in ("int", "bigint"))):
+                self.err(f"{path}[1]", f"'{t.ctx}' is a list of {cv.type}, and {elem.const!r} is not a {cv.type} constant",
+                         f"test a {cv.type} constant or a {cv.type} column against it")
+                return
+            self.const_ok_for(elem, cv.type, f"{path}[1]")
+            return
         if not isinstance(elem, (ColRef, OldRef, NewRef)):
-            self.err(f"{path}[1]", "the element tested against an array context value is a column",
-                     "write the column, `c = any(@" + t.ctx + ")`; a constant or another context value "
+            self.err(f"{path}[1]", "the element tested against an array context value is a column or a constant",
+                     "write `c = any(@" + t.ctx + ")` or `'x' = any(@" + t.ctx + ")`; another context value "
                      "is not supported")
             return
         ty = self.term_type(elem, scope, f"{path}[1]")

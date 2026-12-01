@@ -761,6 +761,26 @@ def test_ctx_array_null_element_value():
     assert lists == {"P1": "{another uuid}", "P2": "{}"}, lists
 
 
+
+def test_role_list_constant_null_element():
+    """#123: an admin is hidden by the restrictive `not 'suspended' = any(@roles)` when their list
+    holds 'suspended', or a NULL and no 'suspended' (the test is then UNKNOWN), so P1 (an admin
+    reads) is refuted with one of those lists.  P2: a caller whose list holds no 'admin' never
+    deletes."""
+    from mls.spec.syntax import parse
+    from tests.templates.specs import ROLE_LIST, role_list_spec
+
+    assert set(verdicts(role_list_spec()).values()) == {"PROVED"}, verdicts(role_list_spec())
+    src = ROLE_LIST.split("properties {")[0] + """properties {
+  P1 must_allow services authenticated select: 'admin' = any(@roles)
+  P2 custom services authenticated delete old: 'admin' = any(@roles)
+}
+"""
+    results = {r.id: r for r in run_all(check_spec(parse(src)))}
+    assert {k: r.verdict for k, r in results.items()} == {"P1": "REFUTED", "P2": "PROVED"}
+    roles = next(o.scenario for o in results["P1"].obligations if o.verdict == "REFUTED").context["roles"]
+    assert "'admin'" in roles and ("NULL" in roles or "'suspended'" in roles), roles
+
 SERVICE = """mls 0.1
 identity supabase { uid: auth.uid uuid }
 roles authenticated, authenticator, supabase_auth_admin

@@ -206,7 +206,9 @@ bigint values: `"array": true` (terse: `program_ids: app.program_ids uuid[]`), c
 `(select nullif(current_setting('app.program_ids', true), '')::uuid[])`.  The trusted path sets the
 programs a caller may read, and a policy reads a row whose column is among them:
 `{"has": [{"ctx": "program_ids"}, {"col": "program_id"}]}`, terse `program_id = any(@program_ids)`
-(§5).  A list is tested only this way; anywhere else it is refused.  A Supabase claim is JSON, not a
+(§5).  A constant may take the column's place: a function returning the caller's roles is a list
+(`roles: public.get_user_roles text[]`), and `'admin' = any(@roles)` holds for an admin.  A list is
+tested only these ways; anywhere else it is refused.  A Supabase claim is JSON, not a
 Postgres array, and cannot be a list.
 
 **Optional values.**  A context value is always set unless it is declared `"optional": true` (terse:
@@ -664,6 +666,10 @@ element equals it; FALSE when the list is empty, or the value is set and no elem
 none is NULL; UNKNOWN when the list is unset, the value is NULL and the list is not empty, or an
 element is NULL and none equals it.  The column has the list's element type (`int` and `bigint` mix)
 and may be `col`, `old.col` or `new.col`, in policies and column guards (a check reads no context).
+A constant of the element type may take the column's place, `{"has": [{"ctx": "roles"}, {"const":
+"admin"}]}`, terse `'admin' = any(@roles)`, with the same meaning (a constant is never NULL).  An
+overlap with a list of constants (`roles && array['operator', 'admin']`) is the `or` of one test per
+constant.
 
 **`{"and": [p, ...]}`, `{"or": [p, ...]}`, `{"not": p}`**: SQL three-valued connectives.  Lists
 are non-empty.
@@ -1119,7 +1125,7 @@ grammar:
     property   := ID TEMPLATE [table role command which]: ... ['description' STRING]
     term       := column | old.column | new.column | char_length(column) | @context | 'text' | 123 | true | false
     atom       := term op term | term in (const, ...) | term is null | relation(key, value) | relation(key, _) | relation(value)
-                | 'label' = any(column) | column = any(@context)
+                | 'label' = any(column) | column = any(@context) | 'label' = any(@context)
                 | in_group(h, key, value) | now_between(from | -, until | -) | opaque(name) | true | false
     pred       := atom | not pred | pred and pred | pred or pred   (not > and > or; a nested same-
                                                                    connective group keeps its parens)

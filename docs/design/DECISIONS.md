@@ -2689,3 +2689,30 @@ fragment's negation rule).**
   column compared with the first element only), caught on PG 15-18.  The harness draws lists of 0 to 3
   values from the pool the columns draw from, NULL among them, and writes them in Postgres's array input
   form.  Lean: a known gap.
+
+**D131. A constant among a list the session supplies (#123).**
+
+- *Context:* takeover draw 31 (stark-os, a Kubernetes-like cluster manager on Supabase) reads each
+  caller's roles from the token: `get_user_roles()` returns `app_metadata.roles`, a list the auth
+  service sets (defaulting to `{viewer}`), and 25 of its 80 objects test a constant against it:
+  `'admin' = ANY(get_user_roles())`, `get_user_roles() && ARRAY['operator', 'admin']`.  The function is
+  already a list context value on the `trusted_function` adapter (D130), but `has` over a list took
+  only a column.  The alternative schema change, reading the roles from the project's `users.roles`,
+  would undo the project's own fix (its migration moved the roles to the server-set claim so users could
+  not promote themselves), so the language was changed.
+- *Decision:* the element tested against a list context value may also be a constant of the list's
+  element type: `{"has": [{"ctx": roles}, {"const": "admin"}]}`, terse `'admin' = any(@roles)`.  The
+  meaning and the encoding are D130's with a value that is never NULL: T = ¬unset ∧ ¬empty ∧ has, F =
+  ¬unset ∧ (empty ∨ ¬has ∧ ¬has_null); the constant is interned with the element type, so the
+  obligations stay in the fragment.  It compiles to `'admin' = any ((select ..)::text[])`.  An overlap
+  with a constant list is written as the `or` of one test per constant (in a policy outside a NOT the
+  two agree; `&&` reads a NULL element as no match, where `= any` is UNKNOWN, and both deny).  Another
+  context value as the element is still refused.  Import reads the constant form wherever it reads the
+  column form; a Supabase spec cannot hold a trusted function, so a takeover of such a project declares
+  its identity on `trusted_function`, with `auth.uid` as the user's function.
+- *Tests:* `test_check.py` (a constant of the element type accepted, of another type refused, a
+  context value refused), `test_lift.py` (the constant form, also under NOT), `test_properties.py`
+  (an admin hidden by `not 'suspended' = any(@roles)` when the list holds 'suspended' or a NULL);
+  fixture `specs.role_list_spec`, mutation `CTX_ARRAY_FIRST_ONLY`, caught on PG 15-18.  The harness
+  draws text lists from the constants the rules test them with, NULL among them.  Lean: the known gap
+  of D130 covers it.

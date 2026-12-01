@@ -1196,6 +1196,20 @@ def test_a_column_among_a_session_list_lifts():
     assert r.kind != "lifted" and "holds one value" in " ".join(r.reasons), r.reasons
 
 
+
+def test_a_constant_among_a_session_list_lifts():
+    """#123 (stark-os's `'admin' = ANY(get_user_roles())`): a constant among the array context
+    value's elements lifts as `has` with the constant, also under NOT."""
+    from tests.templates.specs import ctx_array_spec
+
+    env = Env.of_spec(ctx_array_spec())
+    u = "00000000-0000-0000-0000-000000000001"
+    atom = {"has": [{"ctx": "program_ids"}, {"const": u}]}
+    r, _ = do(f"('{u}'::uuid = ANY ((current_setting('app.program_ids'::text, true))::uuid[]))", env=env, table="batch")
+    assert r.kind == "lifted" and r.pred == atom, r.reasons
+    r, _ = do(f"(NOT ('{u}'::uuid = ANY ((current_setting('app.program_ids'::text, true))::uuid[])))", env=env, table="batch")
+    assert r.kind == "lifted" and r.pred == {"not": atom}, r.reasons
+
 def test_import_declares_a_session_list_an_array():
     """#121: the setting scan keeps the `[]` of `::uuid[]`, so import declares an array value."""
     from mls.pg.adopt import APP_SETTING

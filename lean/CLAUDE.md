@@ -23,8 +23,8 @@ works (CI uses `leanprover/lean-action`).
 
 What a Python change left untranscribed.  Remove an entry when the transcription catches up.
 
-- **Lists in the context (#121).**  A context value may be an array, tested by `has` with a column
-  (`c = any(@ids)`): `tvl.py` encodes it with `arr.has`, `arr.has_null` and `arr.empty` over the
+- **Lists in the context (#121, #123).**  A context value may be an array, tested by `has` with a
+  column or a constant (`c = any(@ids)`, `'admin' = any(@roles)`): `tvl.py` encodes it with `arr.has`, `arr.has_null` and `arr.empty` over the
   context value's integer.  `Env` holds scalar context values only, and `Pred.has` takes a column array
   and a constant label.  Transcribing it is a list-valued context entry and a `Pred.hasCtx` whose
   meaning and encoder clause mirror `Pred.has`, with the empty case for a NULL element value.

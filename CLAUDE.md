@@ -323,7 +323,10 @@ union member the renderer does not cover.
   encoded with `arr.has` / `arr.has_null` / `tvl.ARRAY_EMPTY` over `ctx.<n>` (`Encoder.ctx_elements` for scenarios),
   compiled `c = any ((select ..)::t[])` (the cast: without it `= any ((select))` is a subquery comparison); harness
   lists via `identity.base.setting_text`; import's `APP_SETTING` keeps `[]`, `Env.context_arrays`, `Lifter.any_of`;
-  fixture `specs.ctx_array_spec`, mutation `CTX_ARRAY_FIRST_ONLY`; Lean known gap.
+  fixture `specs.ctx_array_spec`, mutation `CTX_ARRAY_FIRST_ONLY`; Lean known gap.  D131 (#123): the element may be
+  a constant of the element type (`'admin' = any(@roles)`; `Encoder.ctx_consts` for scenarios, the harness draws text
+  lists from the tested constants, `harness.ctx_text_constants`); fixture `specs.role_list_spec` (stark-os's token
+  role list on trusted_function), same mutation.
 - D104 (#95): import inlines plpgsql helpers of guards and one `return` (`lift.plpgsql_body`); the lifter reads
   `(c) is [not] true` only over a test never UNKNOWN (IS NULL, IS TRUE, or a folded constant); a call whose inlined
   body holds an unreadable part quotes it in its note (`Env.unread_bodies`).
