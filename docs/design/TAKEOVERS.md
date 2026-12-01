@@ -164,6 +164,7 @@ project's rules; it was not established policy by policy, as step 5 now does.
 | SabaiApply (11-29) | drawn 17 | Supabase JWT, M, a university-admissions app: students' own profiles, applications and portfolios; faculty admins and university admins (a role enum in `profiles`, read directly and through plpgsql definer helpers) reading the records of their programs' applicants; invites; six unnumbered scripts (loaded by name: 273 of 277 statements load, the 4 others re-create the invites table an earlier script made); 5 policies on `storage.objects`, listed, not scored | 18, 66 | 13 / — (import not fixed: an enum `= any (array[..])` inside an EXISTS; applicants through a join over a non-unique pair) | yes, as is (the applicants chain steps through `applications(id, student_id)`, since a student applies to a program once per round) | 0 | 66 / 66 | 0 | 0 (#111) | 0 | not run (step 6 skipped) | — | steps 2–5 |
 | V.6-BKPOS (11-30) | drawn 23 | Supabase JWT, S, a point of sale: cashiers' own sales and their taxes, admins and managers by a role read from `public.users` and, live, from `auth.users`' user metadata (which a user can set on their own account, as they can their `users.role`: today's rules let any cashier make themself a manager); 17 same-dated migrations and two policy scripts (loaded by name: 163 of 238 statements load; the empty initial schema never creates `products`, so `sale_items` fails with it) | 5, 30 | 6 / — (import not fixed: an `= any (array[..])` inside an EXISTS; `auth.users` metadata) | yes, after a schema change (the role read from `public.users.role`, the project's own copy, instead of `auth.users`' metadata: 5 policies) | 0 | 32 / 32 | 0 | 0 (#111) | 0 | not run (step 6 skipped) | — | steps 2–5 |
 | andpay-platform (11-30) | drawn 25 | session settings on plain Postgres, M, a card fulfilment platform: six services' Prisma migrations in one database, a schema each (all 580 statements load on stock `postgres`, loaded as its superuser owner, the services' work roles without BYPASSRLS); restrictive reads by the caller's programs, a list the connection layer sets (`app.program_ids`), a vendor's batches, units and shipments (`app.vndr_id`), writes scoped to one program (`app.program_id`) | 59, 82 | 11 / 1 (the vendor's shipments, an EXISTS through two tables, written by hand as a composed relation) | yes, after one language change (a column among a list the session supplies: 10 policies) | 1 (#121) | 85 / 95 (95 / 95 after it) | 0 | 1 (#121) | 1 (#122: import crashes on a `--role` the database lacks) | not run (step 6 skipped) | — | steps 2–5 |
+| ai-marketing-agent (11-30) | drawn 27 | Supabase JWT, S, a marketing assistant: each table reached through the company its user owns, carousel slides two tables away; six migrations (92 of 111 statements load: 005 and 006 key `varchar(36)` columns to uuid ids, so the publishing and workspace tables and their 4 policies were never in force) | 13, 13 | 1 / — (an `IN` over a join, which import reads only inside an EXISTS) | yes, as is | 0 | 14 / 14 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
 
 Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 
@@ -195,12 +196,14 @@ Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 | 24 | AbhiramDhanvi/arceus-digital-hub (3ab7af2) | 26 | ineligible: 8 conditional policies, on 2 tables |
 | 25 | bhupender-andpayments/andpay-platform (ce61413) | 4 | taken over (the first draw from the saved table, with the pre-check; all 580 statements load; 29 eligible policies on 15 tables) |
 | 26 | BayTech-CSUMB/What-Can-We-Play-Today (c740e9a) | 1 | ineligible: 8 policies, all `true` |
+| 27 | anshvarshney20/ai-marketing-agent (9a4840a) | 1 | taken over (92 of 111 statements load; 12 eligible policies on 12 tables) |
 
-Language closure after draw 26: **n = 0**: draw 25 needed one, a column among a list the session
-supplies (draws 14 to 17 and 23 had needed none; draws 12, 13, 18 to 22, 24 and 26 were ineligible).
-Pooled share over the drawn takeovers, with the language as each found it: 1,083 / 1,190 (91.0%:
-438 / 442, 47 / 47, 83 / 125, 41 / 41, 37 / 37, 33 / 40, 86 / 86, 53 / 97, 31 / 31, 36 / 36, 15 / 15,
-66 / 66, 32 / 32, 85 / 95).  Draws 9 to 16 had
+Language closure after draw 27: **n = 1** (draw 27 needed no language change; draw 25 needed one, a
+column among a list the session supplies; draws 26 and earlier ineligible ones are not counted), so the
+bound on the next drawn project needing one is 1 − 0.05^(1/1) = 95%.  Pooled share over the drawn
+takeovers, with the language as each found it: 1,097 / 1,204 (91.1%: 438 / 442, 47 / 47, 83 / 125,
+41 / 41, 37 / 37, 33 / 40, 86 / 86, 53 / 97, 31 / 31, 36 / 36, 15 / 15, 66 / 66, 32 / 32, 85 / 95,
+14 / 14).  Draws 9 to 16 had
 been loaded without the stock image's `extensions` and `storage`; re-run with them, only
 Egie-Ecommerce's schema changed (12 more policies load), and its row is the re-run's.
 
