@@ -1041,6 +1041,15 @@ class Lifter:
                 if b.value == (node.op == "="):
                     return self.part(other, negated)
                 return {"not": self.part(other, not negated)}
+        if isinstance(node, Cmp) and node.op in ("=", "<>") and isinstance(node.l, (IsNull, IsTrue)) \
+                and isinstance(node.r, (IsNull, IsTrue)):
+            # #109: two IS [NOT] NULL / IS [NOT] TRUE tests are never UNKNOWN, so comparing them is
+            # two-valued: `=` holds when both hold or neither does, `<>` when exactly one does
+            a, b = self.part(node.l, negated), self.part(node.r, negated)
+            na, nb = {"not": self.part(node.l, not negated)}, {"not": self.part(node.r, not negated)}
+            if node.op == "=":
+                return {"or": [{"and": [a, b]}, {"and": [na, nb]}]}
+            return {"or": [{"and": [a, nb]}, {"and": [na, b]}]}
         if isinstance(node, Not):
             return {"not": self.part(node.x, not negated)}
         if isinstance(node, Func) and node.name == "coalesce" and len(node.args) == 2 \
@@ -2346,6 +2355,48 @@ def nullable_columns(text: str, cols: dict[str, tuple[ColType, bool]]) -> set[st
     except Unreadable:
         return None
     return {c for c in _unknown_columns(tree, set()) if c in cols and cols[c][1]}
+
+
+def not_false(pred: dict, nullable: set[str]) -> dict | None:
+    """#139: a two-valued predicate that holds exactly where `pred` is not FALSE, for a CHECK over
+    nullable columns (Postgres passes a row on UNKNOWN, an MLS check rule only on TRUE); None when
+    `pred` has a part that may be UNKNOWN for another reason than a NULL column (an array's NULL
+    element, a membership, an opaque block)."""
+    return _two_valued(pred, nullable, False)
+
+
+def _two_valued(p: dict, nullable: set[str], true: bool) -> dict | None:
+    """`p IS TRUE` (`true`) or `p IS NOT FALSE` as a predicate that is never UNKNOWN: an atom is
+    UNKNOWN only where one of its nullable columns is NULL, so it is guarded by their IS NULL tests."""
+    if "lit" in p or "is_null" in p:
+        return p
+    if "and" in p or "or" in p:
+        op = "and" if "and" in p else "or"
+        items = [_two_valued(x, nullable, true) for x in p[op]]
+        if any(x is None for x in items):
+            return None
+        return {op: [y for x in items for y in (x[op] if op in x else [x])]}
+    if "not" in p:
+        x = _two_valued(p["not"], nullable, not true)
+        return None if x is None else {"not": x}
+    if "cmp" not in p and "in" not in p:
+        return None
+    cols = sorted({c for c in _pred_columns(p) if c in nullable})
+    if not cols:
+        return p
+    if true:
+        return {"and": [{"not": {"is_null": {"col": c}}} for c in cols] + [p]}
+    return {"or": [{"is_null": {"col": c}} for c in cols] + [p]}
+
+
+def _pred_columns(x: Any) -> set[str]:
+    if isinstance(x, dict):
+        if set(x) == {"col"}:
+            return {x["col"]}
+        return {c for v in x.values() for c in _pred_columns(v)}
+    if isinstance(x, list):
+        return {c for v in x for c in _pred_columns(v)}
+    return set()
 
 
 def _unknown_columns(node: Node, out: set[str]) -> set[str]:

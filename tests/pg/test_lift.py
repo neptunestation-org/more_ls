@@ -11,7 +11,7 @@ import pytest
 
 from mls.errors import SpecError
 from mls.pg.lift import (
-    Env, Unreadable, function_body, inline_functions, lift, now_between_shape, restore_calls, nullable_columns, parse, strip_check, transition_expr,
+    Env, Unreadable, function_body, inline_functions, lift, now_between_shape, restore_calls, not_false, nullable_columns, parse, strip_check, transition_expr,
 )
 from mls.spec import check_spec
 from mls.spec.model import Spec, load_spec
@@ -804,6 +804,33 @@ def test_a_column_tested_only_for_null_does_not_make_a_check_unknown():
     env = env_of(owner=("int", True))
     assert nullable_columns("((owner IS NULL) <> (level IS NULL))", env.tables["docs"]) == set()
     assert nullable_columns("((owner IS NULL) OR (owner > 0))", env.tables["docs"]) == {"owner"}
+
+
+def test_two_null_tests_compared_are_two_valued():
+    """#109: `(a IS NULL) = (b IS NULL)` is never UNKNOWN: both hold or neither does; `<>` is
+    exactly one."""
+    env = env_of(owner=("int", True))
+    a, b = {"is_null": {"col": "owner"}}, {"is_null": {"col": "level"}}
+    r, _ = do("((owner IS NULL) = (level IS NULL))", scope="check", env=env)
+    assert r.kind == "lifted" and r.pred == {"or": [{"and": [a, b]}, {"and": [{"not": a}, {"not": b}]}]}
+    r, _ = do("((owner IS NULL) <> (level IS NOT NULL))", scope="check", env=env)
+    assert r.pred == {"or": [{"and": [a, {"not": {"not": b}}]}, {"and": [{"not": a}, {"not": b}]}]}
+
+
+def test_not_false_states_where_a_check_passes_on_null():
+    """#139: a CHECK passes where it is UNKNOWN; `not_false` guards each atom by its nullable
+    columns' IS NULL tests (IS NOT NULL under a NOT), and gives up on a part that is UNKNOWN for
+    another reason."""
+    kind_in = {"in": [{"col": "kind"}, [{"const": "a"}, {"const": "b"}]]}
+    assert not_false(kind_in, {"kind"}) == {"or": [{"is_null": {"col": "kind"}}, kind_in]}
+    lt = {"cmp": [{"col": "lo"}, "<", {"col": "hi"}]}
+    gt = {"cmp": [{"col": "n"}, ">", {"const": 0}]}
+    assert not_false({"and": [lt, gt]}, {"lo", "n"}) == {"and": [
+        {"or": [{"is_null": {"col": "lo"}}, lt]}, {"or": [{"is_null": {"col": "n"}}, gt]}]}
+    assert not_false({"not": gt}, {"n"}) == {"not": {"and": [{"not": {"is_null": {"col": "n"}}}, gt]}}
+    assert not_false({"or": [gt, kind_in]}, {"n", "kind"}) == {"or": [
+        {"is_null": {"col": "n"}}, gt, {"is_null": {"col": "kind"}}, kind_in]}
+    assert not_false({"and": [gt, {"has": [{"col": "tags"}, {"const": "x"}]}]}, {"n"}) is None
 
 
 def test_a_trusted_function_call_is_its_context_value():

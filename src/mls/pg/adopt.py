@@ -46,7 +46,7 @@ from mls.errors import MlsError, SpecError
 from mls.pg.catalog import _strip_schema, bypass_paths, composite_fields_sql
 from mls.pg.reach import Trigger, body_reach, trigger_note
 from mls.pg.lift import (
-    CAST_TO_MLS, Env, Unreadable, hop_json, read_default, function_body, count_body, plpgsql_body, inline_functions, split_args, inline_lookups, restore_calls, lift, lookup_calls, nullable_columns, parse, strip_check, transition_expr, guard_parts, inclusion_parts,
+    CAST_TO_MLS, Env, Unreadable, hop_json, read_default, function_body, count_body, plpgsql_body, inline_functions, split_args, inline_lookups, restore_calls, lift, lookup_calls, not_false, nullable_columns, parse, strip_check, transition_expr, guard_parts, inclusion_parts,
     mls_type, numeric_parts,
 )
 from mls.pg.lift import IsTrue as _IsTrue
@@ -1016,13 +1016,16 @@ def import_schema(conn: psycopg.Connection, schema: str = "public", roles: list[
                 notes.append(f"{what} is listed, not imported ({e}): {con['def']}")
                 continue
             is_true = isinstance(tree, _IsTrue) and tree.value and not tree.negated
-            if not is_true:
-                nullable = nullable_columns(expr, env.tables[name]) or set()
-                if nullable:
+            nullable = set() if is_true else nullable_columns(expr, env.tables[name]) or set()
+            r = lift_expr(name, expr, con["name"], "check", [], top_is_true=is_true)
+            if nullable and r.kind == "lifted":
+                # #139: Postgres passes the row where the CHECK is UNKNOWN; the rule states that
+                pred = not_false(r.pred, nullable)
+                if pred is None:
                     notes.append(f"{what} is listed, not imported: it passes when {', '.join(sorted(nullable))} is "
                                  f"NULL, where an MLS check rule (`(p) is true`) rejects the row: {con['def']}")
                     continue
-            r = lift_expr(name, expr, con["name"], "check", [], top_is_true=is_true)
+                r.pred = pred
             if r.kind == "opaque" or (r.kind == "partial" and not is_true):
                 for o in r.opaques:
                     opaques.pop(o, None)
@@ -1045,7 +1048,12 @@ def import_schema(conn: psycopg.Connection, schema: str = "public", roles: list[
                 notes.append(f"{what} is imported as a check rule, partly opaque (" + "; ".join(r.reasons) + ")")
             else:
                 lifted_n += 1
-            if not is_true:
+            if nullable:
+                notes.append(f"{what} is imported as check rule {ident(con['name'])}: it passes when "
+                             f"{', '.join(sorted(nullable))} is NULL, so the rule states those cases; a deploy "
+                             f"rewrites it to MLS's `(p) is true` form, and drift reports the definition as differs "
+                             f"until then")
+            elif not is_true:
                 notes.append(f"{what} is imported as check rule {ident(con['name'])}: its columns are NOT NULL, so "
                              f"it means what MLS's `(p) is true` form means; a deploy rewrites it to that form, "
                              f"and drift reports the definition as differs until then")

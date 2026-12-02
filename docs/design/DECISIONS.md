@@ -2896,3 +2896,21 @@ fragment's negation rule).**
 - *Tests:* `tests/pg/test_reach.py` (the scan, the finding); `tests/templates/test_reach.py` on PG
   15-18: the update fails with `permission denied for table admins`, drift reports it, each fix makes
   the update pass, preflight and import note it.
+
+**D139. Import states where a CHECK over nullable columns passes on NULL (#139, #109).**
+A bare CHECK passes a row where it is UNKNOWN; a check rule compiles to `CHECK ((p) IS TRUE)` and
+passes only on TRUE.  Import used to list every CHECK over nullable columns as not imported (54 in
+the takeover draws).  It now lifts the CHECK and rewrites the predicate into the two-valued one that
+holds exactly where the CHECK is not FALSE (`lift.not_false`): an atom `a` over nullable columns
+`c1..cn` becomes `c1 is null or .. or a`, and under a NOT (where TRUE is wanted) `not c1 is null and
+.. and a`; `and`, `or` and `not` recurse.  This is exact because a comparison or an `in` over
+columns and constants is UNKNOWN only where one of its columns is NULL; a part that can be UNKNOWN
+otherwise (a `has` on an array with a NULL element, a membership, an opaque block) keeps the old
+note.  The rule is no shorter than the CHECK, but it is what Postgres enforces, and the proofs see
+the NULL cases instead of losing the constraint.  Rejected: the issue's first sketch, `c1 is null
+or .. or p` over the whole predicate, which is wrong for `a > 0 and b > 0` with `a` NULL and `b`
+negative (the CHECK is FALSE).  #109 rides along: two `IS [NOT] NULL` / `IS [NOT] TRUE` tests are
+never UNKNOWN, so `x = y` between them is `(x and y) or (not x and not y)` and `<>` its exclusive
+or.
+- *Tests:* `tests/pg/test_lift.py` (the shapes); `tests/templates/test_adopt.py`: after the deploy
+  the compiled rules accept exactly the rows the original CHECKs accept, on a copy of the table.

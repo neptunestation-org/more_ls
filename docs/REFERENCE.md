@@ -1507,7 +1507,10 @@ DEFERRED`, the latter a deferred inclusion) becomes an inclusion rule, except on
 such keys checked after each statement, which is listed as foreign with a note; column-level
 grants become column rules, without the columns the import left out (a deploy revokes those;
 when a grant names no other column, the role's policies for that command are left out too, so
-the spec denies the command rather than grant every column); a CHECK the lifter reads becomes a check rule; a trigger of the
+the spec denies the command rather than grant every column); a CHECK the lifter reads becomes a check rule (a CHECK over nullable columns written without `IS TRUE`
+passes where it is UNKNOWN, so its rule states those cases: `kind in ('a', 'b')` on a nullable `kind` becomes
+`kind is null or kind in ('a', 'b')`, each comparison guarded by its own nullable columns; comparing two `IS NULL` tests,
+`(a is null) = (b is null)`, is read as both or neither); a trigger of the
 transition template MLS itself emits becomes a transition rule, and one of its column guard
 template (`0_mls_cg_<name>`) a column rule with its role, its columns and its condition; the
 triggers of an inclusion into a relation with a condition become that inclusion, with the
@@ -1515,9 +1518,8 @@ relation its condition names.  The compiler's own relation
 policies (`mls_rel_<relation>_<role>_<n>`, which give the relation its name back) and relation
 grants are recognized and not imported as rules.  Listed in the notes and not imported: other
 triggers, other foreign keys, a CHECK the lifter cannot read or that is `NOT VALID`, a CHECK
-over nullable columns written without `IS TRUE` (it passes on NULL where a check rule rejects;
-a column tested only by `IS [NOT] NULL` does not count, and on a `NOT NULL` boolean column
-`b IS TRUE` / `b IS FALSE` is read as `b = true` / `b = false`),
+over nullable columns that may be UNKNOWN for another reason (a label test on an array, which is UNKNOWN on a NULL
+element; on a `NOT NULL` boolean column `b IS TRUE` / `b IS FALSE` is read as `b = true` / `b = false`),
 grants with no permissive policy, permissive policies for a command the role cannot run on the table (the spec grants what its policies allow, so a policy keeps only the commands the role holds a privilege for, its own, a role's it inherits or PUBLIC's: `for all` with only `select` granted is imported as a select policy, with two commands as one rule per command), policies for no app role, policies whose names are not
 identifiers (the rule gets the identifier; a deploy renames the policy).  Notes prefixed
 `lint:` name hand-written shapes a deploy improves on (a bare `auth.uid()` evaluated per row,

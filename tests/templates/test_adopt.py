@@ -1371,3 +1371,71 @@ def test_a_key_on_fields_is_the_unique_index_on_them_whatever_its_name(pg_dsn):
             str(i) for i in d.items]
     finally:
         h.close()
+
+
+NULLABLE_CHECKS_SQL = """
+do $$ begin if not exists (select from pg_roles where rolname = 'app') then create role app; end if; end $$;
+create table places (
+  id bigint primary key,
+  owner_id bigint not null,
+  kind text check (kind in ('cafe', 'shop')),
+  lat integer,
+  lon integer,
+  lo integer,
+  hi integer,
+  check ((lat is null) = (lon is null)),
+  check (lo < hi and not (lo < 0)),
+  check ((lat is null) <> (kind is not null) or lon > 0)
+);
+alter table places enable row level security;
+create policy own_read on places for select to app using (
+  owner_id = (select nullif(current_setting('app.uid', true), '')::bigint));
+grant select on places to app;
+create schema ref;
+create table ref.places (like public.places including constraints);
+"""
+NULLABLE_ROWS = [(kind, lat, lon, lo, hi) for kind in (None, "cafe", "bar") for lat in (None, 1) for lon in (None, -1, 2)
+                 for lo, hi in ((None, None), (None, 1), (-1, None), (1, 2), (2, 1), (-1, 3))]
+
+
+def test_checks_over_nullable_columns_import_as_their_meaning(pg_dsn):
+    """#139: a CHECK over nullable columns passes where it is UNKNOWN, and the import states those
+    cases in the rule; #109: comparing two IS NULL tests is read.  After the deploy, the compiled
+    rules accept exactly the rows the original CHECKs (kept on a copy of the table) accept."""
+    dbname = "mls_nullable_checks"
+    with psycopg.connect(pg_dsn, autocommit=True) as admin:
+        admin.execute(f'drop database if exists "{dbname}"')
+        admin.execute(f'create database "{dbname}"')
+    try:
+        with psycopg.connect(psycopg.conninfo.make_conninfo(pg_dsn, dbname=dbname), autocommit=True) as conn:
+            conn.execute(NULLABLE_CHECKS_SQL)
+            res = import_schema(conn)
+            spec = check_spec(Spec.model_validate(res.spec))
+            assert sorted(r.name for r in spec.checks()) == [
+                "places_check", "places_check1", "places_check2", "places_kind_check"], res.notes
+            assert any("places_kind_check" in n and "passes when kind is NULL" in n for n in res.notes), res.notes
+            script = compile_spec(spec)
+            with conn.cursor() as cur:
+                for name in ("places_check", "places_check1", "places_check2", "places_kind_check"):
+                    cur.execute(f"alter table public.places drop constraint {name}")
+                for st in script.statements:
+                    cur.execute(st.sql)
+            differ, seen = [], set()
+            for i, row in enumerate(NULLABLE_ROWS):
+                ok = {}
+                for table in ("public.places", "ref.places"):
+                    try:
+                        with conn.transaction(force_rollback=True):
+                            conn.execute(f"insert into {table} (id, owner_id, kind, lat, lon, lo, hi) "
+                                         f"values (%s, 1, %s, %s, %s, %s, %s)", (i, *row))
+                        ok[table] = True
+                    except psycopg.errors.CheckViolation:
+                        ok[table] = False
+                if ok["public.places"] != ok["ref.places"]:
+                    differ.append((row, ok))
+                seen.add(ok["ref.places"])
+            assert not differ, differ
+            assert seen == {True, False}
+    finally:
+        with psycopg.connect(pg_dsn, autocommit=True) as admin:
+            admin.execute(f'drop database if exists "{dbname}"')
