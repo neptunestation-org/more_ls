@@ -301,8 +301,9 @@ Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 | 77 | LeddoEngano/Tarsy (977affe) | 1 | taken over (195 of 205 statements load; 31 eligible policies on 9 tables) |
 | 78 | 082Tech/hubfrete-main (8fe5908) | 1 | skipped (rule 1: 68 of 194 statements load; no script creates `financeiro_entregas`, `carga_eventos` or the other base tables, and no policy loads) |
 | 79 | axistrafficstudio/AtlasPortal (aebc8a9) | 2 | taken over (176 of 176 statements load; 20 eligible policies on 5 tables) |
+| 80 | hishamalzilai/faqeed (2590bcb) | 11 | skipped (rule 1: eleven policies on three tables, one conditional, the rest `true`) |
 
-Language closure after draw 79: **not met**.  Over the last 20 drawn takeovers (draws 52 to
+Language closure after draw 80 (skipped): **not met**.  Over the last 20 drawn takeovers (draws 52 to
 79), 1,179 / 1,317 objects are expressible as loaded (89.5%, 95% lower bound 83.5%); 4 of the 20 needed
 a language change (95% upper bound on the chance, 40%).  Draw 54 alone holds 245 of the 1,317: the
 share is pooled by object, so a large schema weighs as its rules do.  Pooled share
