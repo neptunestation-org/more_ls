@@ -436,7 +436,10 @@ that owns the SECURITY DEFINER helpers, and the platform's service roles, which 
 trusted role: their rules are deployed and their lower bounds proved, but no upper bound speaks
 for them) after hardening; the `assume` entries of adopted tables
 (an app-role owner, unforced row-level security, an app role with BYPASSRLS, each trusted),
-and the lists of adopted and observed tables; isolation level for non-engine-enforced
+and the lists of adopted and observed tables, with, when there are adopted tables, the statement
+that triggers and functions the spec does not declare are not modelled (they run with the
+privileges of the role that fires them, which the deploy narrows to what the rules use, so a
+statement that fires one can fail where a proof says it is allowed); isolation level for non-engine-enforced
 constructs (cardinality relies on the parent-row lock under READ COMMITTED); opaque blocks used,
 each with its declared signature and SQL, and the number of proofs conditional on them; Postgres
 version range validated by the differential tests.

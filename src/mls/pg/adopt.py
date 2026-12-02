@@ -44,6 +44,7 @@ from psycopg import sql as psql
 from mls.compile.internal import INTERNAL_ROLE
 from mls.errors import MlsError, SpecError
 from mls.pg.catalog import _strip_schema, bypass_paths, composite_fields_sql
+from mls.pg.reach import Trigger, body_reach, trigger_note
 from mls.pg.lift import (
     CAST_TO_MLS, Env, Unreadable, hop_json, read_default, function_body, count_body, plpgsql_body, inline_functions, split_args, inline_lookups, restore_calls, lift, lookup_calls, nullable_columns, parse, strip_check, transition_expr, guard_parts, inclusion_parts,
     mls_type, numeric_parts,
@@ -289,11 +290,14 @@ def _read(conn: psycopg.Connection, schema: str) -> dict[str, Any]:
             t["policies"] = [{"name": r[1], "cmd": CMD[r[2]], "permissive": r[3], "roles": list(r[4]), "public": r[5],
                               "using": _strip_schema(r[6], schema), "check": _strip_schema(r[7], schema),
                               "depcols": list(r[8])} for r in cur.fetchall()]
-            cur.execute("""select t.tgname, pg_get_triggerdef(t.oid), p.proname, p.prosrc
+            cur.execute("""select t.tgname, pg_get_triggerdef(t.oid), p.proname, p.prosrc, p.prosecdef,
+                                  case when pn.nspname = %s then quote_ident(p.proname)
+                                       else quote_ident(pn.nspname) || '.' || quote_ident(p.proname) end
                            from pg_trigger t join pg_proc p on p.oid = t.tgfoid
-                           where t.tgrelid = %s and not t.tgisinternal order by 1""", (oid,))
-            t["triggers"] = [{"name": r[0], "def": _strip_schema(r[1], schema), "function": r[2], "body": r[3]}
-                             for r in cur.fetchall()]
+                           join pg_namespace pn on pn.oid = p.pronamespace
+                           where t.tgrelid = %s and not t.tgisinternal order by 1""", (schema, oid))
+            t["triggers"] = [{"name": r[0], "def": _strip_schema(r[1], schema), "function": r[2], "body": r[3],
+                              "definer": r[4], "spelled": r[5]} for r in cur.fetchall()]
             cur.execute("""select coalesce(nullif(x.grantee, 0)::regrole::text, 'public'), x.privilege_type
                            from pg_class c, aclexplode(c.relacl) x where c.oid = %s""", (oid,))
             t["acl"] = [(r[0].strip('"'), r[1].lower(), None) for r in cur.fetchall()]
@@ -1096,6 +1100,9 @@ def import_schema(conn: psycopg.Connection, schema: str = "public", roles: list[
             if expr is None:
                 notes.append(f"{what} is listed, not imported (only the transition template MLS emits is read back; "
                              f"a hand-written trigger is never inlined)")
+                reach = {} if tg["definer"] else body_reach(tg["body"], set(tables), schema)
+                if reach:  # #110
+                    notes.append(trigger_note(Trigger(name, tg["name"], tg["def"], tg["spelled"], tg["body"]), reach))
                 continue
             r = lift_expr(name, expr, tg["name"], "transition", [])
             if r.kind != "lifted":

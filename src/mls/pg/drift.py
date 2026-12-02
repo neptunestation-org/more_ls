@@ -18,6 +18,10 @@ Bypass paths (D54): a view that is not `security_invoker` (or a materialized vie
 table that an app role may use, and a SECURITY DEFINER function an app role may execute whose
 owner bypasses the table's policies and whose body names it, are `hardening` with their fix, or
 `assumed` when the table assumes `{"bypass": "<path>"}`.
+
+Foreign writes (#110, `pg/reach.py`): a trigger the spec does not declare whose function runs as the
+caller, fired by a role that lacks, under the spec, a privilege its body needs on a governed table, is
+`hardening` with its fix: the statement would fail with permission denied.
 """
 from __future__ import annotations
 
@@ -34,6 +38,7 @@ from mls.compile.table import table_ddl
 from mls.identity import get_adapter
 from mls.pg.catalog import Snapshot, bypass_paths, delegation_text, snapshot
 from mls.pg.lift import mls_type
+from mls.pg.reach import invoker_triggers, lost_writes
 from mls.spec.model import BypassAssumed, DelegateAssumed, InlinedAssumed, OwnerAssumed, PathAssumed, RlsAssumed, Spec
 
 FAILING = ("missing", "unexpected", "differs", "hardening")
@@ -501,6 +506,7 @@ def drift(conn: psycopg.Connection, spec: Spec, script: Script, schema: str = "p
         actual["bypass"] = bypass_paths(conn, schema, present, list(spec.roles))
         actual["identity_functions"] = identity_functions(conn, spec)
         actual["defaults"] = live_defaults(conn, spec, schema)
+        triggers = invoker_triggers(conn, schema)  # #110
         gone = [f"{cv.source}()" for cv in spec.identity.context.values()
                 if spec.identity.adapter == "trusted_function" and cv.source not in actual["identity_functions"]]
         if gone:
@@ -515,5 +521,7 @@ def drift(conn: psycopg.Connection, spec: Spec, script: Script, schema: str = "p
         missing = [r for r in _roles(spec) if actual["roles"].get(r) is None]
         expected = shadow_snapshot(conn, spec, script, _live_types(spec, actual), schema, missing)
     items, notes = compare(spec, expected, actual)
+    own = frozenset((t, n) for t, tb in expected["tables"].items() for n in tb["triggers"])
+    items += [DriftItem("hardening", str(lw)) for lw in lost_writes(spec, triggers, schema, own)]
     notes += [f"table '{t}' in schema '{schema}' is not in the spec" for t in actual["other_tables"]]
     return DriftResult(items, notes)

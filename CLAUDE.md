@@ -224,6 +224,11 @@ union member the renderer does not cover.
   lapses, `admin_sessions(user_id) where now_between(-, expires_at)`); facts at the obligation's `ctx.now`, the oracle at
   the harness's (`Dataset.database`); refused as an inclusion target or a cardinality condition's set (`check.reads_now`),
   and in hops; fixture `specs.timed_grant_spec`, mutation `RELATION_CONDITION_DROPPED`.
+- D138 (#110): a foreign invoker trigger whose body (scanned by `pg/reach.py:body_reach`) needs a privilege on a
+  governed table that the spec does not give a role firing it is drift `hardening` (`lost_writes`, fix: SECURITY DEFINER
+  or a policy admitting no row), a preflight note (with `silent_revokes`: a revoked privilege no policy admits today)
+  and an import note; proof reports with adopted tables state that undeclared triggers are not modelled;
+  `tests/templates/test_reach.py`.
 - D137 (#135): the term `{"lower": t}` (`Lower`, terse `lower(c)`, `t` a text column term), uninterpreted
   `tvl.TEXT_LOWER` exact on ASCII constants (`_lower_of_const`); compared by `=`/`<>`/`in` with lower-case ASCII
   constants only (`check._cmp`); harness texts each tested constant in three cases (`harness.lower_constants`); import

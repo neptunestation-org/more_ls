@@ -2866,3 +2866,33 @@ fragment's negation rule).**
   `tests/pg/test_lift.py`; fixture `specs.lower_spec` (a relation condition, a policy and a check),
   caught on PG 15-18.
 
+
+**D138. Foreign triggers that lose a privilege are reported, not modelled (#110).**
+
+- *Context:* takeover draw 2 (tokenqube). MLS grants a role only the privileges its rules use. A
+  foreign invoker trigger, `log_price_history` on `marketplace_transactions`, runs `INSERT INTO
+  marketplace_price_history ... SELECT ...` as the caller. Today the SELECT finds no row and the
+  update succeeds; after a deploy the INSERT fails its privilege check before reading a row, and the
+  seller's update fails though the spec allows it, `must_allow` would prove it and the diff shows no
+  change. Also: a privilege a role holds where no policy admits it (a read returning 0 rows) becomes
+  `permission denied` once revoked.
+- *Decision (the user's choice, at triage):* report it; the compiled grants stay as they are.
+  Keeping whatever a foreign trigger might exercise would mean granting from a scan of its body,
+  and a proof report that only states the gap leaves it invisible until a deploy.
+- *Detection* (`pg/reach.py`): the triggers on governed tables whose function is not SECURITY
+  DEFINER and is not the compiler's; their events from `pg_get_triggerdef`; their body scanned (no
+  comments or string literals) for `insert into`, `update`, `delete from`, `from`, `join` naming a
+  governed table of the schema (an `update`/`delete` with a `where` also reads). A role of the spec
+  (not trusted, not a service role) that holds one of the events on the trigger's table under the
+  spec but lacks a needed command on the target (any column grant counts) is a finding. A scan, not
+  a parse: a dynamic statement (`execute`) or a nested function call is not followed.
+- *Reported:* drift `hardening` (fix: `alter function f() security definer`, or a policy for the role
+  and command that admits no row, `check false` / `using false`, which keeps the privilege without
+  granting a row); preflight notes, plus the privileges the deploy revokes on a table with RLS on
+  that no permissive policy admits today (`silent_revokes`; the platform's revoked roles and `public`
+  included); an import note on each listed foreign invoker trigger naming what its body needs.
+- *Proof report:* with adopted tables, an assumption line that undeclared triggers and functions are
+  not modelled.
+- *Tests:* `tests/pg/test_reach.py` (the scan, the finding); `tests/templates/test_reach.py` on PG
+  15-18: the update fails with `permission denied for table admins`, drift reports it, each fix makes
+  the update pass, preflight and import note it.

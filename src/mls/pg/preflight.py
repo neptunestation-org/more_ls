@@ -6,6 +6,10 @@ CHECK the same way it does in the compiled constraint).
 Columns the new spec adds do not exist yet; they are substituted by NULL, which is what every
 existing row will hold after ADD COLUMN.  Relation tables that do not exist yet are empty.
 Runs in a READ ONLY transaction.
+
+Notes (#110): a foreign trigger whose body needs a privilege the spec does not give a role that fires
+it, and a privilege the deploy revokes where no policy admits the role today (a statement that matches
+no row turns into a permission error).
 """
 from __future__ import annotations
 
@@ -155,6 +159,12 @@ def preflight(conn: psycopg.Connection, new: Spec, old: Spec | None = None, sche
             errors = (fk_cycle_errors(new, database_fks(fks, new)) + fk_action_errors(new, fks)
                       + guard_order_errors(new, before_update_triggers(conn, schema))
                       + _name_clash_errors(cur, schema, new, n_obj, o_obj))
+            # #110: foreign triggers that would lose a privilege, and errors that replace empty results
+            from mls.pg.reach import invoker_triggers, lost_writes, silent_revokes
+
+            notes += [str(lw) for lw in lost_writes(new, invoker_triggers(conn, schema), schema,
+                                                    frozenset(n_obj.triggers))]
+            notes += silent_revokes(conn, new, schema)
             cur.execute(psql.SQL("set local search_path to {}, pg_catalog").format(psql.Identifier(schema)))
             live_cols: dict[str, dict[str, str] | None] = {t: _live_columns(cur, schema, t) for t in new.tables}
             for t, cols in live_cols.items():

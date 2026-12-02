@@ -391,6 +391,20 @@ change.  A view owned by a role the policies bind that is not an app role reache
 spec grants and is neither.  The trusted platform roles (`service_role` on Supabase) are not app
 roles, so their privileges on a view or function are not a bypass path.
 
+**Foreign triggers**.  The deploy grants a role on a governed table only the privileges its rules
+use: the commands of its permissive policies (narrowed to columns by column rules) and the columns
+its memberships read.  A trigger the spec does not declare whose function is not `SECURITY DEFINER` runs its
+statements with the privileges of the role that fired it, so a statement the spec allows fails
+with `permission denied` when the trigger reads or writes a governed table the role holds no
+privilege on: an `after update` trigger that copies rows into a history table, say, which the role
+may only read.  The proofs never see such a trigger.  Drift reports it as `hardening`: `trigger
+<name> on <t> runs <f>() as the caller, and it inserts into table <u>: <role> fires it (on update)
+but has no insert privilege on <u> under the spec, ... (fix: ...)`.  There are two fixes: `alter
+function <f>() security definer`, so that the trigger runs as its owner, or a policy for the role
+and that command on `<u>` that admits no row (`check false`, `using false`), which keeps the
+privilege without granting a row.  The body is scanned for `insert into`, `update`, `delete from`,
+`from` and `join` naming a governed table; an `update` or `delete` with a `where` also reads.
+
 ## 6. `relations`
 
     "relations": {
@@ -1415,7 +1429,12 @@ trigger the deploy (with `--old`, the migration) creates under a name the databa
 function of the same signature, or on the table a trigger, or a constraint for a constraint
 trigger (an inclusion into a relation with a condition; Postgres keeps constraint triggers among
 the constraints, so its name cannot be that of the CHECK it replaces), printed with its path and
-fix.  JSON: `{"ok", "notes", "errors": [...], "violations": [{"rule", "table",
+fix.  The notes include each foreign trigger that would fail for want of a privilege (§5,
+"Foreign triggers"), and each privilege the deploy revokes from a role that no permissive policy
+admits today on a table with row-level security enabled: a statement of that role's that matches
+no row there (a read returning nothing, an `insert ... select` inserting nothing) fails with
+`permission denied` afterwards, which an application may treat differently, though no row
+becomes reachable or unreachable, so the diff shows nothing.  JSON: `{"ok", "notes", "errors": [...], "violations": [{"rule", "table",
 "what", "count", "samples", "sql"}]}`.  Exit 1 if any.
 
 ### `mls drift SPEC --dsn DSN [--schema NAME] [--json]`
@@ -1429,7 +1448,7 @@ drift stops with an error naming the role.  Once deployed, the shadow hands its 
 `mls_internal` as the deploy does, so a connection that may not act as that role (the tables'
 owner, say) stops with an error too: run drift as the role that runs the deploy.  Items are
 `<kind>: <object> (expected ..., found ...)` with kinds `missing`, `unexpected`, `differs`,
-`hardening` (drift; the bypass paths of §5 among them), `assumed` (hardening the spec's `assume` accounts for, §5) and `foreign`
+`hardening` (drift; the bypass paths and foreign triggers of §5 among them), `assumed` (hardening the spec's `assume` accounts for, §5) and `foreign`
 (an object on an adopted table that the spec does not declare and that cannot grant access: a
 constraint, trigger, index or column).  An imported CHECK written without `IS TRUE` is
 `differs` until a deploy rewrites it to the check template's form (the notes of `mls import`
@@ -1531,7 +1550,9 @@ In either mode the bypass paths of the adopted tables (§5) are notes, `bypass p
 reaches table <t> without its policies: ... (fix: ...)`.  The import never assumes one: drift
 reports each as `hardening` until it is fixed or the spec assumes it.  A delegation (§5) is
 assumed, with a note: `table <t>: view <v> runs as its owner <owner>, whom the policies bind, so
-<roles> act as <owner> through it`.
+<roles> act as <owner> through it`.  A trigger that is listed, not imported, and whose function is
+not `SECURITY DEFINER` has a second note naming the privileges its body needs on the imported
+tables (§5, "Foreign triggers"); preflight and drift name the roles that would lack them.
 
 **The lifter** (`pg/lift.py`) parses the deparsed text of an expression and reads:
 

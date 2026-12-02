@@ -63,6 +63,10 @@ def assumptions(spec: Spec, results: list[PropertyResult]) -> list[str]:
     if adopted:
         brownfield.append(f"adopted tables (not created by MLS; their columns, keys and foreign objects are "
                           f"what the catalog says, and drift compares them): {', '.join(adopted)}")
+        brownfield.append("triggers and functions the spec does not declare are not modelled: they run with the "
+                          "privileges of the role that fires them, which the deploy narrows to what the rules use, "
+                          "so a statement that fires one can fail with permission denied where a proof says it "
+                          "is allowed (preflight and drift name each such trigger)")
     if observed:
         brownfield.append(f"observed tables (not governed; no verdict says anything about them): "
                           f"{', '.join(observed)}")
