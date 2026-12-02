@@ -208,5 +208,10 @@
     "draw": 85,
     "repo": "Lekichep/invoice",
     "commit": "74474dd7f9ead50fe3e76697c7f12df2b6b4acd2"
+  },
+  "draw86_cairo_verre.mls": {
+    "draw": 86,
+    "repo": "souify993-create/cairo-verre-workshop",
+    "commit": "97fd455c029527e597fb038cde424890c59c11ea"
   }
 }
