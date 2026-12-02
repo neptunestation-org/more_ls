@@ -1,0 +1,206 @@
+mls 0.1
+comment 'takeover draw 85: Lekichep/invoice at 74474dd, hand spec of what loads'
+
+identity supabase { uid: auth.uid uuid unset for anon }
+roles anon, authenticated
+
+table files adopted {
+  id uuid not null default fresh,
+  firm_id uuid not null,
+  order_id uuid,
+  file_name text not null,
+  file_size bigint not null default 0,
+  file_type text not null,
+  storage_path text not null,
+  category text not null default 'other',
+  uploaded_by uuid,
+  created_at timestamp default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table firms adopted {
+  id uuid not null default fresh,
+  name text not null,
+  email text not null,
+  phone text,
+  address text,
+  city text,
+  state text,
+  zip text,
+  created_at timestamp default @now,
+  updated_at timestamp default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table invoices adopted {
+  id uuid not null default fresh,
+  firm_id uuid not null,
+  invoice_number text not null,
+  amount numeric(10, 2) not null default 0,
+  tax numeric(10, 2) not null default 0,
+  total numeric(10, 2) not null default 0,
+  status text not null default 'draft',
+  due_date date not null,
+  paid_date date,
+  "description" text,
+  created_at timestamp default @now,
+  updated_at timestamp default @now;
+  primary_key (id);
+  unique (invoice_number);
+  assume ('rls not_forced')
+}
+
+table notifications adopted {
+  id uuid not null default fresh,
+  user_id uuid,
+  firm_id uuid not null,
+  type text not null,
+  title text not null,
+  message text not null,
+  "read" bool default false,
+  link text,
+  created_at timestamp default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table order_status_history adopted {
+  id uuid not null default fresh,
+  order_id uuid not null,
+  status text not null,
+  notes text,
+  changed_by uuid,
+  created_at timestamp default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table orders adopted {
+  id uuid not null default fresh,
+  firm_id uuid not null,
+  order_number text not null,
+  title text not null,
+  "description" text,
+  service_type text not null default 'printing',
+  status text not null default 'received',
+  priority text not null default 'standard',
+  due_date date,
+  completed_date date,
+  notes text,
+  created_by uuid,
+  created_at timestamp default @now,
+  updated_at timestamp default @now;
+  primary_key (id);
+  unique (order_number);
+  assume ('rls not_forced')
+}
+
+table payment_methods adopted {
+  id uuid not null default fresh,
+  firm_id uuid not null,
+  type text not null,
+  last_four text not null,
+  brand text,
+  is_default bool default false,
+  stripe_payment_method_id text,
+  created_at timestamp default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table payments adopted {
+  id uuid not null default fresh,
+  invoice_id uuid,
+  firm_id uuid not null,
+  amount numeric(10, 2) not null,
+  payment_method text not null default 'card',
+  payment_status text not null default 'pending',
+  transaction_id text,
+  payment_date timestamp default @now,
+  notes text,
+  created_at timestamp default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table profiles adopted {
+  id uuid not null,
+  firm_id uuid,
+  email text not null,
+  full_name text not null,
+  role text not null default 'client_staff',
+  phone text,
+  mfa_enabled bool default false,
+  created_at timestamp default @now,
+  updated_at timestamp default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table service_requests adopted {
+  id uuid not null default fresh,
+  firm_id uuid not null,
+  ticket_number text not null,
+  request_type text not null,
+  title text not null,
+  "description" text,
+  status text not null default 'submitted',
+  priority text not null default 'standard',
+  requested_by uuid,
+  created_at timestamp default @now,
+  updated_at timestamp default @now;
+  primary_key (id);
+  unique (ticket_number);
+  assume ('rls not_forced')
+}
+
+table support_tickets adopted {
+  id uuid not null default fresh,
+  firm_id uuid not null,
+  ticket_number text not null,
+  subject text not null,
+  message text not null,
+  status text not null default 'open',
+  priority text not null default 'normal',
+  created_by uuid,
+  assigned_to uuid,
+  created_at timestamp default @now,
+  updated_at timestamp default @now;
+  primary_key (id);
+  unique (ticket_number);
+  assume ('rls not_forced')
+}
+
+relation profiles = profiles(id, firm_id)
+relation profiles_by_role = profiles(id, firm_id) where role in ('admin', 'client_admin')
+
+
+relation firm_orders = profiles . orders(firm_id, id)
+
+rules {
+  R1 policy files__users_can_upload_files_for_their_firm on files: authenticated insert permissive check profiles(@uid, firm_id)
+  R2 policy files__users_can_view_their_firm_s_files on files: authenticated select permissive using profiles(@uid, firm_id)
+  R3 policy firms__admins_can_update_their_firm on firms: authenticated update permissive using profiles_by_role(@uid, id)
+  R4 policy firms__users_can_view_their_own_firm on firms: authenticated select permissive using profiles(@uid, id)
+  R5 policy invoices__users_can_view_their_firm_s_invoices on invoices: authenticated select permissive using profiles(@uid, firm_id)
+  R6 policy notifications__users_can_update_their_own_notifications on notifications: authenticated update permissive using user_id = @uid
+  R7 policy notifications__users_can_view_their_own_notifications on notifications: authenticated select permissive using user_id = @uid
+  R8 policy order_history__users_can_view_their_firm_s_order_history on order_status_history: authenticated select permissive using firm_orders(@uid, order_id)
+  R9 policy orders__users_can_create_orders_for_their_firm on orders: authenticated insert permissive check profiles(@uid, firm_id)
+  R10 policy orders__users_can_view_their_firm_s_orders on orders: authenticated select permissive using profiles(@uid, firm_id)
+  R11 policy payment_methods__admins_can_manage_payment_methods on payment_methods: authenticated all permissive using profiles_by_role(@uid, firm_id)
+  R12 policy payment_methods__users_can_view_their_firm_s_payment_methods on payment_methods: authenticated select permissive using profiles(@uid, firm_id)
+  R13 policy payments__users_can_create_payments_for_their_firm on payments: authenticated insert permissive check profiles(@uid, firm_id)
+  R14 policy payments__users_can_view_their_firm_s_payments on payments: authenticated select permissive using profiles(@uid, firm_id)
+  R15 policy profiles__users_can_update_their_own_profile on profiles: authenticated update permissive using id = @uid
+  R16 policy profiles__users_can_view_profiles_in_their_firm on profiles: authenticated select permissive using profiles(@uid, firm_id)
+  R17 policy service_requests__users_can_create_requests_for_their_firm on service_requests: authenticated insert permissive check profiles(@uid, firm_id)
+  R18 policy service_requests__users_can_view_their_firm_s_requests on service_requests: authenticated select permissive using profiles(@uid, firm_id)
+  R19 policy support_tickets__users_can_create_tickets_for_their_firm on support_tickets: authenticated insert permissive check profiles(@uid, firm_id)
+  R20 policy support_tickets__users_can_view_their_firm_s_tickets on support_tickets: authenticated select permissive using profiles(@uid, firm_id)
+}
+
+properties {
+}

@@ -221,6 +221,7 @@ project's rules; it was not established policy by policy, as step 5 now does.
 | cloud-flush-website (12-01) | drawn 82 | Supabase JWT, M, a hackathon site with a betting game: admins, judges and core volunteers (one-column role tables) run sessions, attendance and registrations, a team's leader and members see its bets and transactions, a team's chosen problem may not change; a schema and eight updates (147 of 148 statements load: a leading byte-order mark spoils the first DROP) | 1, 0 | 38 / 0 | yes: 48 of 48 policies (a team's actors as `teams(@uid, team_id) or team_member_of(@uid, team_id)`, the membership chained through the row key as its pair is not unique; `get_my_team_id()` as a trusted-function context value); 18 of 18 CHECKs; the problem-reselection trigger as a transition | 0 | 67 / 67 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
 | skybet (12-01) | drawn 83 | Supabase JWT, S, a betting site: users read and write their own profile, wallets, bets, transactions and withdrawal requests, everyone reads matches, games and promotions; one migration | 1, 0 | 19 / 0 | yes: 24 of 24 policies, 11 of 11 CHECKs, as imported | 0 | 35 / 35 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
 | chATS (12-01) | drawn 84 | Supabase JWT, S, a resume and cover-letter tool: users own their resumes, job descriptions, cover letters and preferences, profiles are public; one migration and a storage script (its bucket policies are out of scope) | 1, 0 | 17 / 0 | yes: 18 of 18 policies, as imported | 0 | 18 / 18 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
+| Lekichep/invoice (12-01) | drawn 85 | Supabase JWT, S, a customer portal for a firm's orders, invoices and tickets: users see their firm's rows (the firm read from their profile), the firm's admins manage it and its payment methods; one migration | 1, 0 | 20 / 0 | yes: 20 of 20 policies (the firm as `profiles(@uid, firm_id)`, routed through a lookup helper: the `profiles` policy reads `profiles`, which Postgres refuses as infinite recursion when a user reads it; the order history through `profiles . orders(firm_id, id)`) | 0 | 20 / 20 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
 
 Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 
@@ -310,15 +311,16 @@ Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 | 82 | AWS-Cloud-Club-VITC/cloud-flush-website (45bd9da) | 5 | taken over (147 of 148 statements load; 38 eligible policies on 18 tables) |
 | 83 | holamoniess-pixel/skybet (7026844) | 4 | taken over (63 of 63 statements load; 19 eligible policies on 8 tables) |
 | 84 | Sarthakischill/chATS (d041fdd) | 3 | taken over (45 of 45 statements load; 17 eligible policies on 5 tables) |
+| 85 | Lekichep/invoice (74474dd) | 2 | taken over (52 of 52 statements load; 20 eligible policies on 11 tables) |
 
-Language closure after draw 84: **not met**.  Over the last 20 drawn takeovers (draws 57 to
-84), 1,077 / 1,139 objects are expressible as loaded (94.6%, 95% lower bound 90.8%); 4 of the 20 needed
-a language change (95% upper bound on the chance, 40%).  The lower bound meets its floor; the share is
-short of 95% by 6 objects at this size.  Pooled share
-over every drawn takeover, with the language as each found it: 2,959 / 3,244 (91.2%: 438 / 442,
+Language closure after draw 85: **not met**.  Over the last 20 drawn takeovers (draws 58 to
+85), 1,087 / 1,149 objects are expressible as loaded (94.6%, 95% lower bound 90.8%); 3 of the 20 needed
+a language change (95% upper bound on the chance, 34%).  The lower bound meets its floor; the share is
+short of 95% by 5 objects at this size.  Pooled share
+over every drawn takeover, with the language as each found it: 2,979 / 3,264 (91.3%: 438 / 442,
 47 / 47, 83 / 125, 41 / 41, 37 / 37, 33 / 40, 87 / 87, 53 / 97, 31 / 31, 36 / 36, 15 / 15, 66 / 66,
 34 / 34, 85 / 95, 14 / 14, 16 / 16, 31 / 32, 34 / 34, 55 / 80, 23 / 23, 16 / 23, 29 / 29, 125 / 128,
-9 / 9, 6 / 6, 22 / 22, 25 / 25, 26 / 26, 41 / 43, 26 / 26, 28 / 29, 27 / 31, 23 / 23, 177 / 245, 43 / 48, 10 / 10, 33 / 33, 89 / 111, 25 / 28, 38 / 38, 153 / 153, 29 / 40, 53 / 60, 25 / 25, 190 / 191, 55 / 55, 13 / 14, 14 / 14, 111 / 122, 37 / 39, 34 / 37, 48 / 49, 67 / 67, 35 / 35, 18 / 18).  Draws 9 to 16 had
+9 / 9, 6 / 6, 22 / 22, 25 / 25, 26 / 26, 41 / 43, 26 / 26, 28 / 29, 27 / 31, 23 / 23, 177 / 245, 43 / 48, 10 / 10, 33 / 33, 89 / 111, 25 / 28, 38 / 38, 153 / 153, 29 / 40, 53 / 60, 25 / 25, 190 / 191, 55 / 55, 13 / 14, 14 / 14, 111 / 122, 37 / 39, 34 / 37, 48 / 49, 67 / 67, 35 / 35, 18 / 18, 20 / 20).  Draws 9 to 16 had
 been loaded without the stock image's `extensions` and `storage`; re-run with them, only
 Egie-Ecommerce's schema changed (12 more policies load), and its row is the re-run's.
 
