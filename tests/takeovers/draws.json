@@ -198,5 +198,10 @@
     "draw": 83,
     "repo": "holamoniess-pixel/skybet",
     "commit": "70268442dadcb0dcbf23806de0f425d189538ddc"
+  },
+  "draw84_chats.mls": {
+    "draw": 84,
+    "repo": "Sarthakischill/chATS",
+    "commit": "d041fdd39afd950982e90c9df3eae47a25cfb88a"
   }
 }

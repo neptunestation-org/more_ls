@@ -1,0 +1,101 @@
+mls 0.1
+comment 'takeover draw 84: Sarthakischill/chATS at d041fdd, hand spec of what loads'
+
+identity supabase { uid: auth.uid uuid unset for anon }
+roles anon, authenticated
+
+table cover_letters adopted {
+  id uuid not null default fresh,
+  user_id uuid not null,
+  title text not null,
+  created_at timestamp default @now,
+  updated_at timestamp default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table job_descriptions adopted {
+  id uuid not null default fresh,
+  user_id uuid not null,
+  title text not null,
+  created_at timestamp default @now,
+  updated_at timestamp default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table profiles adopted {
+  id uuid not null,
+  updated_at timestamp,
+  full_name text,
+  avatar_url text,
+  email text,
+  website text,
+  bio text;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table resumes adopted {
+  id uuid not null default fresh,
+  user_id uuid not null,
+  title text not null,
+  created_at timestamp default @now,
+  updated_at timestamp default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table user_preferences adopted {
+  id uuid not null default fresh,
+  user_id uuid not null,
+  theme text default 'light',
+  notification_email bool default true,
+  created_at timestamp default @now,
+  updated_at timestamp;
+  primary_key (id);
+  unique (user_id);
+  assume ('rls not_forced')
+}
+
+rules {
+  R1 policy users_can_delete_their_own_cover_letters_ on cover_letters: anon delete permissive using user_id = @uid
+  R2 policy users_can_delete_their_own_cover_letters__authenticated on cover_letters: authenticated delete permissive using user_id = @uid
+  R3 policy users_can_insert_their_own_cover_letters_ on cover_letters: anon insert permissive check user_id = @uid
+  R4 policy users_can_insert_their_own_cover_letters__authenticated on cover_letters: authenticated insert permissive check user_id = @uid
+  R5 policy users_can_update_their_own_cover_letters_ on cover_letters: anon update permissive using user_id = @uid
+  R6 policy users_can_update_their_own_cover_letters__authenticated on cover_letters: authenticated update permissive using user_id = @uid
+  R7 policy users_can_view_their_own_cover_letters_ on cover_letters: anon select permissive using user_id = @uid
+  R8 policy users_can_view_their_own_cover_letters__authenticated on cover_letters: authenticated select permissive using user_id = @uid
+  R9 policy users_can_delete_their_own_job_descriptions_ on job_descriptions: anon delete permissive using user_id = @uid
+  R10 policy users_can_delete_their_own_job_descriptions__authenticated on job_descriptions: authenticated delete permissive using user_id = @uid
+  R11 policy users_can_insert_their_own_job_descriptions_ on job_descriptions: anon insert permissive check user_id = @uid
+  R12 policy users_can_insert_their_own_job_descriptions__authenticated on job_descriptions: authenticated insert permissive check user_id = @uid
+  R13 policy users_can_update_their_own_job_descriptions_ on job_descriptions: anon update permissive using user_id = @uid
+  R14 policy users_can_update_their_own_job_descriptions__authenticated on job_descriptions: authenticated update permissive using user_id = @uid
+  R15 policy users_can_view_their_own_job_descriptions_ on job_descriptions: anon select permissive using user_id = @uid
+  R16 policy users_can_view_their_own_job_descriptions__authenticated on job_descriptions: authenticated select permissive using user_id = @uid
+  R17 policy public_profiles_are_viewable_by_everyone_ on profiles: anon select permissive using true
+  R18 policy public_profiles_are_viewable_by_everyone__authenticated on profiles: authenticated select permissive using true
+  R19 policy users_can_insert_their_own_profile_ on profiles: anon insert permissive check id = @uid
+  R20 policy users_can_insert_their_own_profile__authenticated on profiles: authenticated insert permissive check id = @uid
+  R21 policy users_can_update_their_own_profile_ on profiles: anon update permissive using id = @uid
+  R22 policy users_can_update_their_own_profile__authenticated on profiles: authenticated update permissive using id = @uid
+  R23 policy users_can_delete_their_own_resumes_ on resumes: anon delete permissive using user_id = @uid
+  R24 policy users_can_delete_their_own_resumes__authenticated on resumes: authenticated delete permissive using user_id = @uid
+  R25 policy users_can_insert_their_own_resumes_ on resumes: anon insert permissive check user_id = @uid
+  R26 policy users_can_insert_their_own_resumes__authenticated on resumes: authenticated insert permissive check user_id = @uid
+  R27 policy users_can_update_their_own_resumes_ on resumes: anon update permissive using user_id = @uid
+  R28 policy users_can_update_their_own_resumes__authenticated on resumes: authenticated update permissive using user_id = @uid
+  R29 policy users_can_view_their_own_resumes_ on resumes: anon select permissive using user_id = @uid
+  R30 policy users_can_view_their_own_resumes__authenticated on resumes: authenticated select permissive using user_id = @uid
+  R31 policy users_can_insert_their_own_preferences_ on user_preferences: anon insert permissive check user_id = @uid
+  R32 policy users_can_insert_their_own_preferences__authenticated on user_preferences: authenticated insert permissive check user_id = @uid
+  R33 policy users_can_update_their_own_preferences_ on user_preferences: anon update permissive using user_id = @uid
+  R34 policy users_can_update_their_own_preferences__authenticated on user_preferences: authenticated update permissive using user_id = @uid
+  R35 policy users_can_view_their_own_preferences_ on user_preferences: anon select permissive using user_id = @uid
+  R36 policy users_can_view_their_own_preferences__authenticated on user_preferences: authenticated select permissive using user_id = @uid
+}
+
+properties {
+}
