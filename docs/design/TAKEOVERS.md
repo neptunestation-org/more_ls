@@ -217,6 +217,7 @@ project's rules; it was not established policy by policy, as step 5 now does.
 | new-kandy-essence (12-01) | drawn 76 | Supabase JWT, M, a shop's stock, purchases and invoicing: every signed-in user reads the catalogue and the issued invoices (their lines and payments through a subquery over invoices, read as the caller), the owner (an active `profiles` row of role 'owner', a definer helper) manages everything; 36 migrations | 1, 0 | 42 / 0 | yes: 52 of 52 policies (the owner as `profiles(id) where role = 'owner' and active = true`, the issued invoices as a set relation); 59 of 70 CHECKs (unscaled numeric columns as `numeric(p, s)`); not: 7 with a regex (printable ASCII, digits, no line breaks), 3 with column arithmetic (paid plus credit equals the total, page width less margins times characters per inch), 1 with trim; the code and timestamp triggers derive data | 0 | 111 / 122 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
 | Tarsy (12-01) | drawn 77 | Supabase JWT, S, a remote coding-agent app: users own their machines, workspaces, agent tasks and push tokens, a free user has one workspace (a trigger reading `is_pro`); 37 migrations (195 of 205 statements load; the vault and the encryption keys do not) | 1, 0 | 31 / 0 | yes: 31 of 31 policies (the user's choice: the profile policy keeping the subscription columns, which reads the old row through a scalar subquery, admits nothing the blanket update policy left by a misnamed DROP does not, so it is written `check id = @uid`); 5 of 6 CHECKs; the workspace limit as `max 1 where not pro_users(user_id)`; not: the secret-pattern regex CHECK on `ai_context`, the push rate limit (10 a minute); the notification and timestamp triggers are out of scope | 0 | 37 / 39 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
 | AtlasPortal (12-01) | drawn 79 | Supabase JWT, S, a property-listing portal: owners manage their listings, users their favorites and messages, admins (an enum `role` on `profiles`) everything; a user may not change their own role; 5 migrations | 1, 0 | 20 / 0 | yes: 21 of 21 policies (the role kept, `role = (select role from profiles where id = auth.uid())`, as one membership per label of the enum, `profiles(@uid, 'user') and role = 'user' or ...`, since a membership's value may not be an enum column); 13 of 16 CHECKs; not: a phone regex, a non-blank trim, `array_length(images, 1) <= 20`; the counter, score, coordinate, date and plan triggers derive data | 0 | 34 / 37 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
+| FCU-Sigmaboy/backend (12-01) | drawn 81 | Supabase JWT, M, a second-hand exchange with points: users own their items, locations and profiles, a conversation's buyer and seller read and send its messages, a completed transaction's two parties rate it; 79 migrations (502 of 504 statements load), the last of which turns row-level security off on every table for a demo (the user's choice: taken over as written, the throwaway database's tables given RLS back for the import) | 1, 0 | 25 / 0 | yes: 28 of 28 policies (the conversation and transaction parties as relations, the completed ones filtered); 20 of 21 CHECKs (`smallint` as `int`); not: the six-digit code regex; the timestamp, statistics and reward triggers derive data | 0 | 48 / 49 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
 
 Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 
@@ -302,15 +303,16 @@ Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 | 78 | 082Tech/hubfrete-main (8fe5908) | 1 | skipped (rule 1: 68 of 194 statements load; no script creates `financeiro_entregas`, `carga_eventos` or the other base tables, and no policy loads) |
 | 79 | axistrafficstudio/AtlasPortal (aebc8a9) | 2 | taken over (176 of 176 statements load; 20 eligible policies on 5 tables) |
 | 80 | hishamalzilai/faqeed (2590bcb) | 11 | skipped (rule 1: eleven policies on three tables, one conditional, the rest `true`) |
+| 81 | FCU-Sigmaboy/backend (6e8b76d) | 3 | taken over (502 of 504 statements load; 25 eligible policies on 11 tables, row-level security off on all) |
 
-Language closure after draw 80 (skipped): **not met**.  Over the last 20 drawn takeovers (draws 52 to
-79), 1,179 / 1,317 objects are expressible as loaded (89.5%, 95% lower bound 83.5%); 4 of the 20 needed
-a language change (95% upper bound on the chance, 40%).  Draw 54 alone holds 245 of the 1,317: the
+Language closure after draw 81: **not met**.  Over the last 20 drawn takeovers (draws 53 to
+81), 1,200 / 1,335 objects are expressible as loaded (89.9%, 95% lower bound 83.8%); 4 of the 20 needed
+a language change (95% upper bound on the chance, 40%).  Draw 54 alone holds 245 of the 1,335: the
 share is pooled by object, so a large schema weighs as its rules do.  Pooled share
-over every drawn takeover, with the language as each found it: 2,791 / 3,075 (90.8%: 438 / 442,
+over every drawn takeover, with the language as each found it: 2,839 / 3,124 (90.9%: 438 / 442,
 47 / 47, 83 / 125, 41 / 41, 37 / 37, 33 / 40, 87 / 87, 53 / 97, 31 / 31, 36 / 36, 15 / 15, 66 / 66,
 34 / 34, 85 / 95, 14 / 14, 16 / 16, 31 / 32, 34 / 34, 55 / 80, 23 / 23, 16 / 23, 29 / 29, 125 / 128,
-9 / 9, 6 / 6, 22 / 22, 25 / 25, 26 / 26, 41 / 43, 26 / 26, 28 / 29, 27 / 31, 23 / 23, 177 / 245, 43 / 48, 10 / 10, 33 / 33, 89 / 111, 25 / 28, 38 / 38, 153 / 153, 29 / 40, 53 / 60, 25 / 25, 190 / 191, 55 / 55, 13 / 14, 14 / 14, 111 / 122, 37 / 39, 34 / 37).  Draws 9 to 16 had
+9 / 9, 6 / 6, 22 / 22, 25 / 25, 26 / 26, 41 / 43, 26 / 26, 28 / 29, 27 / 31, 23 / 23, 177 / 245, 43 / 48, 10 / 10, 33 / 33, 89 / 111, 25 / 28, 38 / 38, 153 / 153, 29 / 40, 53 / 60, 25 / 25, 190 / 191, 55 / 55, 13 / 14, 14 / 14, 111 / 122, 37 / 39, 34 / 37, 48 / 49).  Draws 9 to 16 had
 been loaded without the stock image's `extensions` and `storage`; re-run with them, only
 Egie-Ecommerce's schema changed (12 more policies load), and its row is the re-run's.
 
