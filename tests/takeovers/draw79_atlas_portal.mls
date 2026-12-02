@@ -1,0 +1,174 @@
+mls 0.1
+comment 'takeover draw 79: axistrafficstudio/AtlasPortal at aebc8a9, hand spec of what loads'
+
+identity supabase { uid: auth.uid uuid unset for anon }
+roles anon, authenticated
+
+enum user_role ('user', 'agent', 'agency', 'admin', 'tester')
+enum listing_type ('sale', 'rent')
+enum property_type ('apartment', 'house', 'villa', 'riad', 'land', 'commercial', 'office', 'garage')
+enum property_status ('active', 'sold', 'hidden', 'pending')
+
+table favorites adopted {
+  id uuid not null default fresh,
+  user_id uuid not null,
+  property_id uuid not null,
+  created_at timestamp not null;
+  primary_key (id);
+  unique (user_id, property_id);
+  assume ('rls not_forced')
+}
+
+table messages adopted {
+  id uuid not null default fresh,
+  sender_id uuid not null,
+  receiver_id uuid not null,
+  property_id uuid,
+  subject text,
+  content text not null,
+  "read" bool default false,
+  created_at timestamp not null;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table profiles adopted {
+  id uuid not null,
+  email text,
+  full_name text,
+  phone text,
+  avatar_url text,
+  role enum user_role not null default 'user',
+  bio text,
+  company_name text,
+  website text,
+  city text,
+  verified bool default false,
+  created_at timestamp not null,
+  updated_at timestamp not null,
+  subscription_status text default 'none',
+  subscription_plan text,
+  subscription_expires_at timestamp,
+  plan text default 'free',
+  valuations_today int default 0,
+  last_valuation_date date,
+  total_valuations int default 0,
+  subscription_started_at timestamp,
+  subscription_ends_at timestamp,
+  subscription_id text;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table "properties" adopted {
+  id uuid not null default fresh,
+  user_id uuid not null,
+  title_ar text,
+  title_fr text not null,
+  title_en text,
+  description_ar text,
+  description_fr text,
+  description_en text,
+  price numeric(15, 2) not null,
+  currency_code text default 'MAD',
+  listing_type enum listing_type not null,
+  property_type enum property_type not null,
+  status enum property_status not null default 'pending',
+  address text,
+  city text not null,
+  neighborhood text,
+  postal_code text,
+  country text not null default 'MA',
+  surface_area numeric(10, 2),
+  bedrooms int,
+  bathrooms int,
+  floors int,
+  year_built int,
+  images text[],
+  featured_image text,
+  virtual_tour_url text,
+  video_url text,
+  amenities text[],
+  views_count int default 0,
+  favorites_count int default 0,
+  created_at timestamp not null,
+  updated_at timestamp not null,
+  published_at timestamp,
+  expires_at timestamp,
+  floorplan_url text,
+  listing_quality_score int default 0,
+  latitude numeric(10, 8),
+  longitude numeric(11, 8);
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table valuations adopted {
+  id uuid not null default fresh,
+  user_id uuid not null,
+  property_id uuid,
+  estimated_value numeric(15, 2) not null,
+  confidence_score numeric(5, 2),
+  valuation_type text default 'automatic',
+  created_at timestamp default @now,
+  user_agent text;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+relation profiles = profiles(id, role)
+
+
+rules {
+  R1 policy users_can_add_own_favorites on favorites: authenticated insert permissive check user_id = @uid
+  R2 policy users_can_add_to_their_own_favorites on favorites: anon insert permissive check user_id = @uid
+  R3 policy users_can_add_to_their_own_favorites_authenticated on favorites: authenticated insert permissive check user_id = @uid
+  R4 policy users_can_delete_own_favorites on favorites: authenticated delete permissive using user_id = @uid
+  R5 policy users_can_remove_from_their_own_favorites on favorites: anon delete permissive using user_id = @uid
+  R6 policy users_can_remove_from_their_own_favorites_authenticated on favorites: authenticated delete permissive using user_id = @uid
+  R7 policy users_can_view_own_favorites on favorites: authenticated select permissive using user_id = @uid
+  R8 policy users_can_view_their_own_favorites on favorites: anon select permissive using user_id = @uid
+  R9 policy users_can_view_their_own_favorites_authenticated on favorites: authenticated select permissive using user_id = @uid
+  R10 policy receivers_can_update_message_read_status on messages: anon update permissive using receiver_id = @uid
+  R11 policy receivers_can_update_message_read_status_authenticated on messages: authenticated update permissive using receiver_id = @uid
+  R12 policy users_can_send_messages on messages: anon insert permissive check sender_id = @uid
+  R13 policy users_can_send_messages_authenticated on messages: authenticated insert permissive check sender_id = @uid
+  R14 policy users_can_view_their_own_messages on messages: anon select permissive using sender_id = @uid or receiver_id = @uid
+  R15 policy users_can_view_their_own_messages_authenticated on messages: authenticated select permissive using sender_id = @uid or receiver_id = @uid
+  R16 policy profiles_are_viewable_by_everyone on profiles: anon select permissive using true
+  R17 policy profiles_are_viewable_by_everyone_authenticated on profiles: authenticated select permissive using true
+  R18 policy users_can_delete_their_own_profile on profiles: anon delete permissive using id = @uid
+  R19 policy users_can_delete_their_own_profile_authenticated on profiles: authenticated delete permissive using id = @uid
+  R20 policy users_can_insert_their_own_profile on profiles: anon insert permissive check id = @uid
+  R21 policy users_can_insert_their_own_profile_authenticated on profiles: authenticated insert permissive check id = @uid
+  R22 policy users_can_update_own_profile on profiles: authenticated update permissive using id = @uid check id = @uid and (profiles(@uid, 'user') and role = 'user' or profiles(@uid, 'agent') and role = 'agent' or profiles(@uid, 'agency') and role = 'agency' or profiles(@uid, 'admin') and role = 'admin' or profiles(@uid, 'tester') and role = 'tester' or profiles(@uid, 'admin'))
+  R23 policy users_can_update_their_own_profile on profiles: anon update permissive using id = @uid
+  R24 policy users_can_update_their_own_profile_authenticated on profiles: authenticated update permissive using id = @uid
+  R25 policy active_properties_are_viewable_by_everyone on "properties": anon select permissive using status = 'active' or user_id = @uid
+  R26 policy active_properties_are_viewable_by_everyone_authenticated on "properties": authenticated select permissive using status = 'active' or user_id = @uid
+  R27 policy authenticated_users_can_create_properties on "properties": anon insert permissive check user_id = @uid
+  R28 policy authenticated_users_can_create_properties_authenticated on "properties": authenticated insert permissive check user_id = @uid
+  R29 policy users_can_delete_their_own_properties on "properties": anon delete permissive using user_id = @uid
+  R30 policy users_can_delete_their_own_properties_authenticated on "properties": authenticated delete permissive using user_id = @uid
+  R31 policy users_can_update_their_own_properties on "properties": anon update permissive using user_id = @uid
+  R32 policy users_can_update_their_own_properties_authenticated on "properties": authenticated update permissive using user_id = @uid
+  R33 check properties_price_check on "properties": price >= 0
+  R34 check title_fr_length on "properties": char_length(title_fr) >= 5 and char_length(title_fr) <= 200
+  R35 policy admins_can_view_all_valuations on valuations: authenticated select permissive using profiles(@uid, 'admin')
+  R36 policy users_can_create_valuations on valuations: authenticated insert permissive check user_id = @uid
+  R37 policy users_can_view_own_valuations on valuations: authenticated select permissive using user_id = @uid
+  K1 check full_name_length on profiles: full_name is null or char_length(full_name) >= 2 and char_length(full_name) <= 100
+  K2 check profiles_plan_check on profiles: plan is null or plan in ('free', 'pro', 'agency')
+  K3 check profiles_subscription_status_check on profiles: subscription_status is null or subscription_status in ('active', 'inactive', 'trial', 'none')
+  K4 check properties_bathrooms_check on "properties": bathrooms is null or bathrooms >= 0
+  K5 check properties_bedrooms_check on "properties": bedrooms is null or bedrooms >= 0
+  K6 check properties_currency_code_check on "properties": currency_code is null or currency_code in ('MAD', 'EUR', 'USD')
+  K7 check properties_floors_check on "properties": floors is null or floors >= 0
+  K8 check properties_listing_quality_score_check on "properties": listing_quality_score is null or listing_quality_score >= 0 and listing_quality_score <= 100
+  K9 check properties_surface_area_check on "properties": surface_area is null or surface_area > 0
+  K10 check properties_year_built_check on "properties": year_built is null or year_built >= 1800 and year_built <= 2100
+  K11 check valuations_valuation_type_check on valuations: valuation_type is null or valuation_type in ('automatic', 'manual', 'expert')
+}
+
+properties {
+}

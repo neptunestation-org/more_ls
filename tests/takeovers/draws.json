@@ -178,5 +178,10 @@
     "draw": 77,
     "repo": "LeddoEngano/Tarsy",
     "commit": "977affe46a7ad5bfa41dd3093eff07800f9be993"
+  },
+  "draw79_atlas_portal.mls": {
+    "draw": 79,
+    "repo": "axistrafficstudio/AtlasPortal",
+    "commit": "aebc8a9121ba49d2e86f47e1185acf53707ee7d3"
   }
 }
