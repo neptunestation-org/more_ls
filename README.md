@@ -207,7 +207,7 @@ Python. [`CLAUDE.md`](CLAUDE.md) is the contributor's map of the code.
 
 ## Status
 
-Alpha (0.1). The spec language and the CLI may change before 1.0; the semantics and the design
+Alpha (0.2; specs declare `mls 0.1`). The spec language and the CLI may change before 1.0; the semantics and the design
 decisions are settled. Every planned milestone is implemented: the core
 loop, evolution, hierarchies and cardinality limits, the LLM loop, brownfield adoption, the terse
 syntax, and the takeover. Postgres 15 to 18 only.

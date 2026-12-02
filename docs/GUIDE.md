@@ -20,7 +20,7 @@ You should know PostgreSQL and have met RLS.  Everything else is introduced as i
 `docs/REFERENCE.md` is the construct-by-construct reference; this guide links to it rather
 than repeating it.
 
-MLS is alpha software (version 0.1).  The spec language and the CLI may change before 1.0, but
+MLS is alpha software (version 0.2; specs declare `mls 0.1`).  The spec language and the CLI may change before 1.0, but
 the semantics in `docs/SEMANTICS.md` and the decisions in `docs/design/DECISIONS.md` are settled.
 
 Contents
