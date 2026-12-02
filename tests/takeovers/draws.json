@@ -193,5 +193,10 @@
     "draw": 82,
     "repo": "AWS-Cloud-Club-VITC/cloud-flush-website",
     "commit": "45bd9da534893f784a31105cc12009e8e4e8801f"
+  },
+  "draw83_skybet.mls": {
+    "draw": 83,
+    "repo": "holamoniess-pixel/skybet",
+    "commit": "70268442dadcb0dcbf23806de0f425d189538ddc"
   }
 }

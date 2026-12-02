@@ -1,0 +1,206 @@
+mls 0.1
+comment 'takeover draw 83: holamoniess-pixel/skybet at 7026844, hand spec of what loads'
+
+identity supabase { uid: auth.uid uuid unset for anon }
+roles anon, authenticated
+
+table affiliate_referrals adopted {
+  id uuid not null default fresh,
+  referrer_id uuid not null,
+  referred_id uuid not null,
+  active bool not null default true,
+  created_at timestamp default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table bet_selections adopted {
+  id uuid not null default fresh,
+  bet_id uuid not null,
+  match_id uuid not null,
+  market text not null default '',
+  selection text not null default '',
+  created_at timestamp default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table bets adopted {
+  id uuid not null default fresh,
+  user_id uuid not null,
+  status text not null default 'pending',
+  created_at timestamp default @now,
+  settled_at timestamp;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table casino_games adopted {
+  id uuid not null default fresh,
+  name text not null default '',
+  provider text not null default '',
+  category text not null default 'slots',
+  hot bool not null default false,
+  jackpot bool not null default false,
+  gradient text not null default '',
+  created_at timestamp default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table claimed_promos adopted {
+  id uuid not null default fresh,
+  user_id uuid not null,
+  promo_id uuid not null,
+  claimed_at timestamp default @now;
+  primary_key (id);
+  unique (user_id, promo_id);
+  assume ('rls not_forced')
+}
+
+table market_options adopted {
+  id uuid not null default fresh,
+  market_id uuid not null,
+  label text not null default '',
+  created_at timestamp default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table markets adopted {
+  id uuid not null default fresh,
+  match_id uuid not null,
+  name text not null default '',
+  created_at timestamp default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table matches adopted {
+  id uuid not null default fresh,
+  league text not null default '',
+  league_flag text not null default '',
+  home_team text not null default '',
+  away_team text not null default '',
+  home_score int,
+  away_score int,
+  match_time text not null default '',
+  match_date date not null,
+  venue text not null default '',
+  referee text not null default '',
+  status text not null default 'upcoming',
+  minute int,
+  created_at timestamp default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table profiles adopted {
+  id uuid not null,
+  full_name text not null default '',
+  phone text not null default '',
+  email text not null default '',
+  role text not null default 'user',
+  kyc_status text not null default 'unverified',
+  referral_code text not null default '',
+  referred_by uuid,
+  created_at timestamp default @now,
+  updated_at timestamp default @now;
+  primary_key (id);
+  unique (email);
+  unique (phone);
+  unique (referral_code);
+  assume ('rls not_forced')
+}
+
+table promos adopted {
+  id uuid not null default fresh,
+  title text not null default '',
+  "description" text not null default '',
+  type text not null default 'welcome_bonus',
+  eligibility text not null default 'all',
+  start_date date not null,
+  end_date date not null,
+  active bool not null default true,
+  created_at timestamp default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table transactions adopted {
+  id uuid not null default fresh,
+  user_id uuid not null,
+  wallet_id uuid not null,
+  type text not null,
+  "description" text not null default '',
+  status text not null default 'completed',
+  created_at timestamp default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table wallets adopted {
+  id uuid not null default fresh,
+  user_id uuid not null,
+  type text not null,
+  created_at timestamp default @now,
+  updated_at timestamp default @now;
+  primary_key (id);
+  unique (user_id, type);
+  assume ('rls not_forced')
+}
+
+table withdrawal_requests adopted {
+  id uuid not null default fresh,
+  user_id uuid not null,
+  wallet_id uuid not null,
+  status text not null default 'pending',
+  reason text,
+  created_at timestamp default @now,
+  processed_at timestamp;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+relation bets = bets(user_id, id)
+
+rules {
+  R1 policy users_can_insert_own_referrals on affiliate_referrals: authenticated insert permissive check referrer_id = @uid
+  R2 policy users_can_read_own_referrals_as_referrer on affiliate_referrals: authenticated select permissive using referrer_id = @uid
+  R3 policy users_can_insert_own_bet_selections on bet_selections: authenticated insert permissive check bets(@uid, bet_id)
+  R4 policy users_can_read_own_bet_selections on bet_selections: authenticated select permissive using bets(@uid, bet_id)
+  R5 policy users_can_insert_own_bets on bets: authenticated insert permissive check user_id = @uid
+  R6 policy users_can_read_own_bets on bets: authenticated select permissive using user_id = @uid
+  R7 policy users_can_update_own_bets on bets: authenticated update permissive using user_id = @uid
+  R8 check bets_status_check on bets: status in ('pending', 'won', 'lost')
+  R9 policy authenticated_users_can_read_casino_games on casino_games: authenticated select permissive using true
+  R10 check casino_games_category_check on casino_games: category in ('slots', 'table', 'live', 'crash', 'virtual')
+  R11 policy users_can_insert_own_claimed_promos on claimed_promos: authenticated insert permissive check user_id = @uid
+  R12 policy users_can_read_own_claimed_promos on claimed_promos: authenticated select permissive using user_id = @uid
+  R13 policy authenticated_users_can_read_market_options on market_options: authenticated select permissive using true
+  R14 policy authenticated_users_can_read_markets on markets: authenticated select permissive using true
+  R15 policy authenticated_users_can_read_matches on matches: authenticated select permissive using true
+  R16 check matches_status_check on matches: status in ('upcoming', 'live', 'finished')
+  R17 policy users_can_insert_own_profile on profiles: authenticated insert permissive check id = @uid
+  R18 policy users_can_read_own_profile on profiles: authenticated select permissive using id = @uid
+  R19 policy users_can_update_own_profile on profiles: authenticated update permissive using id = @uid
+  R20 check profiles_kyc_status_check on profiles: kyc_status in ('unverified', 'pending', 'verified')
+  R21 check profiles_role_check on profiles: role in ('user', 'admin')
+  R22 policy authenticated_users_can_read_active_promos on promos: authenticated select permissive using true
+  R23 check promos_eligibility_check on promos: eligibility in ('all', 'new', 'vip')
+  R24 check promos_type_check on promos: type in ('welcome_bonus', 'reload_bonus', 'free_bet', 'cashback', 'referral')
+  R25 policy users_can_insert_own_transactions on transactions: authenticated insert permissive check user_id = @uid
+  R26 policy users_can_read_own_transactions on transactions: authenticated select permissive using user_id = @uid
+  R27 check transactions_status_check on transactions: status in ('completed', 'pending', 'failed')
+  R28 check transactions_type_check on transactions: type in ('deposit', 'withdrawal', 'bet_win', 'bet_loss', 'affiliate')
+  R29 policy users_can_insert_own_wallets on wallets: authenticated insert permissive check user_id = @uid
+  R30 policy users_can_read_own_wallets on wallets: authenticated select permissive using user_id = @uid
+  R31 policy users_can_update_own_wallets on wallets: authenticated update permissive using user_id = @uid
+  R32 check wallets_type_check on wallets: type in ('main', 'affiliate')
+  R33 policy users_can_insert_own_withdrawal_requests on withdrawal_requests: authenticated insert permissive check user_id = @uid
+  R34 policy users_can_read_own_withdrawal_requests on withdrawal_requests: authenticated select permissive using user_id = @uid
+  R35 check withdrawal_requests_status_check on withdrawal_requests: status in ('pending', 'approved', 'rejected')
+}
+
+properties {
+}
