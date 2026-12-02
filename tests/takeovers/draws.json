@@ -188,5 +188,10 @@
     "draw": 81,
     "repo": "FCU-Sigmaboy/backend",
     "commit": "6e8b76d2a344306a1254bf5c0ade1d9c37d0c207"
+  },
+  "draw82_cloud_flush.mls": {
+    "draw": 82,
+    "repo": "AWS-Cloud-Club-VITC/cloud-flush-website",
+    "commit": "45bd9da534893f784a31105cc12009e8e4e8801f"
   }
 }

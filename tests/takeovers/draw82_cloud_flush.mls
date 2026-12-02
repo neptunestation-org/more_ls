@@ -1,0 +1,308 @@
+mls 0.1
+comment 'takeover draw 82: AWS-Cloud-Club-VITC/cloud-flush-website at 45bd9da, hand spec of what loads'
+
+identity trusted_function { uid: auth.uid uuid md5 '9f53cf0c194d0ec0ddcb7b1719df3a02' optional; my_team_id: public.get_my_team_id uuid md5 'ec87be5fe9e107a7b50438368f1845e7' optional }
+roles anon, authenticated
+
+table admin_users adopted {
+  id uuid not null default fresh,
+  user_id uuid not null,
+  email text,
+  name text,
+  created_at timestamp not null;
+  primary_key (id);
+  unique (user_id);
+  assume ('rls not_forced')
+}
+
+table attendance adopted {
+  id uuid not null default fresh,
+  student_name text not null,
+  reg_no text not null,
+  email text not null,
+  team_name text not null,
+  session_id int,
+  scanned_at timestamp not null,
+  scanned_by uuid;
+  primary_key (id);
+  unique (reg_no, session_id);
+  assume ('rls not_forced')
+}
+
+table betting_round_control adopted {
+  round_no int not null,
+  phase text not null default 'setup',
+  betting_starts_at timestamp,
+  betting_ends_at timestamp,
+  decision_starts_at timestamp,
+  decision_ends_at timestamp,
+  min_bet int not null default 50,
+  max_bet int not null default 1000,
+  updated_by uuid,
+  updated_at timestamp not null,
+  show_betting_leaderboard bool not null default false;
+  primary_key (round_no);
+  assume ('rls not_forced')
+}
+
+table betting_transactions adopted {
+  id uuid not null default fresh,
+  team_id uuid not null,
+  round_no int not null,
+  delta_points int not null,
+  reason text not null,
+  created_at timestamp not null;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table constraint_round_settings adopted {
+  round_no int not null,
+  is_enabled bool not null default false,
+  updated_by uuid,
+  updated_at timestamp not null;
+  primary_key (round_no);
+  assume ('rls not_forced')
+}
+
+table core_users adopted {
+  id uuid not null default fresh,
+  user_id uuid not null,
+  email text,
+  name text,
+  created_at timestamp not null;
+  primary_key (id);
+  unique (user_id);
+  assume ('rls not_forced')
+}
+
+table dashboard_updates adopted {
+  id uuid not null default fresh,
+  title text not null,
+  body text not null,
+  created_by uuid,
+  created_at timestamp not null;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table domain_constraints adopted {
+  id uuid not null default fresh,
+  domain text not null,
+  round_no int not null,
+  title text not null,
+  constraint_text text not null,
+  created_by uuid,
+  created_at timestamp not null;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table hackathon_config adopted {
+  id int not null,
+  starts_at timestamp not null,
+  duration_minutes int not null default 1440,
+  is_running bool not null default false,
+  updated_by uuid,
+  updated_at timestamp not null;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table judge_users adopted {
+  id uuid not null default fresh,
+  user_id uuid not null,
+  email text,
+  name text,
+  created_at timestamp not null;
+  primary_key (id);
+  unique (user_id);
+  assume ('rls not_forced')
+}
+
+table problem_statements adopted {
+  id uuid not null default fresh,
+  domain text not null,
+  title text not null,
+  statement text not null,
+  created_by uuid,
+  created_at timestamp not null;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table registrations adopted {
+  id uuid not null default fresh,
+  name text not null,
+  reg_no text not null,
+  email text not null default '',
+  team_name text not null default '',
+  uploaded_at timestamp not null;
+  primary_key (id);
+  unique (reg_no);
+  assume ('rls not_forced')
+}
+
+table round_bets adopted {
+  id uuid not null default fresh,
+  round_no int not null,
+  team_id uuid not null,
+  initial_bet int not null,
+  second_decision text,
+  final_bet int,
+  decision_locked bool not null default false,
+  placed_by uuid,
+  placed_at timestamp not null,
+  decision_at timestamp;
+  primary_key (id);
+  unique (round_no, team_id);
+  assume ('rls not_forced')
+}
+
+table round_evaluations adopted {
+  id uuid not null default fresh,
+  round_no int not null,
+  team_id uuid not null,
+  score numeric(10, 3) not null,
+  notes text,
+  evaluated_by uuid,
+  created_at timestamp not null;
+  primary_key (id);
+  unique (round_no, team_id);
+  assume ('rls not_forced')
+}
+
+table round_results adopted {
+  id uuid not null default fresh,
+  round_no int not null,
+  team_id uuid not null,
+  rank_no int not null,
+  score numeric(10, 3) not null,
+  final_bet int not null,
+  is_winner bool not null,
+  payout int not null default 0,
+  settled_at timestamp not null;
+  primary_key (id);
+  unique (round_no, team_id);
+  assume ('rls not_forced')
+}
+
+table sessions adopted {
+  id int not null default fresh,
+  name text not null,
+  is_enabled bool default false,
+  slot_order int not null;
+  primary_key (id);
+  unique (slot_order);
+  assume ('rls not_forced')
+}
+
+table team_members adopted {
+  id uuid not null default fresh,
+  team_id uuid not null,
+  name text not null,
+  reg_no text not null,
+  email text not null,
+  user_id uuid,
+  created_at timestamp not null;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table teams adopted {
+  id uuid not null default fresh,
+  team_name text not null,
+  leader_id uuid not null,
+  is_vit_chennai bool default false,
+  points int default 1000,
+  selected_problem_id uuid,
+  created_at timestamp not null;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+relation admin_users = admin_users(user_id)
+relation core_users = core_users(user_id)
+relation judge_users = judge_users(user_id)
+relation teams = teams(leader_id, id)
+
+
+relation member_rows = team_members(user_id, id)
+relation team_member_of = member_rows . team_members(id, team_id)
+
+rules {
+  R1 policy admin_can_manage_admins on admin_users: authenticated all permissive using admin_users(@uid)
+  R2 policy admin_can_view_all_admins on admin_users: authenticated select permissive using admin_users(@uid)
+  R3 policy admin_self_access on admin_users: authenticated select permissive using user_id = @uid
+  R4 policy admin_can_insert_attendance on attendance: authenticated insert permissive check admin_users(@uid)
+  R5 policy admin_can_view_all_attendance on attendance: authenticated select permissive using admin_users(@uid)
+  R6 policy core_users_can_insert_attendance on attendance: authenticated insert permissive check core_users(@uid)
+  R7 policy core_users_can_view_attendance on attendance: authenticated select permissive using core_users(@uid)
+  R8 policy admin_can_manage_betting_round_control on betting_round_control: authenticated all permissive using admin_users(@uid)
+  R9 policy authenticated_can_view_betting_round_control on betting_round_control: authenticated select permissive using true
+  R10 check betting_round_control_max_bet_check on betting_round_control: max_bet >= 0
+  R11 check betting_round_control_min_bet_check on betting_round_control: min_bet >= 0
+  R12 check betting_round_control_phase_check on betting_round_control: phase in ('setup', 'betting', 'decision', 'evaluation', 'settled')
+  R13 check betting_round_control_round_no_check on betting_round_control: round_no >= 1 and round_no <= 5
+  R14 policy admin_and_judge_can_insert_betting_transactions on betting_transactions: authenticated insert permissive check admin_users(@uid) or judge_users(@uid)
+  R15 policy team_actors_can_view_own_betting_transactions on betting_transactions: authenticated select permissive using teams(@uid, team_id) or team_member_of(@uid, team_id) or admin_users(@uid) or judge_users(@uid)
+  R16 check betting_transactions_round_no_check on betting_transactions: round_no >= 1 and round_no <= 5
+  R17 policy admin_can_manage_constraint_round_settings on constraint_round_settings: authenticated all permissive using admin_users(@uid)
+  R18 policy authenticated_can_view_constraint_round_settings on constraint_round_settings: authenticated select permissive using true
+  R19 check constraint_round_settings_round_no_check on constraint_round_settings: round_no >= 1 and round_no <= 5
+  R20 policy admin_can_manage_core_users on core_users: authenticated all permissive using admin_users(@uid)
+  R21 policy admin_can_view_all_core_users on core_users: authenticated select permissive using admin_users(@uid)
+  R22 policy core_user_verify_own_access on core_users: authenticated select permissive using user_id = @uid
+  R23 policy admin_can_manage_dashboard_updates on dashboard_updates: authenticated all permissive using admin_users(@uid)
+  R24 policy authenticated_can_view_dashboard_updates on dashboard_updates: authenticated select permissive using true
+  R25 policy admin_can_manage_domain_constraints on domain_constraints: authenticated all permissive using admin_users(@uid)
+  R26 policy authenticated_can_view_domain_constraints on domain_constraints: authenticated select permissive using true
+  R27 check domain_constraints_round_no_check on domain_constraints: round_no >= 1 and round_no <= 5
+  R28 policy admin_can_manage_hackathon_config on hackathon_config: authenticated all permissive using admin_users(@uid)
+  R29 policy authenticated_can_read_hackathon_config on hackathon_config: authenticated select permissive using true
+  R30 check hackathon_config_duration_minutes_check on hackathon_config: duration_minutes > 0
+  R31 check hackathon_config_id_check on hackathon_config: id = 1
+  R32 policy admin_can_manage_judges on judge_users: authenticated all permissive using admin_users(@uid)
+  R33 policy admin_can_view_all_judges on judge_users: authenticated select permissive using admin_users(@uid)
+  R34 policy judge_self_access on judge_users: authenticated select permissive using user_id = @uid
+  R35 policy admin_can_manage_problem_statements on problem_statements: authenticated all permissive using admin_users(@uid)
+  R36 policy authenticated_can_view_problem_statements on problem_statements: authenticated select permissive using true
+  R37 policy admin_can_manage_registrations on registrations: authenticated all permissive using admin_users(@uid)
+  R38 policy core_users_can_manage_registrations on registrations: authenticated all permissive using core_users(@uid)
+  R39 policy admin_and_judge_can_manage_round_bets on round_bets: authenticated all permissive using admin_users(@uid) or judge_users(@uid)
+  R40 policy authenticated_can_view_round_bets_leaderboard on round_bets: authenticated select permissive using true
+  R41 policy leader_can_create_own_team_round_bet on round_bets: authenticated insert permissive check teams(@uid, team_id)
+  R42 policy leader_can_update_own_team_round_bet on round_bets: authenticated update permissive using teams(@uid, team_id)
+  R43 policy team_actors_can_view_own_round_bets on round_bets: authenticated select permissive using teams(@uid, team_id) or team_member_of(@uid, team_id) or admin_users(@uid) or judge_users(@uid)
+  R44 check round_bets_initial_bet_check on round_bets: initial_bet >= 0
+  R45 check round_bets_round_no_check on round_bets: round_no >= 1 and round_no <= 5
+  R46 policy admin_and_judge_can_manage_evaluations on round_evaluations: authenticated all permissive using admin_users(@uid) or judge_users(@uid)
+  R47 policy authenticated_can_view_round_evaluations on round_evaluations: authenticated select permissive using true
+  R48 check round_evaluations_round_no_check on round_evaluations: round_no >= 1 and round_no <= 5
+  R49 policy admin_and_judge_can_manage_round_results on round_results: authenticated all permissive using admin_users(@uid) or judge_users(@uid)
+  R50 policy authenticated_can_view_round_results on round_results: authenticated select permissive using true
+  R51 check round_results_final_bet_check on round_results: final_bet >= 0
+  R52 check round_results_payout_check on round_results: payout >= 0
+  R53 check round_results_rank_no_check on round_results: rank_no > 0
+  R54 check round_results_round_no_check on round_results: round_no >= 1 and round_no <= 5
+  R55 policy admin_can_view_all_sessions on sessions: authenticated select permissive using admin_users(@uid)
+  R56 policy core_users_can_read_sessions on sessions: authenticated select permissive using core_users(@uid)
+  R57 policy core_users_can_update_sessions on sessions: authenticated update permissive using core_users(@uid)
+  R58 policy admin_can_view_all_team_members on team_members: authenticated select permissive using admin_users(@uid)
+  R59 policy leader_can_manage_members on team_members: anon all permissive using teams(@uid, team_id)
+  R60 policy leader_can_manage_members_authenticated on team_members: authenticated all permissive using teams(@uid, team_id)
+  R61 policy team_members_can_view_their_team on team_members: anon select permissive using team_id = @my_team_id
+  R62 policy team_members_can_view_their_team_authenticated on team_members: authenticated select permissive using team_id = @my_team_id
+  R63 policy admin_and_judge_can_update_any_team on teams: authenticated update permissive using admin_users(@uid) or judge_users(@uid)
+  R64 policy all_authenticated_can_view_teams on teams: authenticated select permissive using true
+  R65 policy leader_can_insert_own_team on teams: anon insert permissive check leader_id = @uid
+  R66 policy leader_can_insert_own_team_authenticated on teams: authenticated insert permissive check leader_id = @uid
+  R67 policy leader_can_update_own_team on teams: anon update permissive using leader_id = @uid
+  R68 policy leader_can_update_own_team_authenticated on teams: authenticated update permissive using leader_id = @uid
+  K1 check round_bets_final_bet_check on round_bets: final_bet is null or final_bet >= 0
+  K2 check round_bets_second_decision_check on round_bets: second_decision is null or second_decision in ('hold', 'match', 'double', 'withdraw')
+  K3 transition prevent_problem_reselection on teams: old.selected_problem_id is null or not new.selected_problem_id is null and new.selected_problem_id = old.selected_problem_id
+}
+
+properties {
+}
