@@ -213,5 +213,10 @@
     "draw": 86,
     "repo": "souify993-create/cairo-verre-workshop",
     "commit": "97fd455c029527e597fb038cde424890c59c11ea"
+  },
+  "draw87_energy_insights.mls": {
+    "draw": 87,
+    "repo": "EugenioEvo/energy-insights-hub",
+    "commit": "bb7c3ca874bdbea70c03487015ea6dbb90c90f20"
   }
 }

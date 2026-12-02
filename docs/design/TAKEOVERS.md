@@ -223,6 +223,7 @@ project's rules; it was not established policy by policy, as step 5 now does.
 | chATS (12-01) | drawn 84 | Supabase JWT, S, a resume and cover-letter tool: users own their resumes, job descriptions, cover letters and preferences, profiles are public; one migration and a storage script (its bucket policies are out of scope) | 1, 0 | 17 / 0 | yes: 18 of 18 policies, as imported | 0 | 18 / 18 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
 | Lekichep/invoice (12-01) | drawn 85 | Supabase JWT, S, a customer portal for a firm's orders, invoices and tickets: users see their firm's rows (the firm read from their profile), the firm's admins manage it and its payment methods; one migration | 1, 0 | 20 / 0 | yes: 20 of 20 policies (the firm as `profiles(@uid, firm_id)`, routed through a lookup helper: the `profiles` policy reads `profiles`, which Postgres refuses as infinite recursion when a user reads it; the order history through `profiles . orders(firm_id, id)`) | 0 | 20 / 20 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
 | cairo-verre-workshop (12-01) | drawn 86 | Supabase JWT, M, a glazier's workshop (orders, documents, payroll, suppliers): admins of the application, two `app_metadata` claims (`role` and `application`), manage everything; 49 migrations (321 of 327 statements load; a cutover script's backup tables partly fail) | 1, 0 | 26 / 0 | yes: 26 of 26 policies (the claims as nested-claim context values, which import does not read under `(select auth.jwt())`; the three `workshop_state` policies import leaves out, as `authenticated` has no privilege on the table); 21 of 22 CHECKs (`smallint` as `int`); not: the JSON shape of the workshop payload; the line trigger derives data | 0 | 47 / 48 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
+| energy-insights-hub (12-01) | drawn 87 | Supabase JWT, M, a distributed-solar billing dashboard: admins (a `user_roles` row) manage everything, a user sees their clients' consumer units, bills and the remote plants linked to those clients; 13 migrations | 1, 0 | 29 / 0 | yes: 31 of 31 policies (a client's plants through `user_cliente_vinculo . cliente_usina_vinculo(cliente_id, id) . cliente_usina_vinculo(id, usina_id)`, the link's row key as the pair is not unique); 5 of 5 CHECKs (an unscaled numeric as `numeric(p, s)`); the timestamp triggers are out of scope | 0 | 36 / 36 | 0 | 0 | 0 | not run (step 6 skipped) | — | steps 2–5 |
 
 Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 
@@ -314,15 +315,19 @@ Draws (seed `6e1c869`): every draw, eligible or not, and every skip.
 | 84 | Sarthakischill/chATS (d041fdd) | 3 | taken over (45 of 45 statements load; 17 eligible policies on 5 tables) |
 | 85 | Lekichep/invoice (74474dd) | 2 | taken over (52 of 52 statements load; 20 eligible policies on 11 tables) |
 | 86 | souify993-create/cairo-verre-workshop (97fd455) | 12 | taken over (321 of 327 statements load; 26 eligible policies on 24 tables) |
+| 87 | EugenioEvo/energy-insights-hub (bb7c3ca) | 17 | taken over (263 of 263 statements load; 29 eligible policies on 14 tables) |
 
-Language closure after draw 86: **not met**.  Over the last 20 drawn takeovers (draws 60 to
-86), 1,101 / 1,164 objects are expressible as loaded (94.6%, 95% lower bound 90.9%); 3 of the 20 needed
-a language change (95% upper bound on the chance, 34%).  The lower bound meets its floor; the share is
-short of 95% by 5 objects at this size.  Pooled share
-over every drawn takeover, with the language as each found it: 3,026 / 3,312 (91.4%: 438 / 442,
+Language closure after draw 87: **met, provisionally**.  Over the last 20 drawn takeovers (draws 62
+to 87), 1,048 / 1,089 objects are expressible as loaded (96.2%, 95% lower bound 93.4%); 2 of the 20
+needed a language change (95% upper bound on the chance, 28%).  The 41 objects not expressible are
+CHECKs and triggers the language declines: a regular expression (19), trim (7), arrays compared as
+sets or measured (`@>`, `<@`, an array's length; 7), arithmetic between columns (3), date arithmetic
+(2), a NULL edge of a nullable column's `<>` (1), a time-window rate limit (1) and a JSON shape (1);
+every policy of the 20 is expressible.  Pooled share
+over every drawn takeover, with the language as each found it: 3,062 / 3,348 (91.5%: 438 / 442,
 47 / 47, 83 / 125, 41 / 41, 37 / 37, 33 / 40, 87 / 87, 53 / 97, 31 / 31, 36 / 36, 15 / 15, 66 / 66,
 34 / 34, 85 / 95, 14 / 14, 16 / 16, 31 / 32, 34 / 34, 55 / 80, 23 / 23, 16 / 23, 29 / 29, 125 / 128,
-9 / 9, 6 / 6, 22 / 22, 25 / 25, 26 / 26, 41 / 43, 26 / 26, 28 / 29, 27 / 31, 23 / 23, 177 / 245, 43 / 48, 10 / 10, 33 / 33, 89 / 111, 25 / 28, 38 / 38, 153 / 153, 29 / 40, 53 / 60, 25 / 25, 190 / 191, 55 / 55, 13 / 14, 14 / 14, 111 / 122, 37 / 39, 34 / 37, 48 / 49, 67 / 67, 35 / 35, 18 / 18, 20 / 20, 47 / 48).  Draws 9 to 16 had
+9 / 9, 6 / 6, 22 / 22, 25 / 25, 26 / 26, 41 / 43, 26 / 26, 28 / 29, 27 / 31, 23 / 23, 177 / 245, 43 / 48, 10 / 10, 33 / 33, 89 / 111, 25 / 28, 38 / 38, 153 / 153, 29 / 40, 53 / 60, 25 / 25, 190 / 191, 55 / 55, 13 / 14, 14 / 14, 111 / 122, 37 / 39, 34 / 37, 48 / 49, 67 / 67, 35 / 35, 18 / 18, 20 / 20, 47 / 48, 36 / 36).  Draws 9 to 16 had
 been loaded without the stock image's `extensions` and `storage`; re-run with them, only
 Egie-Ecommerce's schema changed (12 more policies load), and its row is the re-run's.
 

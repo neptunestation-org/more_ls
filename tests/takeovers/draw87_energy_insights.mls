@@ -1,0 +1,264 @@
+mls 0.1
+comment 'takeover draw 87: EugenioEvo/energy-insights-hub at bb7c3ca, hand spec of what loads'
+
+identity supabase { uid: auth.uid uuid unset for anon }
+roles anon, authenticated
+
+enum modalidade_economia ('ppa_tarifa', 'desconto_fatura_global')
+enum referencia_desconto ('valor_total', 'te_tusd', 'apenas_te')
+enum app_role ('admin', 'cliente')
+enum fonte_energia ('solar', 'eolica', 'hidraulica', 'biomassa', 'outros')
+enum modalidade_gd ('autoconsumo_remoto', 'geracao_compartilhada', 'consorcio', 'cooperativa')
+
+table assinaturas_mensais adopted {
+  id uuid not null default fresh,
+  uc_id uuid not null,
+  mes_ref text not null,
+  uc_remota text not null,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now,
+  usina_id uuid,
+  vinculo_id uuid;
+  primary_key (id);
+  unique (uc_id, mes_ref);
+  assume ('rls not_forced')
+}
+
+table cliente_usina_vinculo adopted {
+  percentual_rateio numeric(5, 2) not null,
+  id uuid not null default fresh,
+  cliente_id uuid not null,
+  usina_id uuid not null,
+  uc_beneficiaria_id uuid not null,
+  data_inicio_contrato date,
+  data_fim_contrato date,
+  numero_contrato text,
+  ativo bool not null default true,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now,
+  modalidade_economia enum modalidade_economia default 'desconto_fatura_global',
+  referencia_desconto enum referencia_desconto default 'valor_total';
+  primary_key (id);
+  unique (cliente_id, usina_id, uc_beneficiaria_id);
+  assume ('rls not_forced')
+}
+
+table clientes adopted {
+  id uuid not null default fresh,
+  nome text not null,
+  cnpj text not null,
+  email text not null,
+  telefone text,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  unique (cnpj);
+  assume ('rls not_forced')
+}
+
+table faturas_mensais adopted {
+  id uuid not null default fresh,
+  uc_id uuid not null,
+  mes_ref text not null,
+  bandeiras text not null,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now,
+  status text not null default 'rascunho',
+  data_emissao date,
+  data_apresentacao date,
+  leitura_anterior date,
+  leitura_atual date,
+  dias_faturados int,
+  proxima_leitura date,
+  vencimento date,
+  classificacao_gd_aplicada text default 'gd2',
+  grupo_tarifario text default 'A';
+  primary_key (id);
+  unique (uc_id, mes_ref);
+  assume ('rls not_forced')
+}
+
+table geracoes_mensais adopted {
+  id uuid not null default fresh,
+  uc_id uuid not null,
+  mes_ref text not null,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  unique (uc_id, mes_ref);
+  assume ('rls not_forced')
+}
+
+table lei_14300_transicao adopted {
+  id uuid not null default fresh,
+  ano int not null,
+  descricao text,
+  vigente bool default true,
+  created_at timestamp default @now,
+  updated_at timestamp default @now;
+  primary_key (id);
+  unique (ano);
+  assume ('rls not_forced')
+}
+
+table profiles adopted {
+  id uuid not null default fresh,
+  user_id uuid not null,
+  nome text not null,
+  email text not null,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  unique (user_id);
+  assume ('rls not_forced')
+}
+
+table tarifas_concessionaria adopted {
+  id uuid not null default fresh,
+  concessionaria text not null,
+  grupo_tarifario text not null,
+  subgrupo text,
+  modalidade text,
+  vigencia_inicio date not null,
+  vigencia_fim date,
+  resolucao_aneel text,
+  ativo bool default true,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table unidades_consumidoras adopted {
+  id uuid not null default fresh,
+  cliente_id uuid not null,
+  numero text not null,
+  endereco text not null,
+  distribuidora text not null,
+  modalidade_tarifaria text not null,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now,
+  concessionaria text not null default 'Equatorial Goiás',
+  classe_tarifaria text,
+  tipo_fornecimento text default 'TRIFÁSICO',
+  grupo_tarifario text default 'B',
+  subgrupo text,
+  tem_geracao_propria bool default false,
+  data_protocolo_gd date;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+table user_cliente_vinculo adopted {
+  id uuid not null default fresh,
+  user_id uuid not null,
+  cliente_id uuid not null,
+  created_at timestamp not null default @now;
+  primary_key (id);
+  unique (user_id, cliente_id);
+  assume ('rls not_forced')
+}
+
+table user_roles adopted {
+  id uuid not null default fresh,
+  user_id uuid not null,
+  role enum app_role not null default 'cliente',
+  created_at timestamp not null default @now;
+  primary_key (id);
+  unique (user_id, role);
+  assume ('rls not_forced')
+}
+
+table usina_geracao_mensal adopted {
+  id uuid not null default fresh,
+  usina_id uuid not null,
+  mes_ref text not null,
+  observacoes text,
+  created_at timestamp default @now,
+  updated_at timestamp default @now;
+  primary_key (id);
+  unique (usina_id, mes_ref);
+  assume ('rls not_forced')
+}
+
+table usina_rateio_mensal adopted {
+  id uuid not null default fresh,
+  geracao_id uuid not null,
+  vinculo_id uuid not null,
+  uc_beneficiaria_id uuid not null,
+  status text default 'pendente',
+  created_at timestamp default @now,
+  updated_at timestamp default @now;
+  primary_key (id);
+  unique (geracao_id, vinculo_id);
+  assume ('rls not_forced')
+}
+
+table usinas_remotas adopted {
+  id uuid not null default fresh,
+  nome text not null,
+  uc_geradora text not null,
+  cnpj_titular text not null,
+  fonte enum fonte_energia not null default 'solar',
+  modalidade_gd enum modalidade_gd not null default 'autoconsumo_remoto',
+  distribuidora text not null,
+  endereco text,
+  data_conexao date,
+  ativo bool not null default true,
+  created_at timestamp not null default @now,
+  updated_at timestamp not null default @now,
+  data_protocolo_aneel date,
+  classificacao_gd text default 'gd2',
+  numero_processo_aneel text;
+  primary_key (id);
+  assume ('rls not_forced')
+}
+
+relation user_roles = user_roles(user_id, role)
+relation user_cliente_vinculo = user_cliente_vinculo(user_id, cliente_id)
+relation user_cliente_vinculo_unidades_consumidoras = user_cliente_vinculo . unidades_consumidoras(cliente_id, id)
+
+
+relation client_plants = user_cliente_vinculo . cliente_usina_vinculo(cliente_id, id) . cliente_usina_vinculo(id, usina_id)
+
+rules {
+  R1 policy admins_podem_gerenciar_todas_assinaturas on assinaturas_mensais: authenticated all permissive using user_roles(@uid, 'admin')
+  R2 policy clientes_podem_ver_suas_assinaturas on assinaturas_mensais: authenticated select permissive using user_cliente_vinculo_unidades_consumidoras(@uid, uc_id)
+  R3 policy admins_podem_gerenciar_todos_v_nculos on cliente_usina_vinculo: authenticated all permissive using user_roles(@uid, 'admin')
+  R4 policy clientes_podem_ver_seus_v_nculos on cliente_usina_vinculo: authenticated select permissive using user_cliente_vinculo(@uid, cliente_id)
+  R5 policy admins_podem_gerenciar_clientes on clientes: authenticated all permissive using user_roles(@uid, 'admin')
+  R6 policy admins_podem_ver_todos_os_clientes on clientes: authenticated select permissive using user_roles(@uid, 'admin')
+  R7 policy clientes_podem_ver_apenas_seus_dados on clientes: authenticated select permissive using user_cliente_vinculo(@uid, id)
+  R8 policy admins_podem_gerenciar_todas_faturas on faturas_mensais: authenticated all permissive using user_roles(@uid, 'admin')
+  R9 policy clientes_podem_ver_suas_faturas on faturas_mensais: authenticated select permissive using user_cliente_vinculo_unidades_consumidoras(@uid, uc_id)
+  R10 check faturas_mensais_bandeiras_check on faturas_mensais: bandeiras in ('verde', 'amarela', 'vermelha1', 'vermelha2')
+  R11 policy admins_podem_gerenciar_todas_gera__es on geracoes_mensais: authenticated all permissive using user_roles(@uid, 'admin')
+  R12 policy clientes_podem_ver_suas_gera__es on geracoes_mensais: authenticated select permissive using user_cliente_vinculo_unidades_consumidoras(@uid, uc_id)
+  R13 policy admins_podem_gerenciar_lei_14300 on lei_14300_transicao: authenticated all permissive using user_roles(@uid, 'admin')
+  R14 policy usu_rios_autenticados_podem_ler_lei_14300 on lei_14300_transicao: authenticated select permissive using true
+  R15 policy admins_podem_ver_todos_os_perfis on profiles: authenticated select permissive using user_roles(@uid, 'admin')
+  R16 policy usu_rios_podem_atualizar_seu_pr_prio_perfil on profiles: authenticated update permissive using user_id = @uid
+  R17 policy usu_rios_podem_inserir_seu_pr_prio_perfil on profiles: authenticated insert permissive check user_id = @uid
+  R18 policy usu_rios_podem_ver_seu_pr_prio_perfil on profiles: authenticated select permissive using user_id = @uid
+  R19 policy admins_podem_gerenciar_tarifas on tarifas_concessionaria: authenticated all permissive using user_roles(@uid, 'admin')
+  R20 policy usu_rios_autenticados_podem_ler_tarifas on tarifas_concessionaria: authenticated select permissive using true
+  R21 check tarifas_concessionaria_grupo_tarifario_check on tarifas_concessionaria: grupo_tarifario in ('A', 'B')
+  R22 policy admins_podem_gerenciar_todas_ucs on unidades_consumidoras: authenticated all permissive using user_roles(@uid, 'admin')
+  R23 policy clientes_podem_ver_suas_ucs on unidades_consumidoras: authenticated select permissive using user_cliente_vinculo(@uid, cliente_id)
+  R24 check unidades_consumidoras_modalidade_tarifaria_check on unidades_consumidoras: modalidade_tarifaria in ('convencional', 'branca', 'verde', 'azul')
+  R25 policy admins_podem_gerenciar_todos_os_v_nculos on user_cliente_vinculo: authenticated all permissive using user_roles(@uid, 'admin')
+  R26 policy usu_rios_podem_ver_seus_pr_prios_v_nculos on user_cliente_vinculo: authenticated select permissive using user_id = @uid
+  R27 policy admins_podem_gerenciar_todas_as_roles on user_roles: authenticated all permissive using user_roles(@uid, 'admin')
+  R28 policy usu_rios_podem_ver_suas_pr_prias_roles on user_roles: authenticated select permissive using user_id = @uid
+  R29 policy admins_podem_gerenciar_gera__es_de_usinas on usina_geracao_mensal: authenticated all permissive using user_roles(@uid, 'admin')
+  R30 policy clientes_podem_ver_gera__es_de_usinas_vinculadas on usina_geracao_mensal: authenticated select permissive using client_plants(@uid, usina_id)
+  R31 policy admins_podem_gerenciar_todos_rateios on usina_rateio_mensal: authenticated all permissive using user_roles(@uid, 'admin')
+  R32 policy clientes_podem_ver_seus_rateios on usina_rateio_mensal: authenticated select permissive using user_cliente_vinculo_unidades_consumidoras(@uid, uc_beneficiaria_id)
+  R33 policy admins_podem_gerenciar_todas_usinas on usinas_remotas: authenticated all permissive using user_roles(@uid, 'admin')
+  R34 policy clientes_podem_ver_usinas_vinculadas on usinas_remotas: authenticated select permissive using client_plants(@uid, id)
+  K1 check cliente_usina_vinculo_percentual_rateio_check on cliente_usina_vinculo: percentual_rateio >= 0 and percentual_rateio <= 100
+  K2 check usina_rateio_mensal_status_check on usina_rateio_mensal: status is null or status in ('pendente', 'utilizado', 'expirado')
+}
+
+properties {
+}
