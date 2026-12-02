@@ -331,6 +331,15 @@ def test_import_needs_an_app_role(brownfield):
     assert ei.value.errors[0].path == "$.roles" and "--role" in ei.value.errors[0].fix
 
 
+def test_import_refuses_a_missing_role(brownfield):
+    named = import_schema(brownfield).spec["roles"]
+    with pytest.raises(SpecError) as ei:
+        import_schema(brownfield, roles=[named[0], "no_such_role"])
+    [e] = ei.value.errors
+    assert e.path == "$.roles[1]" and "no_such_role" in e.message
+    assert all(r in e.fix for r in named)
+
+
 TYPES_SQL = """
 do $$ begin if not exists (select from pg_roles where rolname = 'app') then create role app; end if; end $$;
 create table team_members (user_id bigint not null, team_id bigint not null, primary key (user_id, team_id));

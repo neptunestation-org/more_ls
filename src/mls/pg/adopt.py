@@ -430,17 +430,25 @@ def import_schema(conn: psycopg.Connection, schema: str = "public", roles: list[
         context["role"] = {"source": "current_user", "type": "text"}
 
     # --- roles: what the policies and grants name, minus owners, superusers and the internal role
-    if roles is None:
-        found: set[str] = set()
-        for name, t in tables.items():
-            for p in t["policies"]:
-                found.update(p["roles"])
-            found.update(g for g, _, _ in t["acl"])
-        owners = {t["owner"] for t in tables.values()}
-        trusted = set(_trusted_roles(adapter))  # D55, both modes
-        skipped = sorted(r for r in found if r in owners or r in cat["superusers"] or r == INTERNAL_ROLE
-                         or r.startswith("pg_") or r == "public" or r in trusted)
-        roles = sorted(r for r in found if r not in skipped and r in cat["roles"])
+    found: set[str] = set()
+    for name, t in tables.items():
+        for p in t["policies"]:
+            found.update(p["roles"])
+        found.update(g for g, _, _ in t["acl"])
+    owners = {t["owner"] for t in tables.values()}
+    trusted = set(_trusted_roles(adapter))  # D55, both modes
+    skipped = sorted(r for r in found if r in owners or r in cat["superusers"] or r == INTERNAL_ROLE
+                     or r.startswith("pg_") or r == "public" or r in trusted)
+    named = sorted(r for r in found if r not in skipped and r in cat["roles"])
+    if roles is not None:
+        missing = [MlsError(f"$.roles[{i}]", f"the database has no role '{r}'",
+                            f"one of the roles schema '{schema}''s policies and grants name: {', '.join(named)}"
+                            if named else "create the role first, or pass the name of an existing role", "import")
+                   for i, r in enumerate(roles) if r not in cat["roles"]]
+        if missing:
+            raise SpecError(missing)
+    else:
+        roles = named
         if skipped:
             notes.append(f"roles not taken as app roles: {', '.join(skipped)} (owners, superusers, public, "
                          f"MLS's internal role" + (", or the platform's trusted roles" if trusted else "") + ")")
