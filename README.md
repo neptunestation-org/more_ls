@@ -76,7 +76,11 @@ MLS is a command-line tool, `mls`, for Python 3.12 or later. It is not on PyPI y
 
 ```bash
 uv tool install 'mls[docker,llm] @ git+https://github.com/neptunestation-org/more_ls@v0.2.1-alpha'
-mls --version                     # mls 0.2.1
+mls --version
+```
+
+```text
+mls 0.2.1
 ```
 
 `pipx install 'mls[docker,llm] @ git+https://github.com/neptunestation-org/more_ls@v0.2.1-alpha'`
@@ -132,8 +136,8 @@ admins table and the rule that fixes the first mistake, is
 [`examples/team_notes.mls`](examples/team_notes.mls):
 
 ```bash
-mls check   examples/team_notes.mls    # examples/team_notes.mls: OK
-mls prove   examples/team_notes.mls    # a Markdown proof report: 2 proved, 0 refuted
+mls check   examples/team_notes.mls    # schema, types and the decidable fragment
+mls prove   examples/team_notes.mls    # a Markdown proof report of every property
 mls explain examples/team_notes.mls    # the rules and the guarantees, in plain English
 mls compile examples/team_notes.mls    # the SQL script; each statement names its rule
 mls test    examples/team_notes.mls    # the differential test on Postgres 15-18 (Docker)

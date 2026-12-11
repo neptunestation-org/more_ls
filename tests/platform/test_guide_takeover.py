@@ -25,7 +25,7 @@ from mls.props.effective import simple_fks
 from mls.spec import load_checked, load_spec
 from mls.terse import section
 from tests.conftest import ROOT
-from tests.test_guide import blocks, shown, split
+from tests.test_guide import commands, fragments, shown
 
 GUIDE = ROOT / "docs" / "GUIDE.md"
 EXAMPLE = ROOT / "examples" / "starter_takeover.mls"
@@ -109,11 +109,11 @@ class Shell:
 
 
 def _commands(text: str) -> list[tuple[str, list[str]]]:
-    return [c for b in blocks(text) for c in split(b)[1]]
+    return commands(text)
 
 
 def _fragments(text: str) -> list[list[str]]:
-    return [f for f, cs in map(split, blocks(text)) if f and not cs]
+    return fragments(text)
 
 
 def _policies(dsn: str) -> set[tuple[str, str]]:

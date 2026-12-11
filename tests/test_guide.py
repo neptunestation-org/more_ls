@@ -1,7 +1,8 @@
 """The tour of the user guide (docs/GUIDE.md §4) is replayed on `examples/team_notes.mls`: each
 step's spec is the example with the later steps taken out, every spec fragment the tour quotes
 is a line of one of those specs, and every command it shows prints the lines it shows (`...`
-marks an elision).  A change to the CLI's output, the solver's counterexamples or the example
+marks an elision).  Commands are `bash` blocks of nothing else and their output the `text` block
+after them, so a reader can copy a command block straight into a shell.  A change to the CLI's output, the solver's counterexamples or the example
 that the tour does not follow fails here."""
 from __future__ import annotations
 
@@ -38,32 +39,49 @@ def tour() -> str:
     return text[text.index("## 4. Starting from nothing: a ten-minute tour"):text.index("## 5. ")]
 
 
-def blocks(text: str) -> list[list[str]]:
-    """The indented code blocks, de-indented, with the blank lines inside a block kept."""
-    out, cur = [], []
+def blocks(text: str) -> list[tuple[str, list[str]]]:
+    """The code blocks in order, as (language, lines): an indented block is de-indented, with the
+    blank lines inside it kept, and has language ""; a fenced block has its info string."""
+    out, cur, fenced = [], [], None
     for line in text.splitlines() + [""]:
-        if line.startswith("    ") or (cur and not line.strip()):
+        if fenced is not None:
+            if line.startswith("```"):
+                out.append((fenced, cur))
+                cur, fenced = [], None
+            else:
+                cur.append(line)
+        elif line.startswith("    ") or (cur and not line.strip()):
             cur.append(line[4:])
-        elif cur:
-            while cur and not cur[-1].strip():
-                cur.pop()
-            out.append(cur)
-            cur = []
+        else:
+            if cur:
+                while cur and not cur[-1].strip():
+                    cur.pop()
+                out.append(("", cur))
+                cur = []
+            if line.startswith("```"):
+                fenced = line[3:].strip()
     return out
 
 
-def split(block: list[str]) -> tuple[list[str], list[tuple[str, list[str]]]]:
-    """A block as the fragment before its first `$ command` line and (command, the lines it
-    prints) for each command: a quoted fragment and the command run after it share a block."""
-    fragment, commands = [], []
-    for line in block:
-        if line.startswith("$ "):
-            commands.append((line[2:], []))
-        elif commands:
-            commands[-1][1].append(line)
-        else:
-            fragment.append(line)
-    return fragment, commands
+def commands(text: str) -> list[tuple[str, list[str]]]:
+    """(command, the lines it prints) for each line of a `bash` block; a `text` block right after
+    one is the output of its last command.  A command block holds nothing else, so a reader can
+    copy it into a shell."""
+    out: list[tuple[str, list[str]]] = []
+    previous = None
+    for lang, lines in blocks(text):
+        if lang == "bash":
+            out += [(c, []) for c in lines if c.strip()]
+        elif lang == "text":
+            assert previous == "bash", f"output with no command before it: {lines[:1]}"
+            out[-1][1].extend(lines)
+        previous = lang
+    return out
+
+
+def fragments(text: str) -> list[list[str]]:
+    """The quoted code that is neither a command nor its output."""
+    return [lines for lang, lines in blocks(text) if lang not in ("bash", "text")]
 
 
 def run(command: str, cwd) -> tuple[int, str]:
@@ -91,11 +109,10 @@ def test_the_example_is_the_tour_finished():
 
 def test_every_fragment_the_tour_quotes_is_part_of_a_step():
     specs = steps()
-    first = blocks(tour())[0]
+    first = fragments(tour())[0]
     assert first[0] == "mls 0.1"
     assert parse("\n".join(first)) == parse(specs["1"]), "the step 1 listing is the example without steps 2-4"
-    for block in blocks(tour()):
-        fragment, _ = split(block)
+    for fragment in fragments(tour()):
         if fragment and fragment[0].startswith(("create policy", "# What the rules say")):
             continue
         for line in fragment:
@@ -109,15 +126,15 @@ def test_every_command_of_the_tour_prints_what_the_guide_shows(tmp_path):
     specs = steps()
     expected = [("check", "1", 0), ("prove", "1", 0), ("prove", "2", 2), ("prove", "3", 0), ("lint", "3", 0),
                 ("prove", "4", 2), ("prove", "5", 0), ("compile", "5", 0), ("explain", "5", 0)]
-    commands = [c for b in blocks(tour()) for c in split(b)[1]]
-    assert [c.split()[1] for c, _ in commands] == [e[0] for e in expected]
+    shown_commands = commands(tour())
+    assert [c.split()[1] for c, _ in shown_commands] == [e[0] for e in expected]
     outputs = {}
-    for (command, lines), (verb, step, code) in zip(commands, expected):
+    for (command, lines), (verb, step, code) in zip(shown_commands, expected):
         (tmp_path / "notes.mls").write_text(specs[step])
         got, out = run(command, tmp_path)
         assert got == code, f"{command} at step {step} exited {got}:\n{out}"
         shown(lines, out, f"step {step}: {command}")
         outputs[verb] = out
-    policies = next(b for b in blocks(tour()) if b[0].startswith("create policy"))
+    policies = next(f for f in fragments(tour()) if f[0].startswith("create policy"))
     shown(policies, outputs["compile"], "step 5: the compiled policies")
 

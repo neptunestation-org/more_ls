@@ -124,8 +124,14 @@ MLS is a command-line tool, `mls`, for Python 3.12 or later.  It is not on PyPI 
 and you install from the tag.  With [`uv`](https://docs.astral.sh/uv/getting-started/installation/)
 (it fetches a suitable Python if you have none):
 
-    uv tool install 'mls[docker,llm] @ git+https://github.com/neptunestation-org/more_ls@v0.2.1-alpha'
-    mls --version                                   # mls 0.2.1
+```bash
+uv tool install 'mls[docker,llm] @ git+https://github.com/neptunestation-org/more_ls@v0.2.1-alpha'
+mls --version
+```
+
+```text
+mls 0.2.1
+```
 
 or with `pipx`:
 
@@ -151,9 +157,17 @@ A command whose extra is missing stops and says which one to install.  `check`, 
 Check that it works, without Postgres, on one of the repository's example specs (the tour in §4
 uses `team_notes.mls`; clone the repository for all of them):
 
-    curl -O https://raw.githubusercontent.com/neptunestation-org/more_ls/v0.2.1-alpha/examples/team_notes.mls
-    mls check team_notes.mls                        # team_notes.mls: OK
-    mls prove team_notes.mls                        # a Markdown proof report
+```bash
+curl -O https://raw.githubusercontent.com/neptunestation-org/more_ls/v0.2.1-alpha/examples/team_notes.mls
+mls check team_notes.mls
+mls prove team_notes.mls
+```
+
+```text
+team_notes.mls: OK
+...
+**2 proved, 0 refuted, 0 unknown**
+```
 
 To work on MLS itself, clone the repository, run `uv sync --all-extras` (it adds the test
 tools: pytest, hypothesis, cvc5) and activate the environment (`source .venv/bin/activate`):
@@ -203,7 +217,9 @@ The steps:
 
 ### Step 1: back up
 
-    $ pg_dump --format=custom --file=backup.dump "$DATABASE_URL"
+```bash
+pg_dump --format=custom --file=backup.dump "$DATABASE_URL"
+```
 
 The deploy runs in one transaction and every step after it can be undone with MLS itself (step
 13), but take the dump anyway: it is the rollback of last resort, `pg_restore --clean` of the
@@ -213,9 +229,14 @@ policies and grants it holds.
 
 Import the schema as it is, policies included, before you change anything:
 
-    $ mls import --dsn "$DATABASE_URL" --out before.mls
-    ...
-    before.mls: imported 5 table(s), 50 note(s)
+```bash
+mls import --dsn "$DATABASE_URL" --out before.mls
+```
+
+```text
+...
+before.mls: imported 5 table(s), 50 note(s)
+```
 
 `before.mls` is a spec of today's behaviour: the hand-written policies are lifted into rules
 where MLS can read them and kept as `opaque` blocks where it cannot (here it reads them all).
@@ -226,9 +247,14 @@ to describe.  You will use it twice: to compare (step 8) and to roll back (step 
 
 Now import again, keeping the tables and discarding the policies:
 
-    $ mls import --dsn "$DATABASE_URL" --policies discard --out skeleton.mls
-    ...
-    skeleton.mls: imported 5 table(s), 29 note(s)
+```bash
+mls import --dsn "$DATABASE_URL" --policies discard --out skeleton.mls
+```
+
+```text
+...
+skeleton.mls: imported 5 table(s), 29 note(s)
+```
 
 `skeleton.mls` is the starting point of the new spec.  Keep it as it is: every run of
 `mls generate` (step 6) starts from it and writes the spec to another file.  Every table is `adopted`: MLS did not create
@@ -280,8 +306,10 @@ and what the deploy will change:
 
 Each bypass note ends with its fix.  Apply them:
 
-    $ psql "$DATABASE_URL" -c "alter view project_overview set (security_invoker = true)"
-    $ psql "$DATABASE_URL" -c "revoke execute on function is_team_member(bigint) from public, anon, authenticated"
+```bash
+psql "$DATABASE_URL" -c "alter view project_overview set (security_invoker = true)"
+psql "$DATABASE_URL" -c "revoke execute on function is_team_member(bigint) from public, anon, authenticated"
+```
 
 The view now runs with the caller's rights and sees what the caller's policies admit; the helper
 is no longer callable by app roles (nothing in the new rules needs it: membership is the relation).
@@ -294,15 +322,20 @@ does not cover.
 The requirements are the part only you can write: they say what the business wants, and every
 later step checks the spec against them.  Start from what the old policies allow, in English:
 
-    $ mls explain before.mls
-    # What the rules say
+```bash
+mls explain before.mls
+```
 
-    - **R1**: anon may read every row of profiles.
-    - **R2**: authenticated may read every row of profiles.
-    - **R3**: anon may update rows of profiles where the row's id is the current user, provided the new row satisfies: the new row's id is the current user.
-    - **R4**: authenticated may update rows of profiles where the row's id is the current user, provided the new row satisfies: the new row's id is the current user.
-    - **R5**: Every row of tasks satisfies: the row's status is 'todo' or the row's status is 'doing' or the row's status is 'done'.
-    ...
+```text
+# What the rules say
+
+- **R1**: anon may read every row of profiles.
+- **R2**: authenticated may read every row of profiles.
+- **R3**: anon may update rows of profiles where the row's id is the current user, provided the new row satisfies: the new row's id is the current user.
+- **R4**: authenticated may update rows of profiles where the row's id is the current user, provided the new row satisfies: the new row's id is the current user.
+- **R5**: Every row of tasks satisfies: the row's status is 'todo' or the row's status is 'doing' or the row's status is 'done'.
+...
+```
 
 Keep what is right, fix what is wrong, add what is missing.  Here the two reads of `profiles`
 stay.  R3 is the old update policy, written `to public` so it also named `anon`; `@uid` is
@@ -320,22 +353,27 @@ saying who, which rows and what they may do, in `requirements.txt`:
 
 With `ANTHROPIC_API_KEY` set (section 12):
 
-    $ mls generate requirements.txt --skeleton skeleton.mls --dsn "$DATABASE_URL" --out spec.mls
-    status: proved after 0 repair round(s)
-    ...
-    # Relations added to the schema (for approval)
-    - in_project: team_members, then projects (team_id → id): a user's in_project are the id of every projects row whose team_id is among that user's team_members.
+```bash
+mls generate requirements.txt --skeleton skeleton.mls --dsn "$DATABASE_URL" --out spec.mls
+```
 
-    # Properties (for approval)
-    - P1 (PROVED): Any row of projects a user can read or insert has a team_id among the current user's team_members.
-    - P2 (PROVED): Any row of tasks a user can read, insert or update has a project_id among the current user's in_project.
-    - P3 (PROVED): authenticated can read every row of projects where the row's team_id is among the current user's team_members.
-    - P4 (PROVED): authenticated can read every row of tasks where the row's project_id is among the current user's in_project.
-    - P5 (PROVED): anon can read every row of profiles.
-    - P6 (PROVED): Whenever authenticated can update a row of profiles, the row's id is the current user.
-    - P7 (PROVED): Any row of teams a user can read has an id among the current user's team_members.
-    - P8 (PROVED): Any row of team_members a user can read has a team_id among the current user's team_members.
-    - P9 (PROVED): Whatever a user can insert into or update in tasks, that user can also read.
+```text
+status: proved after 0 repair round(s)
+...
+# Relations added to the schema (for approval)
+- in_project: team_members, then projects (team_id → id): a user's in_project are the id of every projects row whose team_id is among that user's team_members.
+
+# Properties (for approval)
+- P1 (PROVED): Any row of projects a user can read or insert has a team_id among the current user's team_members.
+- P2 (PROVED): Any row of tasks a user can read, insert or update has a project_id among the current user's in_project.
+- P3 (PROVED): authenticated can read every row of projects where the row's team_id is among the current user's team_members.
+- P4 (PROVED): authenticated can read every row of tasks where the row's project_id is among the current user's in_project.
+- P5 (PROVED): anon can read every row of profiles.
+- P6 (PROVED): Whenever authenticated can update a row of profiles, the row's id is the current user.
+- P7 (PROVED): Any row of teams a user can read has an id among the current user's team_members.
+- P8 (PROVED): Any row of team_members a user can read has a team_id among the current user's team_members.
+- P9 (PROVED): Whatever a user can insert into or update in tasks, that user can also read.
+```
 
 The model first completed the schema: a task has no `team_id`, it reaches its team through its
 project, so the requirement about tasks needs a relation the import could not read from the
@@ -399,13 +437,18 @@ hand one requirement at a time.
 
 ### Step 7: prove
 
-    $ mls prove spec.mls
-    # MLS proof report
-    **9 proved, 0 refuted, 0 unknown**
-    ...
-    - assumed: row level security is not forced on adopted table `profiles`; its owner bypasses every policy and is trusted
-    ...
-    ### P2 (tenant_isolation): PROVED — a user only reads, creates and edits tasks of their own teams' projects
+```bash
+mls prove spec.mls
+```
+
+```text
+# MLS proof report
+**9 proved, 0 refuted, 0 unknown**
+...
+- assumed: row level security is not forced on adopted table `profiles`; its owner bypasses every policy and is trusted
+...
+### P2 (tenant_isolation): PROVED — a user only reads, creates and edits tasks of their own teams' projects
+```
 
 A REFUTED property comes with a counterexample (section 8); fix the rule or the
 requirement, never the property, until everything is proved.  Read the assumptions: they are
@@ -413,15 +456,20 @@ the conditions under which the proofs say anything.
 
 ### Step 8: compare with what the old policies allowed
 
-    $ mls diff before.mls spec.mls
-    # MLS access diff
-    **8 access change(s), 0 integrity change(s), 8 privilege change(s), 0 undecided**
-    ...
-    - table 'team_members' is observed in the old version: what roles can do there is not modelled (row level security is off, or the table is not governed), so its access, integrity and privileges are not compared
-    ...
-    - authenticated can now read rows of tasks that were not allowed before
-      - before: `false`
-      - after: `in_project(@uid, project_id)`
+```bash
+mls diff before.mls spec.mls
+```
+
+```text
+# MLS access diff
+**8 access change(s), 0 integrity change(s), 8 privilege change(s), 0 undecided**
+...
+- table 'team_members' is observed in the old version: what roles can do there is not modelled (row level security is off, or the table is not governed), so its access, integrity and privileges are not compared
+...
+- authenticated can now read rows of tasks that were not allowed before
+  - before: `false`
+  - after: `in_project(@uid, project_id)`
+```
 
 Every change in effect, with an example.  Go through them with whoever owns the requirements;
 each one should be a sentence of step 5 or a mistake.  Here they are what was intended: the
@@ -436,12 +484,17 @@ the one change the diff cannot show.
 
 ### Step 9: see what the deploy will drop
 
-    $ mls drift spec.mls --dsn "$DATABASE_URL"
-    ...
-    unexpected: policy Public profiles are viewable by everyone. on profiles
-    unexpected: policy Users can update own profile. on profiles
-    ...
-    drift: 90 item(s) (5 assumed, 9 foreign)
+```bash
+mls drift spec.mls --dsn "$DATABASE_URL"
+```
+
+```text
+...
+unexpected: policy Public profiles are viewable by everyone. on profiles
+unexpected: policy Users can update own profile. on profiles
+...
+drift: 90 item(s) (5 assumed, 9 foreign)
+```
 
 Before the deploy, drift is the list of what the deploy changes: the policies it drops
 (`unexpected`), the ones it creates (`missing`), the grants it takes back, the CHECKs it rewrites
@@ -450,19 +503,29 @@ also list the bypass paths as `hardening`.
 
 ### Step 10: check the existing data
 
-    $ mls preflight spec.mls --dsn "$DATABASE_URL"
-    pre-flight: OK, no existing row violates the new constraints
+```bash
+mls preflight spec.mls --dsn "$DATABASE_URL"
+```
+
+```text
+pre-flight: OK, no existing row violates the new constraints
+```
 
 A row that violates a CHECK the deploy creates would make the deploy fail; preflight finds
 those rows first, by key.
 
 ### Step 11: deploy
 
-    $ mls compile spec.mls --out deploy.sql
-    $ psql "$DATABASE_URL" --single-transaction -v ON_ERROR_STOP=1 -f deploy.sql
-    NOTICE:  MLS drops policy Public profiles are viewable by everyone. on profiles: the spec does not declare it
-    NOTICE:  MLS drops policy Users can update own profile. on profiles: the spec does not declare it
-    ...
+```bash
+mls compile spec.mls --out deploy.sql
+psql "$DATABASE_URL" --single-transaction -v ON_ERROR_STOP=1 -f deploy.sql
+```
+
+```text
+NOTICE:  MLS drops policy Public profiles are viewable by everyone. on profiles: the spec does not declare it
+NOTICE:  MLS drops policy Users can update own profile. on profiles: the spec does not declare it
+...
+```
 
 One transaction: the old policies are dropped and the new ones created together, so there is
 no moment when a table is open or closed by accident.  On an adopted table the script replaces
@@ -472,19 +535,30 @@ editor, or a migration).
 
 ### Step 12: confirm that drift is clean and every table proved
 
-    $ mls drift spec.mls --dsn "$DATABASE_URL"
-    ...
-    foreign: constraint tasks_project_id_fkey on tasks
-    assumed: table tasks: row level security is not forced; the owner postgres bypasses the policies and is trusted
-    ...
-    drift: none, the live schema matches the spec (5 assumed, 9 foreign)
-    $ mls status spec.mls --dsn "$DATABASE_URL"
-    profiles: proved (P5, P6)
-    projects: proved (P1, P3)
-    tasks: proved (P2, P4, P9)
-    team_members: proved (P8)
-    teams: proved (P7)
-    status: 5 proved
+```bash
+mls drift spec.mls --dsn "$DATABASE_URL"
+```
+
+```text
+...
+foreign: constraint tasks_project_id_fkey on tasks
+assumed: table tasks: row level security is not forced; the owner postgres bypasses the policies and is trusted
+...
+drift: none, the live schema matches the spec (5 assumed, 9 foreign)
+```
+
+```bash
+mls status spec.mls --dsn "$DATABASE_URL"
+```
+
+```text
+profiles: proved (P5, P6)
+projects: proved (P1, P3)
+tasks: proved (P2, P4, P9)
+team_members: proved (P8)
+teams: proved (P7)
+status: 5 proved
+```
 
 Drift lists what the spec assumes and what it leaves alone, and exits 0.  Run it from CI against
 production from now on: a policy someone adds by hand, a view created without `security_invoker`,
@@ -496,18 +570,28 @@ a grant, all show up.  From here on the spec is the source of truth, and changes
 The old behaviour is `before.mls`.  Deploying it restores the old policies (under the names MLS
 gives them, with the same effect) and drops the new ones:
 
-    $ mls compile before.mls --out rollback.sql
-    $ psql "$DATABASE_URL" --single-transaction -v ON_ERROR_STOP=1 -f rollback.sql
-    ...
-    NOTICE:  MLS drops policy tasks_of_team on tasks: the spec does not declare it
-    ...
+```bash
+mls compile before.mls --out rollback.sql
+psql "$DATABASE_URL" --single-transaction -v ON_ERROR_STOP=1 -f rollback.sql
+```
+
+```text
+...
+NOTICE:  MLS drops policy tasks_of_team on tasks: the spec does not declare it
+...
+```
 
 `team_members` was not governed before, so `rollback.sql` leaves it alone: put it back as it was.
 
-    $ psql "$DATABASE_URL" -c "drop policy own_memberships on team_members; drop policy mls_rel_team_members_authenticated_1 on team_members; alter table team_members disable row level security"
-    $ mls drift before.mls --dsn "$DATABASE_URL"
-    ...
-    drift: none, the live schema matches the spec (4 assumed, 9 foreign)
+```bash
+psql "$DATABASE_URL" -c "drop policy own_memberships on team_members; drop policy mls_rel_team_members_authenticated_1 on team_members; alter table team_members disable row level security"
+mls drift before.mls --dsn "$DATABASE_URL"
+```
+
+```text
+...
+drift: none, the live schema matches the spec (4 assumed, 9 foreign)
+```
 
 The fixes of step 4 stay: they close holes the old setup had.  To deploy again, fix what made you
 roll back and start from step 7; the script is safe to rerun on the adopted tables.  If the
@@ -568,19 +652,29 @@ current user is a member of this row's team".  `R1` is a rule, the thing that ge
 `P1` is a property, the thing that gets *proved*: whatever the rules end up being, a user only
 ever reads notes of teams they belong to.
 
-    $ mls check notes.mls
-    notes.mls: OK
+```bash
+mls check notes.mls
+```
 
-    $ mls prove notes.mls
-    # MLS proof report
+```text
+notes.mls: OK
+```
 
-    **1 proved, 0 refuted, 0 unknown**
+```bash
+mls prove notes.mls
+```
 
-    ## Assumptions
-    ...
-    ### P1 (tenant_isolation): PROVED — a user only reads the notes of their own teams
+```text
+# MLS proof report
 
-    - PROVED: select as authenticated: r.team_id ∈ member_of[key]
+**1 proved, 0 refuted, 0 unknown**
+
+## Assumptions
+...
+### P1 (tenant_isolation): PROVED — a user only reads the notes of their own teams
+
+- PROVED: select as authenticated: r.team_id ∈ member_of[key]
+```
 
 With one rule that is unsurprising.  The value comes when the rules grow.
 
@@ -603,17 +697,22 @@ and a second policy under `R1`:
 
 This is exactly what you would write by hand, and it looks harmless.  Prove again:
 
-    $ mls prove notes.mls
-    **0 proved, 1 refuted, 0 unknown**
-    ...
-    ### P1 (tenant_isolation): REFUTED — a user only reads the notes of their own teams
+```bash
+mls prove notes.mls
+```
 
-    - REFUTED: select as authenticated: r.team_id ∈ member_of[key]
-      counterexample:
-      - context: uid = uuid#0
-      - r (notes): team_id = 1
-      - admin_of = {(uuid#0, 1)}
-      - member_of = {∅}
+```text
+**0 proved, 1 refuted, 0 unknown**
+...
+### P1 (tenant_isolation): REFUTED — a user only reads the notes of their own teams
+
+- REFUTED: select as authenticated: r.team_id ∈ member_of[key]
+  counterexample:
+  - context: uid = uuid#0
+  - r (notes): team_id = 1
+  - admin_of = {(uuid#0, 1)}
+  - member_of = {∅}
+```
 
 The counterexample is a complete, concrete situation: a user `uuid#0` (a stand-in for some
 UUID) is an admin of team 1 but a member of no team (`{∅}` is an empty relation), and can read
@@ -628,20 +727,32 @@ one.  Either admins must be members, or P1 was the wrong promise.  Here, admins 
 so say so with an *inclusion* rule, which compiles to a foreign key from `admins` to
 `members`:
 
-      R3 inclusion admin_is_member on admins: (user_id, team_id) in member_of on_delete restrict
+```
+  R3 inclusion admin_is_member on admins: (user_id, team_id) in member_of on_delete restrict
+```
 
-    $ mls prove notes.mls
-    **1 proved, 0 refuted, 0 unknown**
-    ...
-    ### P1 (tenant_isolation): PROVED — a user only reads the notes of their own teams
+```bash
+mls prove notes.mls
+```
+
+```text
+**1 proved, 0 refuted, 0 unknown**
+...
+### P1 (tenant_isolation): PROVED — a user only reads the notes of their own teams
+```
 
 The prover now uses the foreign key as a fact about every stored row, and P1 holds.  Now ask
 the linter:
 
-    $ mls lint notes.mls
-    warning: notes.body (text): queries filtering on ~~ (LIKE), ~~* (ILIKE), ~ (regex), ~* (regex, case-insensitive), <, <=, >, >= cannot use an index before the row policy (operator is not leakproof); equality is leakproof
-    subsumption: policy R2 (admin_read) is subsumed by policy R1 (member_read) on notes: every row it admits to authenticated, the other admits too
-    1 warning(s), 1 finding(s)
+```bash
+mls lint notes.mls
+```
+
+```text
+warning: notes.body (text): queries filtering on ~~ (LIKE), ~~* (ILIKE), ~ (regex), ~* (regex, case-insensitive), <, <=, >, >= cannot use an index before the row policy (operator is not leakproof); equality is leakproof
+subsumption: policy R2 (admin_read) is subsumed by policy R1 (member_read) on notes: every row it admits to authenticated, the other admits too
+1 warning(s), 1 finding(s)
+```
 
 The finding is worth a second look.  Once every admin is a member, `admin_read` admits nothing
 that `member_read` does not already admit: the requirement "admins read their team's notes"
@@ -666,21 +777,28 @@ satisfies all of those, so add the other direction too, a lower bound: *a member
 note of their team that is not archived*.  Notes that were never archived have `archived`
 NULL or 0:
 
-      P2 must_allow notes authenticated select: member_of(@uid, team_id) and (archived is null or archived = 0) description 'a member reads every note of their team that is not archived'
+```
+  P2 must_allow notes authenticated select: member_of(@uid, team_id) and (archived is null or archived = 0) description 'a member reads every note of their team that is not archived'
+```
 
-    $ mls prove notes.mls
-    **1 proved, 1 refuted, 0 unknown**
-    ...
-    ### P2 (must_allow): REFUTED — a member reads every note of their team that is not archived
+```bash
+mls prove notes.mls
+```
 
-    - PROVED: select as authenticated: some row meets the condition
-      ...
-    - REFUTED: select as authenticated: every row meeting the condition is admitted
-      counterexample:
-      - context: uid = uuid#2
-      - r (notes): team_id = 3, archived = None
-      - admin_of = {∅}
-      - member_of = {(uuid#2, 3)}
+```text
+**1 proved, 1 refuted, 0 unknown**
+...
+### P2 (must_allow): REFUTED — a member reads every note of their team that is not archived
+
+- PROVED: select as authenticated: some row meets the condition
+  ...
+- REFUTED: select as authenticated: every row meeting the condition is admitted
+  counterexample:
+  - context: uid = uuid#2
+  - r (notes): team_id = 3, archived = None
+  - admin_of = {∅}
+  - member_of = {(uuid#2, 3)}
+```
 
 A member of team 3 cannot read a note of team 3 whose `archived` is NULL (`None` in the
 report).  `not archived = 1` is `not NULL`, which is NULL, and a policy denies on anything
@@ -689,16 +807,25 @@ but TRUE.  This is the second story of section 1.  Every note created without an
 
 The fix is to say what NULL means:
 
-      R4 policy hide_archived on notes: authenticated all restrictive using archived is null or archived <> 1
+```
+  R4 policy hide_archived on notes: authenticated all restrictive using archived is null or archived <> 1
+```
 
-    $ mls prove notes.mls
-    **2 proved, 0 refuted, 0 unknown**
+```bash
+mls prove notes.mls
+```
+
+```text
+**2 proved, 0 refuted, 0 unknown**
+```
 
 (Declaring the column `not null` would have been the other fix.)
 
 ### Step 5: compile
 
-    $ mls compile notes.mls
+```bash
+mls compile notes.mls
+```
 
 prints one SQL script.  The policies on `notes`:
 
@@ -721,18 +848,23 @@ policies too.
 
 The person who approves a change should not have to read either of the files above:
 
-    $ mls explain notes.mls
-    # What the rules say
+```bash
+mls explain notes.mls
+```
 
-    - **R1**: authenticated may read rows of notes where the row's team_id is among the current user's member_of.
-    - **R2**: authenticated may read rows of notes where the row's team_id is among the current user's admin_of.
-    - **R3**: Every row of admins with both user_id and team_id set has (user_id, team_id) listed in member_of (table members); such a member_of entry cannot be removed or changed while a row of admins refers to it.
-    - **R4**: authenticated may read and change rows of notes only where the row's archived is empty or the row's archived is not 1.
+```text
+# What the rules say
 
-    # What is guaranteed (properties)
+- **R1**: authenticated may read rows of notes where the row's team_id is among the current user's member_of.
+- **R2**: authenticated may read rows of notes where the row's team_id is among the current user's admin_of.
+- **R3**: Every row of admins with both user_id and team_id set has (user_id, team_id) listed in member_of (table members); such a member_of entry cannot be removed or changed while a row of admins refers to it.
+- **R4**: authenticated may read and change rows of notes only where the row's archived is empty or the row's archived is not 1.
 
-    - **P1**: Any row of notes a user can read has a team_id among the current user's member_of.
-    - **P2**: authenticated can read every row of notes where the row's team_id is among the current user's member_of and (the row's archived is empty or the row's archived is 0).
+# What is guaranteed (properties)
+
+- **P1**: Any row of notes a user can read has a team_id among the current user's member_of.
+- **P2**: authenticated can read every row of notes where the row's team_id is among the current user's member_of and (the row's archived is empty or the row's archived is 0).
+```
 
 The second list is what gets approved.  Each sentence is a promise the solver has checked
 against every possible database, not just the rows you happened to test with.
@@ -957,8 +1089,13 @@ how the NULL question in 5.1 gets answered and recorded.
 
 ### 6.3 Check
 
-    $ mls check examples/tenant_docs.mls.json
-    examples/tenant_docs.mls.json: OK
+```bash
+mls check examples/tenant_docs.mls.json
+```
+
+```text
+examples/tenant_docs.mls.json: OK
+```
 
 The same spec in the terse syntax is `examples/tenant_docs.mls`; every command reads it the same
 way (`mls check examples/tenant_docs.mls`), and `mls fmt` converts either way.
@@ -967,17 +1104,27 @@ the fragment (which predicate forms are allowed where).  It also runs the compil
 obligations, so a spec that passes `check` compiles.  Errors name the JSON path and, where
 there is one, the fix:
 
-    $ mls check broken.json
-    error at $.rules[0].using.and[1].cmp[0]: unknown column 'nope' of table 'docs'
-      fix: one of: id, tenant_id, owner_id, level, archived
+```bash
+mls check broken.json
+```
+
+```text
+error at $.rules[0].using.and[1].cmp[0]: unknown column 'nope' of table 'docs'
+  fix: one of: id, tenant_id, owner_id, level, archived
+```
 
 The same mistake in a terse file also says where in the text it is, at the atom, and quotes
 the line; the path and the message are the ones the JSON gives:
 
-    $ mls check broken.mls
-    error at $.rules[0].using.and[1].cmp[0] (broken.mls:32:103): unknown column 'nope' of table 'docs'
-        R1 policy member_read on docs: authenticated select permissive using member_of(@uid, tenant_id) and nope <= @clearance
-      fix: one of: id, tenant_id, owner_id, level, archived
+```bash
+mls check broken.mls
+```
+
+```text
+error at $.rules[0].using.and[1].cmp[0] (broken.mls:32:103): unknown column 'nope' of table 'docs'
+    R1 policy member_read on docs: authenticated select permissive using member_of(@uid, tenant_id) and nope <= @clearance
+  fix: one of: id, tenant_id, owner_id, level, archived
+```
 
 `--json` gives the same as a list of `{code, path, message, fix, span}` objects (`span` is null
 for JSON input).  The messages are written so that a program (an LLM in the generation loop)
@@ -985,29 +1132,34 @@ can act on them.
 
 ### 6.4 Prove
 
-    $ mls prove examples/tenant_docs.mls.json
-    # MLS proof report
+```bash
+mls prove examples/tenant_docs.mls.json
+```
 
-    **10 proved, 0 refuted, 0 unknown**
+```text
+# MLS proof report
 
-    ## Assumptions
+**10 proved, 0 refuted, 0 unknown**
 
-    - identity adapter 'supabase': Clients reach the database only through Supabase's API layer, which verifies the JWT before setting request.jwt.claims; direct database connections by untrusted clients are out of scope.
-    - trusted roles: the owner of the MLS schema and superusers bypass policies; the compiler forces RLS for owners, so only superusers (and roles granted BYPASSRLS outside MLS) remain trusted
-    - isolation level: no assumption (every construct is enforced by the engine on single rows)
-    - opaque blocks relied on: none
-    - Postgres versions validated by the differential tests: PostgreSQL 15, 16, 17, 18
-    - stored rows satisfy every CHECK and foreign key (constraints are created validated)
-    - invariant preservation uses only CHECKs, FKs and triggers as guards (policies are not trusted: trusted roles bypass them)
+## Assumptions
 
-    ## Properties
+- identity adapter 'supabase': Clients reach the database only through Supabase's API layer, which verifies the JWT before setting request.jwt.claims; direct database connections by untrusted clients are out of scope.
+- trusted roles: the owner of the MLS schema and superusers bypass policies; the compiler forces RLS for owners, so only superusers (and roles granted BYPASSRLS outside MLS) remain trusted
+- isolation level: no assumption (every construct is enforced by the engine on single rows)
+- opaque blocks relied on: none
+- Postgres versions validated by the differential tests: PostgreSQL 15, 16, 17, 18
+- stored rows satisfy every CHECK and foreign key (constraints are created validated)
+- invariant preservation uses only CHECKs, FKs and triggers as guards (policies are not trusted: trusted roles bypass them)
 
-    ### P1 (tenant_isolation): PROVED — a user only touches docs of tenants they belong to
+## Properties
 
-    - PROVED: select as authenticated: r.tenant_id ∈ member_of[key]
-    - PROVED: insert as authenticated: new.tenant_id ∈ member_of[key]
-    - PROVED: update as authenticated: new.tenant_id ∈ member_of[key]
-    ...
+### P1 (tenant_isolation): PROVED — a user only touches docs of tenants they belong to
+
+- PROVED: select as authenticated: r.tenant_id ∈ member_of[key]
+- PROVED: insert as authenticated: new.tenant_id ∈ member_of[key]
+- PROVED: update as authenticated: new.tenant_id ∈ member_of[key]
+...
+```
 
 Read the assumptions first; they are what the proofs are *about*.  Every report states the
 identity adapter's trust assumption, which roles bypass the policies, the isolation level any
@@ -1027,7 +1179,9 @@ that times out is reported UNKNOWN, never PROVED.
 
 ### 6.5 Compile
 
-    $ mls compile examples/tenant_docs.mls.json
+```bash
+mls compile examples/tenant_docs.mls.json
+```
 
 The output is one SQL script in fixed sections: preamble, roles, tables, checks, fks,
 transitions, rls, policies, indexes, grants (hierarchies and cardinality limits add helpers and
@@ -1077,8 +1231,13 @@ Things to notice:
 
 ### 6.6 Test
 
-    $ mls test examples/tenant_docs.mls.json --versions 16
-    [pg16] differential: <n> statements, outcomes {...}, <n> rows visible, 0 mismatches
+```bash
+mls test examples/tenant_docs.mls.json --versions 16
+```
+
+```text
+[pg16] differential: <n> statements, outcomes {...}, <n> rows visible, 0 mismatches
+```
 
 The differential test deploys the compiled script into a scratch database, generates random
 rows, membership facts and contexts, runs random statements as the app role, and compares every
@@ -1099,8 +1258,13 @@ but cannot otherwise check).
 
 ### 6.7 Lint
 
-    $ mls lint examples/tenant_docs.mls.json
-    0 warning(s), 0 finding(s)
+```bash
+mls lint examples/tenant_docs.mls.json
+```
+
+```text
+0 warning(s), 0 finding(s)
+```
 
 The lint is hygiene, not safety: it never changes a verdict and always exits 0.  The warnings
 are about performance: per column type, the operators that are not leakproof (`LIKE`, pattern
@@ -1381,15 +1545,25 @@ Some other outcomes:
 `mls check` errors come before any of this.  Each one gives the JSON path, the place in the
 `.mls` file, the line, and the allowed alternative.  Two of them:
 
-    $ mls check posts.mls
-    error at $.rules[1].using.and[1].not (posts.mls:39:100): negated membership of a column in a policy's using is an anti-join and cannot be index-driven
-        R2 policy author_update on posts: authenticated update permissive using author_id = @uid and not member_of(@uid, team_id)
-      fix: restate positively, negate one that reads no column of the row (a constant value, or `_` for some value), move the test to the policy's check (an insert or update tests the written row only), or wrap it in an opaque block
+```bash
+mls check posts.mls
+```
 
-    $ mls check posts.mls
-    error at $.rules[0].applies_to (posts.mls:38:34): rule 'R1' applies to no table (has column tenant_id of type int)
-        R1 policy team_read applies_to has_column(tenant_id int): authenticated select permissive using member_of(@uid, team_id)
-      fix: declare a table the selector matches, or name the table with "table"
+```text
+error at $.rules[1].using.and[1].not (posts.mls:39:100): negated membership of a column in a policy's using is an anti-join and cannot be index-driven
+    R2 policy author_update on posts: authenticated update permissive using author_id = @uid and not member_of(@uid, team_id)
+  fix: restate positively, negate one that reads no column of the row (a constant value, or `_` for some value), move the test to the policy's check (an insert or update tests the written row only), or wrap it in an opaque block
+```
+
+```bash
+mls check posts.mls
+```
+
+```text
+error at $.rules[0].applies_to (posts.mls:38:34): rule 'R1' applies to no table (has column tenant_id of type int)
+    R1 policy team_read applies_to has_column(tenant_id int): authenticated select permissive using member_of(@uid, team_id)
+  fix: declare a table the selector matches, or name the table with "table"
+```
 
 They are written to be acted on by a program as much as by a person: the LLM loop (section
 12) feeds them back to the model.
@@ -1456,8 +1630,13 @@ row-level security.  Every proof report says so: `service_role` is a trusted rol
 
 After deploying, confirm the live database matches the spec:
 
-    mls drift spec.mls.json --dsn "$DSN"
-    drift: none, the live schema matches the spec
+```bash
+mls drift spec.mls.json --dsn "$DSN"
+```
+
+```text
+drift: none, the live schema matches the spec
+```
 
 `drift` deploys the spec into a shadow schema in a transaction it rolls back, snapshots both
 catalogs and compares them.  It reports missing objects, unexpected objects on MLS tables (a
@@ -1596,12 +1775,17 @@ every property about it holds outright, `opaque` with the blocks its proofs stil
 table.  With `--dsn` it also reads the live catalog, so a table that lost row-level security or
 a table nobody has added to the spec shows up as `ungoverned`:
 
-    $ mls status spec.mls.json --dsn "$DSN"
-    projects: proved (P1, P3)
-    tasks: opaque (conditional on insert_into_own_projects_check)
-    project_members: unproved (no property mentions it)
-    audit_log: ungoverned (not in the spec)
-    status: 1 ungoverned, 1 opaque, 1 unproved, 1 proved
+```bash
+mls status spec.mls.json --dsn "$DSN"
+```
+
+```text
+projects: proved (P1, P3)
+tasks: opaque (conditional on insert_into_own_projects_check)
+project_members: unproved (no property mentions it)
+audit_log: ungoverned (not in the spec)
+status: 1 ungoverned, 1 opaque, 1 unproved, 1 proved
+```
 
 Keep the spec in version control next to the application.  The spec, not the SQL, is the source
 of truth; the SQL is a build artifact.
@@ -1615,25 +1799,30 @@ set.  The release sequence is:
 
 ### 11.1 See what changed in effect
 
-    $ mls diff examples/tenant_docs.mls.json examples/tenant_docs_v2.mls.json
-    # MLS access diff
+```bash
+mls diff examples/tenant_docs.mls.json examples/tenant_docs_v2.mls.json
+```
 
-    **2 access change(s), 3 integrity change(s), 2 privilege change(s), 0 undecided**
+```text
+# MLS access diff
 
-    ## Access changes
+**2 access change(s), 3 integrity change(s), 2 privilege change(s), 0 undecided**
 
-    - authenticated can now delete rows of docs that were not allowed before
-      - before: `false`
-      - after: `owner_id = @uid and not archived = 1`
-      - for example: the current user is uuid#2; the existing row of docs with tenant_id = 3, owner_id = uuid#2, level = 0, archived = 2, title = empty; member_of has (uuid#2, 0), (uuid#2, 2), (uuid#2, 3).
+## Access changes
 
-    ## Integrity changes
+- authenticated can now delete rows of docs that were not allowed before
+  - before: `false`
+  - after: `owner_id = @uid and not archived = 1`
+  - for example: the current user is uuid#2; the existing row of docs with tenant_id = 3, owner_id = uuid#2, level = 0, archived = 2, title = empty; member_of has (uuid#2, 0), (uuid#2, 2), (uuid#2, 3).
 
-    - some rows of docs that were valid before are now rejected
-      - before: `level >= 0 and level <= 3 and (owner_id is null or member_of(owner_id, tenant_id))`
-      - after: `level >= 0 and level <= 4 and (title is null or title <> '') and (owner_id is null or member_of(owner_id, tenant_id))`
-      - for example: a row of docs with tenant_id = 0, owner_id = empty, level = 0, title = ''; member_of has no entries.
-    ...
+## Integrity changes
+
+- some rows of docs that were valid before are now rejected
+  - before: `level >= 0 and level <= 3 and (owner_id is null or member_of(owner_id, tenant_id))`
+  - after: `level >= 0 and level <= 4 and (title is null or title <> '') and (owner_id is null or member_of(owner_id, tenant_id))`
+  - for example: a row of docs with tenant_id = 0, owner_id = empty, level = 0, title = ''; member_of has no entries.
+...
+```
 
 The diff is semantic, not textual.  For every table, role and command it asks the solver whether
 some row is admitted by the new spec and not the old (a new grant) or by the old and not the
