@@ -1317,13 +1317,15 @@ stops with an error when the function is gone.
 
 ## 15. Command-line interface
 
-    uv run mls <command> [options]
+    mls <command> [options]
 
 Every command reads a spec in either syntax, by extension (`.mls` is terse, anything else is
 JSON; §1, §13).  Commands that load a spec exit 1 with the checker's errors if it does not
 check (a syntax error is `syntax at <path>: <file>:<line>:<col>: expected ..., found ...`
 followed by the offending line).  Commands that need a database take `--dsn`; `mls test` can
-start Docker containers instead.
+start Docker containers instead.  `mls --version` prints the installed version.  A command that
+needs an optional dependency that is not installed (`docker` for `mls test` without `--dsn`,
+`llm` for `generate` and `eval --llm`; GUIDE §2) exits 1 and names the extra to install.
 
 ### `mls check SPEC [--dsn DSN [--schema NAME]] [--json]`
 

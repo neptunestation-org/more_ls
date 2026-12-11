@@ -12,14 +12,17 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+docker = [
+    "testcontainers[postgres]>=4.8",
+]
+llm = [
+    "anthropic>=2.4.0",
+]
 dev = [
     "pytest>=8",
     "hypothesis>=6.100",
     "testcontainers[postgres]>=4.8",
     "cvc5>=1.2",
-]
-llm = [
-    "anthropic>=2.4.0",
 ]
 
 [project.scripts]

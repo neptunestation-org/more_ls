@@ -119,25 +119,45 @@ JSON or DDL to approve a change, though both are there to be read.
 
 ## 2. Install
 
-MLS is a Python 3.12+ package managed with `uv`.
+MLS is a command-line tool, `mls`, for Python 3.12 or later.  It is not on PyPI yet; each
+[release](https://github.com/neptunestation-org/more_ls/releases) is a tag of the repository,
+and you install from the tag.  With [`uv`](https://docs.astral.sh/uv/getting-started/installation/)
+(it fetches a suitable Python if you have none):
 
-    git clone <this repository>
-    cd more_ls
-    uv sync --all-extras        # z3, psycopg, pytest, hypothesis, testcontainers, cvc5, anthropic
+    uv tool install 'mls[docker,llm] @ git+https://github.com/neptunestation-org/more_ls@v0.2.0-alpha'
+    mls --version                                   # mls 0.2.0
 
-Check that it works without Postgres:
+or with `pipx`:
 
-    uv run mls check examples/tenant_docs.mls.json      # examples/tenant_docs.mls.json: OK
-    uv run mls prove examples/tenant_docs.mls.json      # a Markdown proof report
-    uv run pytest -m "not pg"                           # the fast suite, seconds
+    pipx install 'mls[docker,llm] @ git+https://github.com/neptunestation-org/more_ls@v0.2.0-alpha'
 
-Anything that talks to Postgres (`mls test`, `mls preflight`, `mls drift`, `mls lint --dsn`,
-`pytest -m pg`) needs either Docker, which is used to start `postgres:15` through `postgres:18`
-containers, or a DSN of a server you provide.  The differential test needs a superuser on that
-server because it creates roles and installs the compiled objects in a scratch database.
+Either puts `mls` on your `PATH` in an environment of its own.  To move to a later release, run
+the same command with its tag and `--force`; `uv tool uninstall mls` (or `pipx uninstall mls`)
+removes it.
 
-The LLM commands (`mls generate`, `mls eval --llm`) need `ANTHROPIC_API_KEY` in the environment.
-Nothing else in the toolchain makes a network call.
+The two extras are optional:
+
+- `docker` lets `mls test` start `postgres:15` through `postgres:18` in Docker.  Without it,
+  or without Docker, give `mls test` the `--dsn` of a server you provide.  The differential test
+  needs a superuser on that server, because it creates roles and installs the compiled objects in
+  a scratch database.
+- `llm` is the Anthropic SDK for `mls generate` and `mls eval --llm`, which also need
+  `ANTHROPIC_API_KEY` in the environment.  Nothing else in the toolchain makes a network call.
+
+A command whose extra is missing stops and says which one to install.  `check`, `prove`,
+`compile`, `explain`, `lint`, `diff` and `fmt` need neither, nor a database; `preflight`, `drift`,
+`status --dsn`, `import` and `lint --dsn` connect to the database you name.
+
+Check that it works, without Postgres, on one of the repository's example specs (the tour in §4
+uses `team_notes.mls`; clone the repository for all of them):
+
+    curl -O https://raw.githubusercontent.com/neptunestation-org/more_ls/v0.2.0-alpha/examples/team_notes.mls
+    mls check team_notes.mls                        # team_notes.mls: OK
+    mls prove team_notes.mls                        # a Markdown proof report
+
+To work on MLS itself, clone the repository and run `uv sync --all-extras` (it adds the test
+tools: pytest, hypothesis, cvc5); `uv run mls` then runs your checkout and
+`uv run pytest -m "not pg"` is the fast suite.
 
 ## 3. Taking over the schema you have
 
@@ -193,7 +213,7 @@ policies and grants it holds.
 
 Import the schema as it is, policies included, before you change anything:
 
-    $ uv run mls import --dsn "$DATABASE_URL" --out before.mls
+    $ mls import --dsn "$DATABASE_URL" --out before.mls
     ...
     before.mls: imported 5 table(s), 50 note(s)
 
@@ -206,7 +226,7 @@ to describe.  You will use it twice: to compare (step 8) and to roll back (step 
 
 Now import again, keeping the tables and discarding the policies:
 
-    $ uv run mls import --dsn "$DATABASE_URL" --policies discard --out skeleton.mls
+    $ mls import --dsn "$DATABASE_URL" --policies discard --out skeleton.mls
     ...
     skeleton.mls: imported 5 table(s), 29 note(s)
 
@@ -274,7 +294,7 @@ does not cover.
 The requirements are the part only you can write: they say what the business wants, and every
 later step checks the spec against them.  Start from what the old policies allow, in English:
 
-    $ uv run mls explain before.mls
+    $ mls explain before.mls
     # What the rules say
 
     - **R1**: anon may read every row of profiles.
@@ -300,7 +320,7 @@ saying who, which rows and what they may do, in `requirements.txt`:
 
 With `ANTHROPIC_API_KEY` set (section 12):
 
-    $ uv run mls generate requirements.txt --skeleton skeleton.mls --dsn "$DATABASE_URL" --out spec.mls
+    $ mls generate requirements.txt --skeleton skeleton.mls --dsn "$DATABASE_URL" --out spec.mls
     status: proved after 0 repair round(s)
     ...
     # Relations added to the schema (for approval)
@@ -379,7 +399,7 @@ hand one requirement at a time.
 
 ### Step 7: prove
 
-    $ uv run mls prove spec.mls
+    $ mls prove spec.mls
     # MLS proof report
     **9 proved, 0 refuted, 0 unknown**
     ...
@@ -393,7 +413,7 @@ the conditions under which the proofs say anything.
 
 ### Step 8: compare with what the old policies allowed
 
-    $ uv run mls diff before.mls spec.mls
+    $ mls diff before.mls spec.mls
     # MLS access diff
     **8 access change(s), 0 integrity change(s), 8 privilege change(s), 0 undecided**
     ...
@@ -416,7 +436,7 @@ the one change the diff cannot show.
 
 ### Step 9: see what the deploy will drop
 
-    $ uv run mls drift spec.mls --dsn "$DATABASE_URL"
+    $ mls drift spec.mls --dsn "$DATABASE_URL"
     ...
     unexpected: policy Public profiles are viewable by everyone. on profiles
     unexpected: policy Users can update own profile. on profiles
@@ -430,7 +450,7 @@ also list the bypass paths as `hardening`.
 
 ### Step 10: check the existing data
 
-    $ uv run mls preflight spec.mls --dsn "$DATABASE_URL"
+    $ mls preflight spec.mls --dsn "$DATABASE_URL"
     pre-flight: OK, no existing row violates the new constraints
 
 A row that violates a CHECK the deploy creates would make the deploy fail; preflight finds
@@ -438,7 +458,7 @@ those rows first, by key.
 
 ### Step 11: deploy
 
-    $ uv run mls compile spec.mls --out deploy.sql
+    $ mls compile spec.mls --out deploy.sql
     $ psql "$DATABASE_URL" --single-transaction -v ON_ERROR_STOP=1 -f deploy.sql
     NOTICE:  MLS drops policy Public profiles are viewable by everyone. on profiles: the spec does not declare it
     NOTICE:  MLS drops policy Users can update own profile. on profiles: the spec does not declare it
@@ -452,13 +472,13 @@ editor, or a migration).
 
 ### Step 12: confirm that drift is clean and every table proved
 
-    $ uv run mls drift spec.mls --dsn "$DATABASE_URL"
+    $ mls drift spec.mls --dsn "$DATABASE_URL"
     ...
     foreign: constraint tasks_project_id_fkey on tasks
     assumed: table tasks: row level security is not forced; the owner postgres bypasses the policies and is trusted
     ...
     drift: none, the live schema matches the spec (5 assumed, 9 foreign)
-    $ uv run mls status spec.mls --dsn "$DATABASE_URL"
+    $ mls status spec.mls --dsn "$DATABASE_URL"
     profiles: proved (P5, P6)
     projects: proved (P1, P3)
     tasks: proved (P2, P4, P9)
@@ -476,7 +496,7 @@ a grant, all show up.  From here on the spec is the source of truth, and changes
 The old behaviour is `before.mls`.  Deploying it restores the old policies (under the names MLS
 gives them, with the same effect) and drops the new ones:
 
-    $ uv run mls compile before.mls --out rollback.sql
+    $ mls compile before.mls --out rollback.sql
     $ psql "$DATABASE_URL" --single-transaction -v ON_ERROR_STOP=1 -f rollback.sql
     ...
     NOTICE:  MLS drops policy tasks_of_team on tasks: the spec does not declare it
@@ -485,7 +505,7 @@ gives them, with the same effect) and drops the new ones:
 `team_members` was not governed before, so `rollback.sql` leaves it alone: put it back as it was.
 
     $ psql "$DATABASE_URL" -c "drop policy own_memberships on team_members; drop policy mls_rel_team_members_authenticated_1 on team_members; alter table team_members disable row level security"
-    $ uv run mls drift before.mls --dsn "$DATABASE_URL"
+    $ mls drift before.mls --dsn "$DATABASE_URL"
     ...
     drift: none, the live schema matches the spec (4 assumed, 9 foreign)
 
@@ -548,10 +568,10 @@ current user is a member of this row's team".  `R1` is a rule, the thing that ge
 `P1` is a property, the thing that gets *proved*: whatever the rules end up being, a user only
 ever reads notes of teams they belong to.
 
-    $ uv run mls check notes.mls
+    $ mls check notes.mls
     notes.mls: OK
 
-    $ uv run mls prove notes.mls
+    $ mls prove notes.mls
     # MLS proof report
 
     **1 proved, 0 refuted, 0 unknown**
@@ -583,7 +603,7 @@ and a second policy under `R1`:
 
 This is exactly what you would write by hand, and it looks harmless.  Prove again:
 
-    $ uv run mls prove notes.mls
+    $ mls prove notes.mls
     **0 proved, 1 refuted, 0 unknown**
     ...
     ### P1 (tenant_isolation): REFUTED — a user only reads the notes of their own teams
@@ -610,7 +630,7 @@ so say so with an *inclusion* rule, which compiles to a foreign key from `admins
 
       R3 inclusion admin_is_member on admins: (user_id, team_id) in member_of on_delete restrict
 
-    $ uv run mls prove notes.mls
+    $ mls prove notes.mls
     **1 proved, 0 refuted, 0 unknown**
     ...
     ### P1 (tenant_isolation): PROVED — a user only reads the notes of their own teams
@@ -618,7 +638,7 @@ so say so with an *inclusion* rule, which compiles to a foreign key from `admins
 The prover now uses the foreign key as a fact about every stored row, and P1 holds.  Now ask
 the linter:
 
-    $ uv run mls lint notes.mls
+    $ mls lint notes.mls
     warning: notes.body (text): queries filtering on ~~ (LIKE), ~~* (ILIKE), ~ (regex), ~* (regex, case-insensitive), <, <=, >, >= cannot use an index before the row policy (operator is not leakproof); equality is leakproof
     subsumption: policy R2 (admin_read) is subsumed by policy R1 (member_read) on notes: every row it admits to authenticated, the other admits too
     1 warning(s), 1 finding(s)
@@ -648,7 +668,7 @@ NULL or 0:
 
       P2 must_allow notes authenticated select: member_of(@uid, team_id) and (archived is null or archived = 0) description 'a member reads every note of their team that is not archived'
 
-    $ uv run mls prove notes.mls
+    $ mls prove notes.mls
     **1 proved, 1 refuted, 0 unknown**
     ...
     ### P2 (must_allow): REFUTED — a member reads every note of their team that is not archived
@@ -671,14 +691,14 @@ The fix is to say what NULL means:
 
       R4 policy hide_archived on notes: authenticated all restrictive using archived is null or archived <> 1
 
-    $ uv run mls prove notes.mls
+    $ mls prove notes.mls
     **2 proved, 0 refuted, 0 unknown**
 
 (Declaring the column `not null` would have been the other fix.)
 
 ### Step 5: compile
 
-    $ uv run mls compile notes.mls
+    $ mls compile notes.mls
 
 prints one SQL script.  The policies on `notes`:
 
@@ -701,7 +721,7 @@ policies too.
 
 The person who approves a change should not have to read either of the files above:
 
-    $ uv run mls explain notes.mls
+    $ mls explain notes.mls
     # What the rules say
 
     - **R1**: authenticated may read rows of notes where the row's team_id is among the current user's member_of.
@@ -937,24 +957,24 @@ how the NULL question in 5.1 gets answered and recorded.
 
 ### 6.3 Check
 
-    $ uv run mls check examples/tenant_docs.mls.json
+    $ mls check examples/tenant_docs.mls.json
     examples/tenant_docs.mls.json: OK
 
 The same spec in the terse syntax is `examples/tenant_docs.mls`; every command reads it the same
-way (`uv run mls check examples/tenant_docs.mls`), and `uv run mls fmt` converts either way.
+way (`mls check examples/tenant_docs.mls`), and `mls fmt` converts either way.
 `check` validates the JSON against the pydantic model, type-checks every predicate, and enforces
 the fragment (which predicate forms are allowed where).  It also runs the compiler's soundness
 obligations, so a spec that passes `check` compiles.  Errors name the JSON path and, where
 there is one, the fix:
 
-    $ uv run mls check broken.json
+    $ mls check broken.json
     error at $.rules[0].using.and[1].cmp[0]: unknown column 'nope' of table 'docs'
       fix: one of: id, tenant_id, owner_id, level, archived
 
 The same mistake in a terse file also says where in the text it is, at the atom, and quotes
 the line; the path and the message are the ones the JSON gives:
 
-    $ uv run mls check broken.mls
+    $ mls check broken.mls
     error at $.rules[0].using.and[1].cmp[0] (broken.mls:32:103): unknown column 'nope' of table 'docs'
         R1 policy member_read on docs: authenticated select permissive using member_of(@uid, tenant_id) and nope <= @clearance
       fix: one of: id, tenant_id, owner_id, level, archived
@@ -965,7 +985,7 @@ can act on them.
 
 ### 6.4 Prove
 
-    $ uv run mls prove examples/tenant_docs.mls.json
+    $ mls prove examples/tenant_docs.mls.json
     # MLS proof report
 
     **10 proved, 0 refuted, 0 unknown**
@@ -1007,7 +1027,7 @@ that times out is reported UNKNOWN, never PROVED.
 
 ### 6.5 Compile
 
-    $ uv run mls compile examples/tenant_docs.mls.json
+    $ mls compile examples/tenant_docs.mls.json
 
 The output is one SQL script in fixed sections: preamble, roles, tables, checks, fks,
 transitions, rls, policies, indexes, grants (hierarchies and cardinality limits add helpers and
@@ -1057,7 +1077,7 @@ Things to notice:
 
 ### 6.6 Test
 
-    $ uv run mls test examples/tenant_docs.mls.json --versions 16
+    $ mls test examples/tenant_docs.mls.json --versions 16
     [pg16] differential: <n> statements, outcomes {...}, <n> rows visible, 0 mismatches
 
 The differential test deploys the compiled script into a scratch database, generates random
@@ -1079,7 +1099,7 @@ but cannot otherwise check).
 
 ### 6.7 Lint
 
-    $ uv run mls lint examples/tenant_docs.mls.json
+    $ mls lint examples/tenant_docs.mls.json
     0 warning(s), 0 finding(s)
 
 The lint is hygiene, not safety: it never changes a verdict and always exits 0.  The warnings
@@ -1361,12 +1381,12 @@ Some other outcomes:
 `mls check` errors come before any of this.  Each one gives the JSON path, the place in the
 `.mls` file, the line, and the allowed alternative.  Two of them:
 
-    $ uv run mls check posts.mls
+    $ mls check posts.mls
     error at $.rules[1].using.and[1].not (posts.mls:39:100): negated membership of a column in a policy's using is an anti-join and cannot be index-driven
         R2 policy author_update on posts: authenticated update permissive using author_id = @uid and not member_of(@uid, team_id)
       fix: restate positively, negate one that reads no column of the row (a constant value, or `_` for some value), move the test to the policy's check (an insert or update tests the written row only), or wrap it in an opaque block
 
-    $ uv run mls check posts.mls
+    $ mls check posts.mls
     error at $.rules[0].applies_to (posts.mls:38:34): rule 'R1' applies to no table (has column tenant_id of type int)
         R1 policy team_read applies_to has_column(tenant_id int): authenticated select permissive using member_of(@uid, team_id)
       fix: declare a table the selector matches, or name the table with "table"
@@ -1423,7 +1443,7 @@ The compiled script is idempotent for roles (`create role` if missing) but not f
 and their policies: it is the *initial* deployment.  Run it as the role that will own the objects, in a
 transaction:
 
-    uv run mls compile spec.mls.json --out deploy.sql
+    mls compile spec.mls.json --out deploy.sql
     psql "$DSN" --single-transaction -v ON_ERROR_STOP=1 -f deploy.sql
 
 The owner must not be an app role (the preamble checks).  On Supabase run it as `postgres`
@@ -1436,7 +1456,7 @@ row-level security.  Every proof report says so: `service_role` is a trusted rol
 
 After deploying, confirm the live database matches the spec:
 
-    uv run mls drift spec.mls.json --dsn "$DSN"
+    mls drift spec.mls.json --dsn "$DSN"
     drift: none, the live schema matches the spec
 
 `drift` deploys the spec into a shadow schema in a transaction it rolls back, snapshots both
@@ -1475,12 +1495,12 @@ ones the deploy will drop.
 
 To adopt a live schema, let MLS write the first version of the spec:
 
-    uv run mls import --dsn "$DSN" --out spec.mls.json
+    mls import --dsn "$DSN" --out spec.mls.json
 
 If you are keeping the tables but not the policies, the common case, ask for a skeleton
 instead:
 
-    uv run mls import --dsn "$DSN" --policies discard --out skeleton.mls.json
+    mls import --dsn "$DSN" --policies discard --out skeleton.mls.json
 
 Every table becomes `adopted` (row-level security is enabled on deploy where it is off today;
 `--observe t1,t2` leaves tables out), no policy is imported, and the notes list each discarded
@@ -1576,7 +1596,7 @@ every property about it holds outright, `opaque` with the blocks its proofs stil
 table.  With `--dsn` it also reads the live catalog, so a table that lost row-level security or
 a table nobody has added to the spec shows up as `ungoverned`:
 
-    $ uv run mls status spec.mls.json --dsn "$DSN"
+    $ mls status spec.mls.json --dsn "$DSN"
     projects: proved (P1, P3)
     tasks: opaque (conditional on insert_into_own_projects_check)
     project_members: unproved (no property mentions it)
@@ -1595,7 +1615,7 @@ set.  The release sequence is:
 
 ### 11.1 See what changed in effect
 
-    $ uv run mls diff examples/tenant_docs.mls.json examples/tenant_docs_v2.mls.json
+    $ mls diff examples/tenant_docs.mls.json examples/tenant_docs_v2.mls.json
     # MLS access diff
 
     **2 access change(s), 3 integrity change(s), 2 privilege change(s), 0 undecided**
@@ -1630,7 +1650,7 @@ delete is a decision to record.
 
 ### 11.2 Check the existing data
 
-    uv run mls preflight new.mls.json --old old.mls.json --dsn "$DSN"
+    mls preflight new.mls.json --old old.mls.json --dsn "$DSN"
 
 For every new or tightened CHECK, foreign key, NOT NULL, UNIQUE, cardinality limit and hierarchy
 bound, pre-flight counts the existing rows that would violate it, with samples, in a read-only
@@ -1639,7 +1659,7 @@ before the schema; the migration script aborts on the first violating row.
 
 ### 11.3 Generate the migration
 
-    uv run mls migrate old.mls.json new.mls.json --out migrate.sql
+    mls migrate old.mls.json new.mls.json --out migrate.sql
 
 The migration is phased: additive schema changes; new constraints as `NOT VALID` and new
 triggers; `CREATE INDEX CONCURRENTLY`; `VALIDATE CONSTRAINT`; then the swap of policies, grants
@@ -1660,7 +1680,7 @@ the manual procedure.  The script annotates every statement with the lock it tak
 
 ### 11.4 Confirm
 
-    uv run mls drift new.mls.json --dsn "$DSN"
+    mls drift new.mls.json --dsn "$DSN"
 
 must report nothing.  This whole sequence (deploy v1 with data, migrate, drift clean,
 differential test of v2 on the migrated database) is the repository's own acceptance test for
@@ -1673,7 +1693,7 @@ Section 3, step 6 is a worked example on an imported schema, the usual case; thi
 the loop works and what to do with its answer.
 
     export ANTHROPIC_API_KEY=...
-    uv run mls generate requirements.txt --skeleton skeleton.json --out spec.mls.json --transcript t.json
+    mls generate requirements.txt --skeleton skeleton.json --out spec.mls.json --transcript t.json
 
 The skeleton is a spec without properties (identity, roles, tables, relations, hierarchies,
 opaques, and any rules it already has), in either syntax.  The requirements are plain prose.  `--out` writes the
@@ -1771,11 +1791,14 @@ Opaque blocks are excluded from every performance guarantee.
 
 A minimal pipeline for a repository that holds `spec.mls.json`:
 
-    uv run mls check spec.mls.json                    # exit 1 on any error
-    uv run mls prove spec.mls.json --format json --out proof.json   # exit 2 if a property is refuted or unknown
+    uv tool install 'mls @ git+https://github.com/neptunestation-org/more_ls@v0.2.0-alpha'
+    mls check spec.mls.json                                  # exit 1 on any error
+    mls prove spec.mls.json --format json --out proof.json   # exit 2 if a property is refuted or unknown
     git show main:spec.mls.json > /tmp/spec.main.json
-    uv run mls diff /tmp/spec.main.json spec.mls.json             # exit 2 if the effect changed
-    uv run mls drift spec.mls.json --dsn "$PROD_RO_DSN"             # exit 1 on drift (scheduled)
+    mls diff /tmp/spec.main.json spec.mls.json               # exit 2 if the effect changed
+    mls drift spec.mls.json --dsn "$PROD_RO_DSN"             # exit 1 on drift (scheduled)
+
+Pin the release tag, so that a new release changes your pipeline only when you change the tag.
 
 Keep the proof report as a build artifact: it is the record of what was guaranteed, under what
 assumptions, at each release.  Gate merges on a clean `check`, a `prove` with no refuted

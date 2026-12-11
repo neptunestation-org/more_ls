@@ -505,6 +505,9 @@ dev = [
     { name = "pytest" },
     { name = "testcontainers" },
 ]
+docker = [
+    { name = "testcontainers" },
+]
 llm = [
     { name = "anthropic" },
 ]
@@ -526,9 +529,10 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.7" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8" },
     { name = "testcontainers", extras = ["postgres"], marker = "extra == 'dev'", specifier = ">=4.8" },
+    { name = "testcontainers", extras = ["postgres"], marker = "extra == 'docker'", specifier = ">=4.8" },
     { name = "z3-solver", specifier = ">=4.13" },
 ]
-provides-extras = ["dev", "llm"]
+provides-extras = ["docker", "llm", "dev"]
 
 [package.metadata.requires-dev]
 dev = [

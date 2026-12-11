@@ -451,7 +451,7 @@ check (not archived = 1) -- let in</pre>
           </div>
           <figure class="fig" aria-hidden="true">
             <div class="dg">
-              <div class="term"><span class="pr">$</span> <span class="hi">uv run mls prove notes.mls</span>
+              <div class="term"><span class="pr">$</span> <span class="hi">mls prove notes.mls</span>
 <span class="hi">**1 proved, 1 refuted, 0 unknown**</span>
 ...
 ### P2 (must_allow): <span class="bad">REFUTED</span> — a member reads every
@@ -548,7 +548,7 @@ check (not archived = 1) -- let in</pre>
           </div>
           <figure class="fig" aria-hidden="true">
             <div class="dg">
-              <div class="term"><span class="pr">$</span> <span class="hi">uv run mls explain notes.mls</span>
+              <div class="term"><span class="pr">$</span> <span class="hi">mls explain notes.mls</span>
 # What is guaranteed (properties)
 
 - <span class="hi">P1</span>: Any row of notes a user can read has a
@@ -661,10 +661,10 @@ teams: <span class="ok">proved</span> (P7)</pre>
     <div class="wrap">
       <div class="reveal">
         <span class="eyebrow">Get started</span>
-        <h2 class="display">Clone it. Prove something.</h2>
-        <p>A Python 3.12+ package managed with <code style="color:var(--lilac)">uv</code>. Checking and proving need no database; testing uses Docker or a server you provide.</p>
+        <h2 class="display">Install it. Prove something.</h2>
+        <p>A command-line tool for Python 3.12+, installed from a release tag with <code style="color:var(--lilac)">uv</code> or <code style="color:var(--lilac)">pipx</code>. Checking and proving need no database; testing uses Docker or a server you provide.</p>
         <div class="codecopy">
-          <code id="install-cmd">git clone https://github.com/neptunestation-org/more_ls && cd more_ls && uv sync --all-extras && uv run mls prove examples/team_notes.mls</code>
+          <code id="install-cmd">uv tool install 'mls[docker,llm] @ git+https://github.com/neptunestation-org/more_ls@v0.2.0-alpha' && curl -O https://raw.githubusercontent.com/neptunestation-org/more_ls/v0.2.0-alpha/examples/team_notes.mls && mls prove team_notes.mls</code>
           <button class="btn btn-ghost" id="copy-install" type="button">
             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5" y="5" width="9" height="9" rx="1.5"/><path d="M5 11H3.5A1.5 1.5 0 012 9.5v-7A1.5 1.5 0 013.5 1h7A1.5 1.5 0 0112 2.5V5"/></svg>
             <span class="lbl">Copy</span>

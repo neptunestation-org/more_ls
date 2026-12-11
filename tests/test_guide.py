@@ -70,9 +70,9 @@ def run(command: str, cwd) -> tuple[int, str]:
     """In a process of its own, as a reader runs it: the solver's choice of counterexample
     depends on what the process solved before, so in-process runs print other (valid) ones."""
     args = command.split()
-    assert args[:3] == ["uv", "run", "mls"], command
+    assert args[0] == "mls", command
     r = subprocess.run([sys.executable, "-c", "import sys; from mls.cli import main; sys.exit(main(sys.argv[1:]))",
-                        *args[3:]], capture_output=True, text=True, cwd=cwd)
+                        *args[1:]], capture_output=True, text=True, cwd=cwd)
     return r.returncode, r.stdout
 
 
@@ -110,7 +110,7 @@ def test_every_command_of_the_tour_prints_what_the_guide_shows(tmp_path):
     expected = [("check", "1", 0), ("prove", "1", 0), ("prove", "2", 2), ("prove", "3", 0), ("lint", "3", 0),
                 ("prove", "4", 2), ("prove", "5", 0), ("compile", "5", 0), ("explain", "5", 0)]
     commands = [c for b in blocks(tour()) for c in split(b)[1]]
-    assert [c.split()[3] for c, _ in commands] == [e[0] for e in expected]
+    assert [c.split()[1] for c, _ in commands] == [e[0] for e in expected]
     outputs = {}
     for (command, lines), (verb, step, code) in zip(commands, expected):
         (tmp_path / "notes.mls").write_text(specs[step])

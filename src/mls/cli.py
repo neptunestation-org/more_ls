@@ -568,7 +568,10 @@ def cmd_generate(a) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    from mls import __version__
+
     ap = argparse.ArgumentParser(prog="mls", description=__doc__)
+    ap.add_argument("--version", action="version", version=f"mls {__version__}")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     p = sub.add_parser("check", help="validate, typecheck and fragment-check a spec")
@@ -715,7 +718,25 @@ def main(argv: list[str] | None = None) -> int:
     p.set_defaults(fn=cmd_generate)
 
     a = ap.parse_args(argv)
-    return a.fn(a)
+    try:
+        return a.fn(a)
+    except ModuleNotFoundError as e:
+        module = (e.name or "").split(".")[0]
+        if module not in _EXTRAS:
+            raise
+        what, extra, other = _EXTRAS[module]
+        print(f"mls {a.cmd}: {what} needs the Python package '{module}', which is not installed\n"
+              f"  fix: install mls with the '{extra}' extra: uv tool install --force "
+              f"'mls[{extra}] @ git+https://github.com/neptunestation-org/more_ls@<release tag>' "
+              f"(from a clone: uv sync --extra {extra}){other}", file=sys.stderr)
+        return 1
+
+
+# The import name of an optional dependency -> (what needs it, the extra that installs it, another way).
+_EXTRAS = {
+    "testcontainers": ("starting Postgres in Docker", "docker", "; or pass --dsn of a server you provide"),
+    "anthropic": ("the LLM loop", "llm", ""),
+}
 
 
 if __name__ == "__main__":

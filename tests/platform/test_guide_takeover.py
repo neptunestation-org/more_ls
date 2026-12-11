@@ -34,11 +34,11 @@ DB = "mls_takeover"
 ROLLBACK = "### Step 13: rollback"
 
 # (the command's first words, its exit code), in the order the guide shows them
-EXPECTED = [("pg_dump", 0), ("uv run mls import", 0), ("uv run mls import", 0), ("psql", 0), ("psql", 0),
-            ("uv run mls explain", 0), ("uv run mls generate", 0), ("uv run mls prove", 0), ("uv run mls diff", 2), ("uv run mls drift", 1),
-            ("uv run mls preflight", 0), ("uv run mls compile", 0), ("psql", 0), ("uv run mls drift", 0),
-            ("uv run mls status", 0),
-            ("uv run mls compile", 0), ("psql", 0), ("psql", 0), ("uv run mls drift", 0)]
+EXPECTED = [("pg_dump", 0), ("mls import", 0), ("mls import", 0), ("psql", 0), ("psql", 0),
+            ("mls explain", 0), ("mls generate", 0), ("mls prove", 0), ("mls diff", 2), ("mls drift", 1),
+            ("mls preflight", 0), ("mls compile", 0), ("psql", 0), ("mls drift", 0),
+            ("mls status", 0),
+            ("mls compile", 0), ("psql", 0), ("psql", 0), ("mls drift", 0)]
 
 
 def takeover() -> str:
@@ -73,7 +73,7 @@ def project(supabase):
 
 
 class Shell:
-    """Runs a command of the guide as a reader would: `uv run mls` in a process of its own (the
+    """Runs a command of the guide as a reader would: `mls` in a process of its own (the
     solver's counterexamples depend on what the process solved before), `psql -c` and `psql -f`
     over psycopg with the notices printed as psql prints them, `pg_dump` in the container."""
 
@@ -82,9 +82,9 @@ class Shell:
 
     def run(self, command: str) -> tuple[int, str]:
         args = [self.dsn if a == "$DATABASE_URL" else a for a in shlex.split(command)]
-        if args[:3] == ["uv", "run", "mls"]:
+        if args[0] == "mls":
             r = subprocess.run([sys.executable, "-c", "import sys; from mls.cli import main; sys.exit(main(sys.argv[1:]))",
-                                *args[3:]], capture_output=True, text=True, cwd=self.cwd,
+                                *args[1:]], capture_output=True, text=True, cwd=self.cwd,
                                env={**os.environ, **self.env})
             return r.returncode, r.stdout + r.stderr
         if args[0] == "psql":
@@ -159,7 +159,7 @@ def test_the_takeover_replays_on_the_starter(supabase, project, tmp_path):
     text = takeover()
     shell = Shell(supabase, project, tmp_path, env={"MLS_LLM_SCRIPT": _answer(tmp_path)})
     before, after = _commands(text[:text.index(ROLLBACK)]), _commands(text[text.index(ROLLBACK):])
-    assert [(c.split()[0] if c.startswith(("psql", "pg_dump")) else " ".join(c.split()[:4])) for c, _ in before + after] == [
+    assert [(c.split()[0] if c.startswith(("psql", "pg_dump")) else " ".join(c.split()[:2])) for c, _ in before + after] == [
         e for e, _ in EXPECTED]
     codes = iter(code for _, code in EXPECTED)
     old_policies = _policies(project)
@@ -232,7 +232,7 @@ def test_the_takeover_replays_on_the_starter(supabase, project, tmp_path):
     # the deploy runs again after a rollback (the indexes it creates on adopted tables are
     # `if not exists`), and drift is clean
     for command in ('psql "$DATABASE_URL" --single-transaction -v ON_ERROR_STOP=1 -f deploy.sql',
-                    'uv run mls drift spec.mls --dsn "$DATABASE_URL"'):
+                    'mls drift spec.mls --dsn "$DATABASE_URL"'):
         got, out = shell.run(command)
         assert got == 0, f"{command} exited {got}:\n{out}"
     assert "drift: none" in out

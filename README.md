@@ -70,17 +70,35 @@ measurements.
 
 ## Install
 
-A Python 3.12+ package managed with [`uv`](https://docs.astral.sh/uv/):
+MLS is a command-line tool, `mls`, for Python 3.12 or later. It is not on PyPI yet: install a
+[release](https://github.com/neptunestation-org/more_ls/releases) from its tag with
+[`uv`](https://docs.astral.sh/uv/getting-started/installation/), which also fetches a suitable Python:
 
 ```bash
-git clone https://github.com/neptunestation-org/more_ls
-cd more_ls
-uv sync --all-extras
+uv tool install 'mls[docker,llm] @ git+https://github.com/neptunestation-org/more_ls@v0.2.0-alpha'
+mls --version                     # mls 0.2.0
 ```
 
-`check`, `prove`, `compile`, `explain`, `lint` and `diff` need no database. `test`, `preflight`,
-`drift` and `import` need Docker (for `postgres:15` to `postgres:18`) or a DSN of a server you
-provide. `generate` and `eval --llm` need `ANTHROPIC_API_KEY`; nothing else makes a network call.
+`pipx install 'mls[docker,llm] @ git+https://github.com/neptunestation-org/more_ls@v0.2.0-alpha'`
+does the same. To upgrade, run the command again with the new tag and `--force`; `uv tool
+uninstall mls` removes it.
+
+| Extra | Adds | Needed by |
+|---|---|---|
+| *(none)* | the prover, the compiler, the Postgres client | `check`, `prove`, `compile`, `explain`, `lint`, `diff`, `fmt`, and every command given `--dsn` |
+| `docker` | starting `postgres:15` to `postgres:18` in Docker | `mls test` without `--dsn` (Docker must be running) |
+| `llm` | the Anthropic SDK | `generate` and `eval --llm`, with `ANTHROPIC_API_KEY` set |
+
+Nothing but the LLM commands makes a network call. A command whose extra is missing says which
+one to add. The [example specs](examples/) used below are in the repository; clone it, or fetch
+one file:
+
+```bash
+curl -O https://raw.githubusercontent.com/neptunestation-org/more_ls/v0.2.0-alpha/examples/team_notes.mls
+```
+
+To work on MLS itself, clone the repository and run `uv sync --all-extras`; then `uv run mls`
+runs your checkout ([Tests](#tests)).
 
 ## Quickstart
 
@@ -113,11 +131,11 @@ admins table and the rule that fixes the first mistake, is
 [`examples/team_notes.mls`](examples/team_notes.mls):
 
 ```bash
-uv run mls check   examples/team_notes.mls    # examples/team_notes.mls: OK
-uv run mls prove   examples/team_notes.mls    # a Markdown proof report: 2 proved, 0 refuted
-uv run mls explain examples/team_notes.mls    # the rules and the guarantees, in plain English
-uv run mls compile examples/team_notes.mls    # the SQL script; each statement names its rule
-uv run mls test    examples/team_notes.mls    # the differential test on Postgres 15-18 (Docker)
+mls check   examples/team_notes.mls    # examples/team_notes.mls: OK
+mls prove   examples/team_notes.mls    # a Markdown proof report: 2 proved, 0 refuted
+mls explain examples/team_notes.mls    # the rules and the guarantees, in plain English
+mls compile examples/team_notes.mls    # the SQL script; each statement names its rule
+mls test    examples/team_notes.mls    # the differential test on Postgres 15-18 (Docker)
 ```
 
 Exit codes: `check` 1 on errors, `prove` 2 if any property is refuted or unknown, `test` 1 on mismatches,
@@ -132,16 +150,16 @@ the schema and lets MLS own the policies, and an LLM does the writing: you state
 requirements and approve what it proved.
 
 ```bash
-uv run mls import --dsn "$DATABASE_URL" --out before.mls                       # today's behaviour, to compare and roll back to
-uv run mls import --dsn "$DATABASE_URL" --policies discard --out skeleton.mls  # the skeleton: tables, keys, CHECKs, no policies
-uv run mls explain before.mls                                                  # today's policies in English: a draft of the requirements
-uv run mls generate requirements.txt --skeleton skeleton.mls --out spec.mls    # the LLM writes rules and properties; approve its sentences
-uv run mls prove spec.mls                                                      # every property holds
-uv run mls diff before.mls spec.mls                                            # every change in effect, with an example
-uv run mls preflight spec.mls --dsn "$DATABASE_URL"                            # rows the new constraints would reject
-uv run mls compile spec.mls --out deploy.sql
+mls import --dsn "$DATABASE_URL" --out before.mls                       # today's behaviour, to compare and roll back to
+mls import --dsn "$DATABASE_URL" --policies discard --out skeleton.mls  # the skeleton: tables, keys, CHECKs, no policies
+mls explain before.mls                                                  # today's policies in English: a draft of the requirements
+mls generate requirements.txt --skeleton skeleton.mls --out spec.mls    # the LLM writes rules and properties; approve its sentences
+mls prove spec.mls                                                      # every property holds
+mls diff before.mls spec.mls                                            # every change in effect, with an example
+mls preflight spec.mls --dsn "$DATABASE_URL"                            # rows the new constraints would reject
+mls compile spec.mls --out deploy.sql
 psql "$DATABASE_URL" --single-transaction -v ON_ERROR_STOP=1 -f deploy.sql
-uv run mls status spec.mls --dsn "$DATABASE_URL"                               # every table proved
+mls status spec.mls --dsn "$DATABASE_URL"                               # every table proved
 ```
 
 The import's notes quote every policy the deploy will drop, the tables with row-level security off
@@ -152,7 +170,7 @@ prints, and the test suite replays it.
 ## Writing specs with an LLM
 
 ```bash
-uv run mls generate requirements.txt --skeleton skeleton.mls --out spec.mls
+mls generate requirements.txt --skeleton skeleton.mls --out spec.mls
 ```
 
 Three passes (the relations the schema lacks, then properties from the requirements, then rules
