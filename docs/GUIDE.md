@@ -125,17 +125,17 @@ and you install from the tag.  With [`uv`](https://docs.astral.sh/uv/getting-sta
 (it fetches a suitable Python if you have none):
 
 ```bash
-uv tool install 'mls[docker,llm] @ git+https://github.com/neptunestation-org/more_ls@v0.2.1-alpha'
+uv tool install 'mls[docker,llm] @ git+https://github.com/neptunestation-org/more_ls@v0.2.2-alpha'
 mls --version
 ```
 
 ```text
-mls 0.2.1
+mls 0.2.2
 ```
 
 or with `pipx`:
 
-    pipx install 'mls[docker,llm] @ git+https://github.com/neptunestation-org/more_ls@v0.2.1-alpha'
+    pipx install 'mls[docker,llm] @ git+https://github.com/neptunestation-org/more_ls@v0.2.2-alpha'
 
 Either puts `mls` on your `PATH` in an environment of its own.  To move to a later release, run
 the same command with its tag and `--force`; `uv tool uninstall mls` (or `pipx uninstall mls`)
@@ -158,7 +158,7 @@ Check that it works, without Postgres, on one of the repository's example specs 
 uses `team_notes.mls`; clone the repository for all of them):
 
 ```bash
-curl -O https://raw.githubusercontent.com/neptunestation-org/more_ls/v0.2.1-alpha/examples/team_notes.mls
+curl -O https://raw.githubusercontent.com/neptunestation-org/more_ls/v0.2.2-alpha/examples/team_notes.mls
 mls check team_notes.mls
 mls prove team_notes.mls
 ```
@@ -1980,7 +1980,7 @@ Opaque blocks are excluded from every performance guarantee.
 
 A minimal pipeline for a repository that holds `spec.mls.json`:
 
-    uv tool install 'mls @ git+https://github.com/neptunestation-org/more_ls@v0.2.1-alpha'
+    uv tool install 'mls @ git+https://github.com/neptunestation-org/more_ls@v0.2.2-alpha'
     mls check spec.mls.json                                  # exit 1 on any error
     mls prove spec.mls.json --format json --out proof.json   # exit 2 if a property is refuted or unknown
     git show main:spec.mls.json > /tmp/spec.main.json

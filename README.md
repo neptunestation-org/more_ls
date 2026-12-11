@@ -75,15 +75,15 @@ MLS is a command-line tool, `mls`, for Python 3.12 or later. It is not on PyPI y
 [`uv`](https://docs.astral.sh/uv/getting-started/installation/), which also fetches a suitable Python:
 
 ```bash
-uv tool install 'mls[docker,llm] @ git+https://github.com/neptunestation-org/more_ls@v0.2.1-alpha'
+uv tool install 'mls[docker,llm] @ git+https://github.com/neptunestation-org/more_ls@v0.2.2-alpha'
 mls --version
 ```
 
 ```text
-mls 0.2.1
+mls 0.2.2
 ```
 
-`pipx install 'mls[docker,llm] @ git+https://github.com/neptunestation-org/more_ls@v0.2.1-alpha'`
+`pipx install 'mls[docker,llm] @ git+https://github.com/neptunestation-org/more_ls@v0.2.2-alpha'`
 does the same. To upgrade, run the command again with the new tag and `--force`; `uv tool
 uninstall mls` removes it.
 
@@ -98,7 +98,7 @@ one to add. The [example specs](examples/) used below are in the repository; clo
 one file:
 
 ```bash
-curl -O https://raw.githubusercontent.com/neptunestation-org/more_ls/v0.2.1-alpha/examples/team_notes.mls
+curl -O https://raw.githubusercontent.com/neptunestation-org/more_ls/v0.2.2-alpha/examples/team_notes.mls
 ```
 
 To work on MLS itself, clone the repository, run `uv sync --all-extras` and activate the
