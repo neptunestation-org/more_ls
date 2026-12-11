@@ -1,6 +1,6 @@
 [project]
 name = "mls"
-version = "0.2.0"
+version = "0.2.1"
 description = "MLS (\"More LS\"): a specification language and verified compiler for PostgreSQL access-control and data-integrity rules."
 readme = "README.md"
 license = "Apache-2.0"

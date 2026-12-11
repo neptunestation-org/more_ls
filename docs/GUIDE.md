@@ -124,12 +124,12 @@ MLS is a command-line tool, `mls`, for Python 3.12 or later.  It is not on PyPI 
 and you install from the tag.  With [`uv`](https://docs.astral.sh/uv/getting-started/installation/)
 (it fetches a suitable Python if you have none):
 
-    uv tool install 'mls[docker,llm] @ git+https://github.com/neptunestation-org/more_ls@v0.2.0-alpha'
-    mls --version                                   # mls 0.2.0
+    uv tool install 'mls[docker,llm] @ git+https://github.com/neptunestation-org/more_ls@v0.2.1-alpha'
+    mls --version                                   # mls 0.2.1
 
 or with `pipx`:
 
-    pipx install 'mls[docker,llm] @ git+https://github.com/neptunestation-org/more_ls@v0.2.0-alpha'
+    pipx install 'mls[docker,llm] @ git+https://github.com/neptunestation-org/more_ls@v0.2.1-alpha'
 
 Either puts `mls` on your `PATH` in an environment of its own.  To move to a later release, run
 the same command with its tag and `--force`; `uv tool uninstall mls` (or `pipx uninstall mls`)
@@ -151,7 +151,7 @@ A command whose extra is missing stops and says which one to install.  `check`, 
 Check that it works, without Postgres, on one of the repository's example specs (the tour in §4
 uses `team_notes.mls`; clone the repository for all of them):
 
-    curl -O https://raw.githubusercontent.com/neptunestation-org/more_ls/v0.2.0-alpha/examples/team_notes.mls
+    curl -O https://raw.githubusercontent.com/neptunestation-org/more_ls/v0.2.1-alpha/examples/team_notes.mls
     mls check team_notes.mls                        # team_notes.mls: OK
     mls prove team_notes.mls                        # a Markdown proof report
 
@@ -1791,7 +1791,7 @@ Opaque blocks are excluded from every performance guarantee.
 
 A minimal pipeline for a repository that holds `spec.mls.json`:
 
-    uv tool install 'mls @ git+https://github.com/neptunestation-org/more_ls@v0.2.0-alpha'
+    uv tool install 'mls @ git+https://github.com/neptunestation-org/more_ls@v0.2.1-alpha'
     mls check spec.mls.json                                  # exit 1 on any error
     mls prove spec.mls.json --format json --out proof.json   # exit 2 if a property is refuted or unknown
     git show main:spec.mls.json > /tmp/spec.main.json
