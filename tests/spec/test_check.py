@@ -424,6 +424,31 @@ def test_a_catalog_name_outside_the_rule_is_refused_with_the_rule(name):
                if "valid" in e.message)
 
 
+
+@pytest.mark.parametrize("role", ["my-api-a", "Doc-Reader", "a-" + "x" * 61])
+def test_a_role_name_may_have_hyphens(role):
+    """#148: a role, never read back by pattern, may have hyphens; a table or column may not."""
+    d = base()
+    d["roles"] = [role]
+    for r in d["rules"]:
+        if r.get("role") == "authenticated":
+            r["role"] = role
+    d["properties"] = []
+    assert errors(d) == []
+    d["tables"]["audit-log"] = {"columns": {"id": {"type": "int", "nullable": False}}}
+    [e] = errors(d)
+    assert e.path == "$.tables.audit-log" and "rename the table, or leave it out of the spec" in e.fix, e
+
+
+@pytest.mark.parametrize("role", ["-api", "api reader", "api.reader", "a-" + "x" * 62])
+def test_a_role_name_outside_the_rule_is_refused_with_the_roles_rule(role):
+    d = base()
+    d["roles"] = [*d["roles"], role]
+    errs = [e for e in errors(d) if e.path == "$.roles[1]"]
+    assert errs and errs[0].message == f"'{role}' is not a valid role identifier", errors(d)
+    assert "digits, hyphens and underscores" in errs[0].fix and "rename the role" in errs[0].fix, errs[0].fix
+
+
 def test_mls_names_stay_lower_case():
     """A relation is MLS's own name (it becomes part of generated object names), not the catalog's."""
     d = base()

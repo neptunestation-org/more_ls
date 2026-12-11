@@ -40,8 +40,25 @@ IDENT = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
 # a literal, a `raise` message or a quoted identifier (D58)
 CLAIM_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")  # #120: one step of a claim path
 CATALOG_IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,62}$")
-CATALOG_IDENT_FIX = ("letters of either case, digits and underscores, starting with a letter or an underscore, "
-                     "at most 63 characters (rename it, or leave the table out of the spec)")
+# #148: a role name may also have hyphens (`my-api-a`).  A role is never part of a name the import reads
+# back by pattern, only compared whole (`re.escape`), and a hyphen needs no escaping in a quoted
+# identifier, a literal or an SMT symbol.  Tables and columns keep CATALOG_IDENT (D140).
+ROLE_IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]{0,62}$")
+
+
+def name_rule(kind: str) -> str:
+    """What the name of a `kind` (table, column, role, enum type) of the catalog may hold."""
+    hyphens = ", hyphens" if kind == "role" else ""
+    return (f"letters of either case, digits{hyphens} and underscores, starting with a letter or an underscore, "
+            f"at most 63 characters")
+
+
+def catalog_ident_fix(kind: str) -> str:
+    """The fix for a catalog name the checker refuses."""
+    return f"{name_rule(kind)} (rename the {kind}, or leave it out of the spec)"
+
+
+CATALOG_IDENT_FIX = catalog_ident_fix("table")
 ORDERED_TYPES = {"int", "bigint", "timestamp", "date", "time", "uuid", "numeric"}  # #113: uuids in byte order; #116: date, time
 # D54: a bypass path as drift spells it (`pg/catalog.py:bypass_paths`)
 BYPASS_PATH = re.compile(r'view\s+[\w."$]+|function\s+[\w."$]+\s*\([^()]*\)')
@@ -743,8 +760,8 @@ class Checker:
         s = self.spec
         self.check_identity()
         for i, r in enumerate(s.roles):
-            if not CATALOG_IDENT.match(r):
-                self.err(f"$.roles[{i}]", f"'{r}' is not a valid role identifier", CATALOG_IDENT_FIX)
+            if not ROLE_IDENT.match(r):
+                self.err(f"$.roles[{i}]", f"'{r}' is not a valid role identifier", catalog_ident_fix("role"))
         if len(set(s.roles)) != len(s.roles):
             self.err("$.roles", "duplicate role names")
         self.check_enums()
@@ -881,7 +898,7 @@ class Checker:
                     self.check_field(tname, t, cname, col, f"{path}.columns.{cname}")
                 elif not CATALOG_IDENT.match(cname):
                     self.err(f"{path}.columns.{cname}", f"'{cname}' is not a valid column identifier",
-                             CATALOG_IDENT_FIX)
+                             catalog_ident_fix("column"))
                 self.check_enum_column(tname, t, cname, col, f"{path}.columns.{cname}")
                 self.check_default(tname, t, cname, col, f"{path}.columns.{cname}")
             if t.primary_key is not None:
@@ -999,7 +1016,7 @@ class Checker:
         for name, labels in self.spec.enums.items():
             path = f"$.enums.{name}"
             if not CATALOG_IDENT.match(name):
-                self.err(path, f"'{name}' is not a valid enum type identifier", CATALOG_IDENT_FIX)
+                self.err(path, f"'{name}' is not a valid enum type identifier", catalog_ident_fix("enum type"))
             if not labels:
                 self.err(path, "an enum needs at least one label", "list the type's labels in order")
             for i, label in enumerate(labels):

@@ -1439,3 +1439,58 @@ def test_checks_over_nullable_columns_import_as_their_meaning(pg_dsn):
     finally:
         with psycopg.connect(pg_dsn, autocommit=True) as admin:
             admin.execute(f'drop database if exists "{dbname}"')
+
+
+ODD_NAMES_SQL = """
+do $$ begin
+  if not exists (select from pg_roles where rolname = 'my-api-a') then create role "my-api-a"; end if;
+  if not exists (select from pg_roles where rolname = 'api reader') then create role "api reader"; end if;
+end $$;
+create table docs (id int primary key, owner text not null, "created-at" int, body text);
+create table "audit-log" (id int primary key, doc_id int not null references docs on delete cascade, who text);
+create table notes (id int primary key, doc_id int not null references docs, log_id int references "audit-log", body text);
+alter table docs enable row level security;
+alter table notes enable row level security;
+alter table "audit-log" enable row level security;
+create policy own on docs for select to "my-api-a" using (owner = current_user);
+create policy readers on docs for select to "api reader" using (true);
+create policy audited on notes for select to "my-api-a"
+  using (exists (select 1 from "audit-log" a where a.doc_id = notes.doc_id and a.who = current_user));
+create policy mine on "audit-log" for select to "my-api-a" using (who = current_user);
+grant select on docs, notes, "audit-log" to "my-api-a", "api reader";
+grant update ("created-at", body) on docs to "my-api-a";
+"""
+
+
+def test_names_the_spec_cannot_hold_are_left_out_with_a_note(pg_dsn, tmp_path, capsys):
+    """#148: a hyphenated role is an app role like any other; a role, table or column whose name the
+    spec cannot hold (a space, a hyphenated table or column) is left out with a note, and what reads
+    it stays opaque, instead of an import that fails its own check."""
+    dbname = "mls_import_odd_names"
+    with psycopg.connect(pg_dsn, autocommit=True) as admin:
+        admin.execute(f'drop database if exists "{dbname}"')
+        admin.execute(f'create database "{dbname}"')
+    dsn = psycopg.conninfo.make_conninfo(pg_dsn, dbname=dbname)
+    try:
+        with psycopg.connect(dsn, autocommit=True) as conn:
+            conn.execute(ODD_NAMES_SQL)
+        out = tmp_path / "before.mls"
+        assert main(["import", "--dsn", dsn, "--out", str(out)]) == 0, capsys.readouterr()
+        err = capsys.readouterr().err
+        from mls.spec import load_checked
+
+        spec = load_checked(out)
+        assert spec.roles == ["my-api-a"], spec.roles
+        assert set(spec.tables) == {"docs", "notes"}, set(spec.tables)
+        assert "created-at" not in spec.tables["docs"].columns and "body" in spec.tables["docs"].columns
+        assert "role 'api reader'" in err and "table 'audit-log'" in err and "column docs.created-at" in err, err
+        assert any(r.kind == "policy" and r.table == "docs" and r.role == "my-api-a" for r in spec.rules), spec.rules
+        assert any(o.table == "notes" for o in spec.opaques.values()), spec.opaques
+        assert main(["check", str(out), "--dsn", dsn]) == 0, capsys.readouterr()
+        # an explicit --role the spec cannot hold is refused with the role's own fix
+        assert main(["import", "--dsn", dsn, "--role", "api reader", "--out", str(tmp_path / "x.mls")]) == 1
+        err = capsys.readouterr().err
+        assert "'api reader' is not a valid role identifier" in err and "rename the role" in err, err
+    finally:
+        with psycopg.connect(pg_dsn, autocommit=True) as admin:
+            admin.execute(f'drop database if exists "{dbname}"')

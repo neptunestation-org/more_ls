@@ -52,7 +52,7 @@ from mls.pg.lift import (
 from mls.pg.lift import IsTrue as _IsTrue
 from mls.spec.chain import levels
 from mls.spec.model import Spec
-from mls.spec.check import CATALOG_IDENT
+from mls.spec.check import CATALOG_IDENT, ROLE_IDENT, catalog_ident_fix, name_rule
 
 CMD = {"*": "all", "r": "select", "a": "insert", "w": "update", "d": "delete"}
 MARKERS = {"supabase": re.compile(r"\bauth\.(uid|jwt)\(\)"),
@@ -338,6 +338,10 @@ def import_schema(conn: psycopg.Connection, schema: str = "public", roles: list[
         cat = _read(conn, schema)
     notes: list[str] = []
     tables = cat["tables"]
+    for name in [n for n in tables if not CATALOG_IDENT.match(n)]:  # #148: a name no spec can hold
+        del tables[name]
+        notes.append(f"table '{name}': left out of the spec, whose table names have only {name_rule('table')}; "
+                     f"a policy that reads it is kept opaque")
     if not tables:
         raise SpecError([MlsError("$.tables", f"schema '{schema}' has no tables", "pass --schema", "import")])
     discard = policies == "discard"
@@ -439,8 +443,13 @@ def import_schema(conn: psycopg.Connection, schema: str = "public", roles: list[
     trusted = set(_trusted_roles(adapter))  # D55, both modes
     skipped = sorted(r for r in found if r in owners or r in cat["superusers"] or r == INTERNAL_ROLE
                      or r.startswith("pg_") or r == "public" or r in trusted)
-    named = sorted(r for r in found if r not in skipped and r in cat["roles"])
+    unnamable = sorted(r for r in found if r not in skipped and r in cat["roles"] and not ROLE_IDENT.match(r))
+    named = sorted(r for r in found if r not in skipped and r in cat["roles"] and r not in unnamable)
     if roles is not None:
+        bad = [MlsError(f"$.roles[{i}]", f"'{r}' is not a valid role identifier", catalog_ident_fix("role"), "import")
+               for i, r in enumerate(roles) if not ROLE_IDENT.match(r)]
+        if bad:
+            raise SpecError(bad)
         missing = [MlsError(f"$.roles[{i}]", f"the database has no role '{r}'",
                             f"one of the roles schema '{schema}''s policies and grants name: {', '.join(named)}"
                             if named else "create the role first, or pass the name of an existing role", "import")
@@ -449,6 +458,9 @@ def import_schema(conn: psycopg.Connection, schema: str = "public", roles: list[
             raise SpecError(missing)
     else:
         roles = named
+        for r in unnamable:  # #148
+            notes.append(f"role '{r}': not taken as an app role, since a spec's role names have only "
+                         f"{name_rule('role')}; the spec gives it nothing")
         if skipped:
             notes.append(f"roles not taken as app roles: {', '.join(skipped)} (owners, superusers, public, "
                          f"MLS's internal role" + (", or the platform's trusted roles" if trusted else "") + ")")
@@ -465,13 +477,18 @@ def import_schema(conn: psycopg.Connection, schema: str = "public", roles: list[
     for name, t in tables.items():
         cols: dict[str, dict] = {}
         for c in t["columns"]:
+            if not CATALOG_IDENT.match(c["name"]):  # #148
+                notes.append(f"column {name}.{c['name']}: left out of the spec, whose column names have only "
+                             f"{name_rule('column')} (drift lists it as foreign)")
+                continue
             if c.get("fields") is not None and CATALOG_IDENT.match(c["composite"]):
                 # #94: a composite column of the schema's type: its fields are the columns `c.f`
                 left = []
                 for f in c["fields"]:
                     fty = ("enum[]" if f["type"].endswith("[]") else "enum") if f["enum"] is not None \
                         else mls_type(f["type"])
-                    if fty is None or (f["enum"] is not None and not CATALOG_IDENT.match(f["enum"])):
+                    if fty is None or not CATALOG_IDENT.match(f["name"]) or \
+                            (f["enum"] is not None and not CATALOG_IDENT.match(f["enum"])):
                         left.append(f"{f['name']} ({f['type']})")
                         continue
                     col: dict[str, Any] = {"type": fty, "nullable": True, "composite": c["composite"]}

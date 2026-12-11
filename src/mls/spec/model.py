@@ -312,7 +312,7 @@ class PathAssumed(Strict):
 
 
 # #92: a delegation as drift spells it (`pg/catalog.py:delegation_text`)
-DELEGATION = re.compile(r'(?P<view>view [\w."$]+) as (?P<owner>[\w"$]+) to (?P<callers>[\w"$]+(?:, [\w"$]+)*)')
+DELEGATION = re.compile(r'(?P<view>view [\w."$]+) as (?P<owner>[\w"$-]+) to (?P<callers>[\w"$-]+(?:, [\w"$-]+)*)')
 
 
 class DelegateAssumed(Strict):

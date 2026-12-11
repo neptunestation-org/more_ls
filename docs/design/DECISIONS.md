@@ -2914,3 +2914,29 @@ never UNKNOWN, so `x = y` between them is `(x and y) or (not x and not y)` and `
 or.
 - *Tests:* `tests/pg/test_lift.py` (the shapes); `tests/templates/test_adopt.py`: after the deploy
   the compiled rules accept exactly the rows the original CHECKs accept, on a copy of the table.
+
+**D140. Role names may have hyphens; import leaves out names a spec cannot hold (#148).**
+`mls import` failed with "the imported spec does not check (an import bug)" on a database with a
+role named `my-api-a`: it took role names from the catalog unfiltered, and D58's rule
+(`[A-Za-z_][A-Za-z0-9_]*`) refuses the hyphen.  A role name may now also have hyphens
+(`check.ROLE_IDENT`).  The audit: every place MLS emits a role quotes it (`sqltext.q` in grants,
+`create policy .. to`, `set local role`, `alter role`) or writes it inside a literal or a comment
+(`rolname = '..'`, the guard trigger's `current_user`, `raise` messages), where a hyphen needs no
+escaping; an SMT-LIB simple symbol may hold `-`; the terse syntax quotes a name that is not a bare
+identifier (`roles "my-api-a"`); every catalog read strips `regrole::text`'s quotes; the one name
+import reads back with a role in it, `mls_rel_<relation>_<role>_<n>`, is matched with the role
+escaped whole; and the delegation assumption's role lists (`model.DELEGATION`) now take `-`.
+Tables and columns keep D58's rule: their names become parts of generated names that import reads
+back by pattern (`mls_tr_<table>_<rule>`, `0_mls_cg_..`, the inclusion triggers, `\w` and
+`[a-z0-9_]` in `lift.py`), and no schema we have taken over has a hyphenated table or column.
+Whatever a spec still cannot name, import now leaves out instead of failing: a table (removed from
+the catalog it reads, so a policy that reads it is kept opaque and a foreign key into it is not an
+inclusion), a column (as a column of an unmodelled type), a role (not taken as an app role, so its
+policies are policies for no app role); each with a note stating the rule, and an explicit `--role`
+the spec cannot hold is refused with the role's rule.  The checker's fix now names the kind it
+refuses (it said "leave the table out" for a role).  Rejected: hyphens in table and column names
+now (an audit of every import pattern for a case no real schema has shown); rewriting an
+unnamable name to an identifier on import (the spec would name objects the database does not have).
+- *Tests:* `specs.mixed_case_spec`'s role is `"Doc-Reader"` (mixed case and a hyphen), so the PG
+  15–18 differential, mutation `IDENT_UNQUOTED` and the import round trip run with it;
+  `tests/templates/test_adopt.py::test_names_the_spec_cannot_hold_are_left_out_with_a_note`.

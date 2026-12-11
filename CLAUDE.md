@@ -125,6 +125,9 @@ union member the renderer does not cover.
   it could close `$mls$`); every name MLS emits goes through `sqltext.q` (the identity adapters'
   `set local role` too), never spliced bare.  MLS's own names stay lower-case.  Fixture
   `specs.mixed_case_spec` (with lower-case twins of its mixed-case columns), mutation `IDENT_UNQUOTED`.
+- D140 (#148): a role name may have hyphens (`check.ROLE_IDENT`; tables and columns keep `CATALOG_IDENT`, their
+  names are read back by pattern); import leaves out a table, column or role a spec cannot name, with a note (an
+  explicit `--role` is refused); fixture `specs.mixed_case_spec`'s role is `"Doc-Reader"`.
 - D59: enum columns (`Spec.enums`, `Column.enum`; adopted tables only) compare with their labels
   by `=`/`<>`/`in`; the proofs add `obligations.enum_row_axioms` (Lean: known gap); the harness and
   drift's shadow create the types (`compile/sql.py:enum_ddl`), `sql_type(col)` is a column's SQL

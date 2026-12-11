@@ -53,11 +53,13 @@ its `using`, as in Postgres) and the optional lists.
 ## 2. Identifiers, types and values
 
 **Identifiers.**  Table, column and role names are the catalog's names, exactly: they match
-`[A-Za-z_][A-Za-z0-9_]*`, at most 63 characters, and are case-sensitive, so `userId` and
-`userid` are two columns.  MLS emits every one double-quoted, so a mixed-case name such as
-Prisma's `"userId"` or `"TeamMember"`, or a Postgres keyword, means exactly that name.  A name
-outside the rule (a `$`, a space, a dot, a non-ASCII letter) is refused; rename it, or leave the
-table out of the spec.  MLS's own names (relation, hierarchy, opaque and context names, rule
+`[A-Za-z_][A-Za-z0-9_]*` (a role name may also have hyphens, `[A-Za-z_][A-Za-z0-9_-]*`, as in
+`"my-api-a"`), at most 63 characters, and are case-sensitive, so `userId` and `userid` are two
+columns.  MLS emits every one double-quoted, so a mixed-case name such as Prisma's `"userId"` or
+`"TeamMember"`, or a Postgres keyword, means exactly that name; the terse syntax quotes a name
+that is not a bare identifier (`roles "my-api-a"`).  A name outside the rule (a `$`, a space, a
+dot, a non-ASCII letter, a hyphen in a table or column name) is refused; rename it, or leave it
+out of the spec.  `mls import` leaves such a table, column or role out and says so in its notes.  MLS's own names (relation, hierarchy, opaque and context names, rule
 `name`) match `[a-z_][a-z0-9_]*`: they become parts of the names of generated objects.
 
 **Column types**
@@ -1522,7 +1524,8 @@ grants are recognized and not imported as rules.  Listed in the notes and not im
 triggers, other foreign keys, a CHECK the lifter cannot read or that is `NOT VALID`, a CHECK
 over nullable columns that may be UNKNOWN for another reason (a label test on an array, which is UNKNOWN on a NULL
 element; on a `NOT NULL` boolean column `b IS TRUE` / `b IS FALSE` is read as `b = true` / `b = false`),
-grants with no permissive policy, permissive policies for a command the role cannot run on the table (the spec grants what its policies allow, so a policy keeps only the commands the role holds a privilege for, its own, a role's it inherits or PUBLIC's: `for all` with only `select` granted is imported as a select policy, with two commands as one rule per command), policies for no app role, policies whose names are not
+grants with no permissive policy, permissive policies for a command the role cannot run on the table (the spec grants what its policies allow, so a policy keeps only the commands the role holds a privilege for, its own, a role's it inherits or PUBLIC's: `for all` with only `select` granted is imported as a select policy, with two commands as one rule per command), policies for no app role, tables, columns and roles whose names a spec cannot hold (§2; a
+policy that reads such a table is kept opaque), policies whose names are not
 identifiers (the rule gets the identifier; a deploy renames the policy).  Notes prefixed
 `lint:` name hand-written shapes a deploy improves on (a bare `auth.uid()` evaluated per row,
 a correlated `EXISTS`).  The spec goes to stdout or `--out` (terse when the file name ends in

@@ -2027,8 +2027,9 @@ These are decisions, not gaps; `docs/design/DECISIONS.md` has the reasoning.
   restricted(@uid, 'comments')`) is allowed; `in_group` is not allowed in checks and transitions (it reads other tables).  Anything
   else is an `opaque` block, and its proofs are conditional.
 - **Names** of tables, columns and roles are case-sensitive and may mix case (`"userId"`), but
-  only ASCII letters, digits and underscores: a name with `$`, a space, a dot or a non-ASCII
-  letter is refused (rename it, or leave the table out of the spec).
+  only ASCII letters, digits and underscores, and hyphens in a role name (`"my-api-a"`): a name
+  with `$`, a space, a dot or a non-ASCII letter, or a table or column name with a hyphen, is
+  refused (rename it, or leave it out of the spec; `mls import` leaves it out with a note).
 - **Enum columns** exist only on adopted tables (MLS creates no types; on a table it owns, a
   fixed set of values is a `text` column with a check rule `col in (...)`), and compare with
   their labels by equality and `in` only, not by the type's order.

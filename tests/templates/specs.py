@@ -1545,7 +1545,7 @@ def storefront_spec() -> Spec:
 # ----------------------------------------------------------------------------- case-sensitive names (D58)
 MIXED_CASE = {"memberships": "Membership", "admins": "Admin", "docs": "Doc", "user_id": "userId",
               "tenant_id": "tenantId", "owner_id": "ownerId", "archived": "isArchived",
-              "authenticated": "DocReader"}
+              "authenticated": "\"Doc-Reader\""}
 
 
 def mixed_case_spec() -> Spec:
