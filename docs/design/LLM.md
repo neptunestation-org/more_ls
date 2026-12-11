@@ -85,12 +85,12 @@ would only repeat the exchange.
 ## Running the evals
 
     export ANTHROPIC_API_KEY=...            # or `ant auth login`; never commit it
-    uv run mls eval evals/cases --llm --transcripts out/   # metrics over the corpus
-                                                           # (each transcript carries the generated spec as
-                                                           # `spec_terse`, one line per rule and property, D44)
-    uv run mls eval evals/cases --llm --repair             # start from each case's (mutated) rules
-    uv run mls eval evals/cases --llm --syntax json        # the passes answer in JSON (the default is terse, D50)
-    uv run mls eval evals/cases --mutate evals/cases/synthetic   # regenerate solver-graded mutants
+    mls eval evals/cases --llm --transcripts out/   # metrics over the corpus
+                                                    # (each transcript carries the generated spec as
+                                                    # `spec_terse`, one line per rule and property, D44)
+    mls eval evals/cases --llm --repair             # start from each case's (mutated) rules
+    mls eval evals/cases --llm --syntax json        # the passes answer in JSON (the default is terse, D50)
+    mls eval evals/cases --mutate evals/cases/synthetic   # regenerate solver-graded mutants
 
 The default model is `claude-opus-5-5` with effort `high`; server-side refusal fallbacks are on
 (`fallbacks: "default"`).  `MLS_LLM_SCRIPT=<json file>` replaces the model with a scripted client

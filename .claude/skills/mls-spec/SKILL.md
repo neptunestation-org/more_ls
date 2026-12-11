@@ -31,8 +31,8 @@ approve MLS or SQL, and they should never have to read either.
   environment. If it is missing, say so and stop; the user sets it themselves.
 - **Quote the loop's approval sentences verbatim.** They are rendered from what was proved. Do not
   summarize them into something stronger or weaker; add your own explanation after the quote.
-- Run every command as `uv run mls ...` from the MLS checkout (the directory with
-  `pyproject.toml` whose project is `mls`). Files may live anywhere; pass their paths.
+- Run every command as `mls ...` (installed as the README says; inside an MLS checkout whose
+  environment is not activated, prefix `uv run`). Files may live anywhere; pass their paths.
 
 ## 1. The skeleton
 
@@ -43,8 +43,8 @@ user), roles, tables, relations, and whatever rules the database already enforce
 connection string for the role that owns the tables, kept in an environment variable such as
 `$DATABASE_URL`; never write it into a file. Then:
 
-    uv run mls import --dsn "$DATABASE_URL" --out before.mls
-    uv run mls import --dsn "$DATABASE_URL" --policies discard --out skeleton.mls
+    mls import --dsn "$DATABASE_URL" --out before.mls
+    mls import --dsn "$DATABASE_URL" --policies discard --out skeleton.mls
 
 `before.mls` records what today's policies allow; `skeleton.mls` is the skeleton. Keep the two
 apart from the generated spec and never overwrite them: every run of the loop starts from
@@ -65,7 +65,7 @@ second import prints on stderr and report them to the user in plain words, group
 **A new schema.** There is nothing to import. Write the skeleton from the user's table
 definitions: identity, roles, tables with their columns and keys, and the membership relations
 (REFERENCE has the syntax; `examples/` has complete specs). It holds no access rules, so writing
-it is not writing the spec. Run `uv run mls check skeleton.mls` until it passes.
+it is not writing the spec. Run `mls check skeleton.mls` until it passes.
 
 ## 2. The requirements
 
@@ -73,7 +73,7 @@ This is the part only the user can write, and where most failures start: in meas
 failed case traced back to a sentence that admits two readings about as often as to the model. Interview the
 user, then write `requirements.txt` and get it approved before running the loop.
 
-- Start from what exists. On an imported database, `uv run mls explain before.mls` lists today's
+- Start from what exists. On an imported database, `mls explain before.mls` lists today's
   rules in English: go through them with the user, keep what is right, fix what is wrong, add
   what is missing.
 - **One sentence per grant**, each saying **who** (a role, or a user in some relation to the
@@ -89,7 +89,7 @@ user, then write `requirements.txt` and get it approved before running the loop.
 
 ## 3. Run the loop
 
-    uv run mls generate requirements.txt --skeleton skeleton.mls --dsn "$DATABASE_URL" --out spec.mls --transcript transcript.json
+    mls generate requirements.txt --skeleton skeleton.mls --dsn "$DATABASE_URL" --out spec.mls --transcript transcript.json
 
 `--dsn` (an existing database) has the loop check its rules against the database's own foreign
 keys and triggers too, which the skeleton does not carry; leave it out for a new schema.
@@ -130,8 +130,8 @@ skeleton (step 1). `--max-repairs N` (default 3) raises the budget; use it once,
 
 Once the user approves every relation and property:
 
-    uv run mls prove spec.mls
-    uv run mls diff before.mls spec.mls
+    mls prove spec.mls
+    mls diff before.mls spec.mls
 
 Show the proof report's **assumptions**: they are the conditions under which the proofs hold.
 On an imported database, the diff lists every change in effect against today's policies, with an

@@ -97,8 +97,9 @@ one file:
 curl -O https://raw.githubusercontent.com/neptunestation-org/more_ls/v0.2.1-alpha/examples/team_notes.mls
 ```
 
-To work on MLS itself, clone the repository and run `uv sync --all-extras`; then `uv run mls`
-runs your checkout ([Tests](#tests)).
+To work on MLS itself, clone the repository, run `uv sync --all-extras` and activate the
+environment (`source .venv/bin/activate`): `mls` and `pytest` then run your checkout
+([Tests](#tests)).
 
 ## Quickstart
 
@@ -205,12 +206,12 @@ For contributors, `docs/design/` holds why MLS is the way it is:
 ## Tests
 
 ```bash
-uv run pytest -m "not pg"                 # spec, logic, proofs, CLI, no Postgres (seconds)
-uv run pytest -m pg                       # differential, mutation, migration, lock, drift; PG 15-18 (Docker)
-uv run pytest -m slow                     # EXPLAIN checks at 1M rows
-uv run pytest -m cvc5                     # cross-check the proofs with a second solver
-MLS_PG_VERSIONS=16 uv run pytest -m pg    # one version
-MLS_PG_DSN=postgresql://postgres:pw@host:port/postgres uv run pytest -m pg   # an existing superuser server
+pytest -m "not pg"                # spec, logic, proofs, CLI, no Postgres (seconds)
+pytest -m pg                      # differential, mutation, migration, lock, drift; PG 15-18 (Docker)
+pytest -m slow                    # EXPLAIN checks at 1M rows
+pytest -m cvc5                    # cross-check the proofs with a second solver
+MLS_PG_VERSIONS=16 pytest -m pg   # one version
+MLS_PG_DSN=postgresql://postgres:pw@host:port/postgres pytest -m pg   # an existing superuser server
 ```
 
 Every compiler template has a differential test against Postgres 15, 16, 17 and 18, and a mutation

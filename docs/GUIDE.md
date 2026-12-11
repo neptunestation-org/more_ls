@@ -155,9 +155,9 @@ uses `team_notes.mls`; clone the repository for all of them):
     mls check team_notes.mls                        # team_notes.mls: OK
     mls prove team_notes.mls                        # a Markdown proof report
 
-To work on MLS itself, clone the repository and run `uv sync --all-extras` (it adds the test
-tools: pytest, hypothesis, cvc5); `uv run mls` then runs your checkout and
-`uv run pytest -m "not pg"` is the fast suite.
+To work on MLS itself, clone the repository, run `uv sync --all-extras` (it adds the test
+tools: pytest, hypothesis, cvc5) and activate the environment (`source .venv/bin/activate`):
+`mls` then runs your checkout and `pytest -m "not pg"` is the fast suite.
 
 ## 3. Taking over the schema you have
 
@@ -1804,7 +1804,7 @@ Keep the proof report as a build artifact: it is the record of what was guarante
 assumptions, at each release.  Gate merges on a clean `check`, a `prove` with no refuted
 property and, when `diff` exits 2, an explicit approval of the scenarios it printed.
 
-For the toolchain itself, `uv run pytest -m "not pg"` is the fast suite, `-m pg` runs the
+For the toolchain itself (in the activated environment of a clone, §2), `pytest -m "not pg"` is the fast suite, `-m pg` runs the
 differential, mutation, migration, lock, preflight and drift tests on Postgres 15–18 in Docker
 (`MLS_PG_VERSIONS=16` for one, `MLS_PG_DSN=...` for an existing superuser server), `-m slow`
 runs the EXPLAIN checks at a million rows, `-m cvc5` cross-checks the proofs with a second
