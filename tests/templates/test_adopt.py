@@ -742,7 +742,7 @@ alter table docs enable row level security;
 create policy team_read on members for select to app using (
   team_id in (select m.team_id from members m where m.user_id = nullif(current_setting('app.uid', true), '')::bigint));
 create function may_read(d bigint) returns boolean language plpgsql stable as $f$
-  declare n bigint; begin n := d; return n > 0; end $f$;
+  declare n bigint; begin select count(*) into n from members; return n > d; end $f$;
 create policy doc_read on docs for select to app using (may_read(id));
 grant select on members, docs to app;
 """
@@ -1348,6 +1348,68 @@ def test_a_plpgsql_helper_of_guards_and_one_return_reads_inline(brownfield):
     assert any("can_read_team(uuid, bigint)" in a.get("inlined", "")
                for a in res.spec["tables"]["team_docs"].get("assume", [])), res.spec["tables"]["team_docs"]
     check_spec(Spec.model_validate(res.spec))
+
+
+def test_a_plpgsql_helper_with_a_variable_and_a_raise_guard_reads_inline(brownfield):
+    """#140 (PRAXA): a declare, an assignment of the user and a guard that raises before the one
+    `return exists (..)` read as the membership; the raise is a note, read as returning false."""
+    with brownfield.transaction(force_rollback=True):
+        brownfield.execute("""
+            create table company_members (user_id uuid not null, company_id bigint not null,
+                                          primary key (user_id, company_id));
+            create table invoices (id bigint primary key, company_id bigint not null);
+            alter table company_members enable row level security;
+            alter table invoices enable row level security;
+            grant select on invoices to authenticated;
+            create function is_company_member(p_company_id bigint) returns boolean
+              language plpgsql stable security definer as $f$
+            declare v_uid uuid;
+            begin
+              v_uid := (select auth.uid());
+              if v_uid is null then raise exception 'not signed in'; end if;
+              if p_company_id is null then return false; end if;
+              return exists (select 1 from public.company_members m
+                             where m.company_id = p_company_id and m.user_id = v_uid);
+            end
+            $f$;
+            create policy invoice_read on invoices for select to authenticated
+              using (is_company_member(company_id));""")
+        res = import_schema(brownfield)
+    rule = next(r for r in res.spec["rules"] if r.get("name") == "invoice_read" and r.get("role") == "authenticated")
+    assert "member" in json.dumps(rule["using"]) and "opaque" not in json.dumps(rule["using"]), \
+        "\n".join(n for n in res.notes if "invoice" in n)
+    assert any("is_company_member() raises an error under a condition" in n for n in res.notes), res.notes
+    check_spec(Spec.model_validate(res.spec))
+
+
+def test_a_helper_import_cannot_read_is_one_note_naming_where_it_stopped(brownfield):
+    """#153: a helper whose body import cannot read keeps every policy that calls it opaque; the
+    notes say so once for the helper, with the tables it gates and the statement reading stopped at."""
+    with brownfield.transaction(force_rollback=True):
+        brownfield.execute("""
+            create table crew (user_id uuid not null, team_id bigint not null, primary key (user_id, team_id));
+            alter table crew enable row level security;
+            create function allow_if_crew(t bigint) returns boolean language plpgsql stable as $f$
+            declare n int := 0;
+            begin
+              for n in select 1 from crew m where m.team_id = t and m.user_id = auth.uid() loop
+                return true;
+              end loop;
+              return false;
+            end
+            $f$;""" + "".join(f"""
+            create table gated_{i} (id bigint primary key, team_id bigint not null);
+            alter table gated_{i} enable row level security;
+            grant select on gated_{i} to authenticated;
+            create policy gated_read on gated_{i} for select to authenticated using (allow_if_crew(team_id));"""
+                              for i in range(3)))
+        res = import_schema(brownfield)
+    mine = [n for n in res.notes if n.startswith("function allow_if_crew()")]
+    assert mine == ["function allow_if_crew() is called by the opaque policies of 3 table(s) (gated_0, gated_1, "
+                    "gated_2) and is not read inline: reading its body stops at `for n in select 1 from crew m "
+                    "where m.team_id = t and m.user_id = auth.uid() loo...`; every proof about them is "
+                    "conditional on it.  Import reads a SQL helper that is one `select`, or a plpgsql one of "
+                    "declarations, assignments, `if .. then return|raise` guards and one `return`"], res.notes
 
 
 def test_a_key_on_fields_is_the_unique_index_on_them_whatever_its_name(pg_dsn):

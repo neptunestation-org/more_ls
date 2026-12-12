@@ -3019,3 +3019,38 @@ lint flag (a lint finding is never a verdict, D49).  Lean: the obligation is bui
 `net_terms` and the effective policies, already transcribed; the template itself is not.
 - *Tests:* `tests/props/test_properties.py::test_no_access_*`, `tests/test_suggest.py`,
   `tests/test_english.py::test_no_access_english`, the syntax round trip's strategy.
+
+**D144. Import reads plpgsql helpers with variables and raise guards; lint reports self-granted
+memberships and one shared opaque helper once (#140, #153).**  On the imported 1000-table schema
+329 tables called one helper, `allow_if_team_member(team_id)`, kept opaque, so every proof about
+them was conditional on it, and nothing said who could write the membership table it trusts.
+*Import* (#140, found on PRAXA): `lift.plpgsql_body` also reads a `declare` section (a variable is
+NULL or its default) and assignments `v := e` to declared variables, substituting the value where
+the body reads the variable afterwards (outside quotes, not as a qualified name's part or a call;
+a variable read before it holds a value stops the reading), and a guard `if c then raise ..; end
+if;` as returning false where `c` holds, with a note (`adopt` `raises_by`): the compiled policy then
+denies those rows where the original failed the statement, which only differs when another policy
+would have admitted the row.  `raise notice` and the lower levels do not abort, so they are not
+guards.  A guard's condition no longer spans statements (`[^;]+?`, it could reach into the next
+`if` before).  When a bool helper's body is not read, `plpgsql_body(.., why)` records the statement
+reading stopped at, and import notes it once per helper with the tables whose opaque policies call
+it.  *Lint*: `opaque` reports opaque blocks with the same SQL (the table's name a placeholder) on
+`--shared` (20) or more tables once.  `membership` asks per base relation, role and write command
+whether the role can write a row that puts its own context value (on a side the policies fill with
+one, `ctx_sides`) into the relation as a pair it did not hold, with the relation's condition TRUE.
+That is the escalation: a user who joins any team, inserts `(uid, 'admin')` into `user_roles`, or
+updates their own profile's `role`.  Reporting every role that can write a relation's table was
+tried first and was noise (129 findings on the corpus, mostly "a user edits their profile"); the
+pair question alone still matched ownership relations (`machines(user_id, id)`: creating a machine
+makes you its owner), so when the other side is a key of the table on its own an insert is no
+finding and an update counts only if it keeps the row (`new.o = old.o`), a takeover.  On the corpus
+that leaves 88, read on samples as real: draw 85 lets a user update their own `profiles.role` and
+`firm_id`, draw 69 lets one insert their profile into any congregation.  With `--dsn` a bypass path
+into a relation's table says the path can change whom the policies admit.  Rejected: a definer
+function inventory recorded in the spec (#152 reads the catalog live instead); grouping opaque
+blocks by the helper names their SQL calls (no catalog in the lint: a builtin would group too).
+- *Tests:* `tests/pg/test_lift.py::test_a_plpgsql_body_with_declarations_assignments_and_raise_guards`;
+  `tests/templates/test_adopt.py::test_a_plpgsql_helper_with_a_variable_and_a_raise_guard_reads_inline`,
+  `test_a_helper_import_cannot_read_is_one_note_naming_where_it_stopped`;
+  `tests/props/test_lint.py::test_membership_*`, `test_shared_opaque_sql_is_one_finding`,
+  `test_a_bypass_path_into_a_relation_table_says_so`.

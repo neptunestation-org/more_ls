@@ -2018,7 +2018,7 @@ def count_body(src: str) -> str | None:
     return f"exists (select 1 from {rest.strip()})"
 
 
-_PLPGSQL_GUARD = re.compile(r"\s*if\s+(?P<c>.+?)\s+then\s+return\s+(?P<v>true|false)\s*;\s*end\s+if\s*;",
+_PLPGSQL_GUARD = re.compile(r"\s*if\s+(?P<c>[^;]+?)\s+then\s+return\s+(?P<v>true|false)\s*;\s*end\s+if\s*;",
                             re.IGNORECASE | re.DOTALL)
 _PLPGSQL_RETURN = re.compile(r"\s*return\s+(?P<e>.+?)\s*;\s*end\s*;?\s*$", re.IGNORECASE | re.DOTALL)
 
@@ -2037,27 +2037,131 @@ def _balanced(text: str) -> bool:
     return depth == 0 and not quote
 
 
-def plpgsql_body(src: str) -> str | None:
+_PLPGSQL_RAISE = re.compile(
+    r"\s*if\s+(?P<c>[^;]+?)\s+then\s+raise(?:\s+exception)?\s+(?!(?:notice|warning|info|log|debug)\b)"
+    r"(?:'(?:[^']|'')*'|[^;'])*;\s*end\s+if\s*;", re.IGNORECASE | re.DOTALL)
+_PLPGSQL_ASSIGN = re.compile(r"\s*(?P<v>[A-Za-z_][A-Za-z0-9_]*)\s*:?=\s*(?P<e>(?:'(?:[^']|'')*'|[^;'])+?)\s*;",
+                             re.DOTALL)
+_PLPGSQL_DECL = re.compile(r"(?P<v>[A-Za-z_][A-Za-z0-9_]*)\s+(?:constant\s+)?[^:=;]+?"
+                           r"(?:\s*(?::=|=|\bdefault\b)\s*(?P<e>.+))?$", re.IGNORECASE | re.DOTALL)
+_PLPGSQL_WORDS = r"\b(case|then|return|raise|select\s+.*\binto)\b"
+
+
+def _statements(text: str) -> list[str] | None:
+    """`text` split at its top-level semicolons (outside quotes and parentheses)."""
+    out, depth, quote, start = [], 0, False, 0
+    for j, ch in enumerate(text):
+        if ch == "'":
+            quote = not quote
+        elif not quote and ch == "(":
+            depth += 1
+        elif not quote and ch == ")":
+            depth -= 1
+        elif not quote and ch == ";" and depth == 0:
+            out.append(text[start:j].strip())
+            start = j + 1
+    if text[start:].strip():
+        return None
+    return [x for x in out if x]
+
+
+def _substitute(text: str, env: dict[str, str | None]) -> str | None:
+    """The variables of `env` in `text` replaced by their values (outside quotes, not a qualified
+    name's part, not a call); None when it reads a declared variable that holds no value yet."""
+    out: list[str] = []
+    word = re.compile(r"(?<![\w.\"])([A-Za-z_][A-Za-z0-9_]*)(?![\w\"])(?!\s*\()")
+    for part in re.split(r"('(?:[^']|'')*')", text):
+        if part.startswith("'"):
+            out.append(part)
+            continue
+        bad = False
+
+        def rep(m: re.Match) -> str:
+            nonlocal bad
+            k = m.group(1).lower()
+            if k not in env:
+                return m.group(0)
+            if env[k] is None:
+                bad = True
+                return m.group(0)
+            return f"({env[k]})"
+
+        out.append(word.sub(rep, part))
+        if bad:
+            return None
+    return "".join(out)
+
+
+def plpgsql_raises(src: str) -> bool:
+    """#140: the body raises an error under a condition (`if c then raise ...; end if;`)."""
+    return _PLPGSQL_RAISE.search(re.sub(r"--[^\n]*", "", src)) is not None
+
+
+def plpgsql_body(src: str, why: list[str] | None = None) -> str | None:
     """#95: a plpgsql body made of guards `if c then return true|false; end if;` and one final
     `return e;` is the expression it returns: from the end, a guard returning false is
     `(c) is not true and (rest)`, one returning true `(c) is true or (rest)` (an IF whose condition is
-    UNKNOWN is not taken, and a NULL `e` is returned as NULL, as the connectives keep it).  Anything
-    else in the body (a declaration, an assignment, another statement) is None."""
+    UNKNOWN is not taken, and a NULL `e` is returned as NULL, as the connectives keep it).  #140: also
+    a `declare` section (each variable NULL or its default), assignments `v := e;` to declared
+    variables, whose values are substituted into what follows, and guards `if c then raise ...;
+    end if;`, read as returning false (the policy admits no row where it would raise; the caller says
+    so in a note, since the original fails the statement instead).  Anything else in the body (a
+    `select .. into`, a loop, another statement) is None, and `why` gets the text where reading
+    stopped (#153: the import's note on a helper it could not inline)."""
+
+    def stop(at: str) -> None:
+        if why is not None:
+            text = " ".join(at.split())
+            why.append(text[:80] + ("..." if len(text) > 80 else ""))
+
     src = re.sub(r"--[^\n]*", "", src)
-    m = re.match(r"\s*begin\b", src, re.IGNORECASE)
+    m = re.match(r"\s*(?:declare\b(?P<d>.*?))?\bbegin\b", src, re.IGNORECASE | re.DOTALL)
     if m is None:
-        return None
+        return stop(src)
+    env: dict[str, str | None] = {}
+    decls = _statements(m.group("d") or "")
+    if decls is None:
+        return stop(m.group("d"))
+    for decl in decls:
+        d = _PLPGSQL_DECL.match(decl)
+        if d is None or re.search(_PLPGSQL_WORDS, decl, re.IGNORECASE | re.DOTALL):
+            return stop(decl)
+        value = d.group("e")
+        if value is not None:
+            value = _substitute(value.strip(), env)
+            if value is None or not _balanced(value):
+                return stop(decl)
+        env[d.group("v").lower()] = value
     i, guards = m.end(), []
-    while (g := _PLPGSQL_GUARD.match(src, i)) is not None:
-        if not _balanced(g.group("c")) or re.search(r"\b(case|then|return)\b", g.group("c"), re.IGNORECASE):
-            return None
-        guards.append((g.group("c"), g.group("v").lower() == "true"))
+
+    def ok(text: str) -> bool:
+        return _balanced(text) and not re.search(_PLPGSQL_WORDS, text, re.IGNORECASE | re.DOTALL)
+
+    while True:
+        if (g := _PLPGSQL_GUARD.match(src, i)) is not None:
+            c, value = g.group("c"), g.group("v").lower() == "true"
+        elif (g := _PLPGSQL_RAISE.match(src, i)) is not None:
+            c, value = g.group("c"), False
+        elif (g := _PLPGSQL_ASSIGN.match(src, i)) is not None and g.group("v").lower() in env:
+            e = _substitute(g.group("e"), env)
+            if e is None or not ok(e):
+                return stop(g.group(0))
+            env[g.group("v").lower()] = e
+            i = g.end()
+            continue
+        else:
+            break
+        c = _substitute(c, env)
+        if c is None or not ok(c):
+            return stop(g.group(0))
+        guards.append((c, value))
         i = g.end()
     r = _PLPGSQL_RETURN.match(src, i)
-    if r is None or ";" in r.group("e") or not _balanced(r.group("e")) \
-            or re.search(r"\b(case|then|return)\b", r.group("e"), re.IGNORECASE):
-        return None
-    expr = r.group("e")
+    if r is None or ";" in r.group("e") or not ok(r.group("e")):
+        return stop(src[i:].split(";")[0] if r is None else r.group(0))
+    expr = _substitute(r.group("e"), env)
+    if expr is None:
+        return stop(r.group(0))
     for c, value in reversed(guards):
         expr = f"(({c}) is true or ({expr}))" if value else f"(({c}) is not true and ({expr}))"
     return expr

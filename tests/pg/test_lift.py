@@ -965,10 +965,36 @@ def test_a_plpgsql_body_of_guards_and_one_return_is_its_expression():
         if b then return true; end if;
         return c = 1;
     end""") == "((a is null) is not true and (((b) is true or (c = 1))))"
-    for body in ("declare x int; begin return true; end", "begin x := 1; return x = 1; end",
+    for body in ("begin x := 1; return x = 1; end", "declare x int; begin return x = 1; end",
+                 "declare r record; begin select * into r from t; return true; end",
+                 "begin if a then raise notice 'hi'; end if; return b; end",
                  "begin return case when a then b end; end", "begin if a then return null; end if; return b; end",
                  "begin return a; return b; end"):
         assert plpgsql_body(body) is None, body
+
+
+def test_a_plpgsql_body_with_declarations_assignments_and_raise_guards():
+    """#140: declared variables take their defaults and assignments, substituted into what follows
+    (an undeclared name, or a variable read before it holds a value, is not read); a guard that
+    raises is read as returning false, and `plpgsql_raises` says so for the import's note."""
+    from mls.pg.lift import plpgsql_body, plpgsql_raises
+
+    body = """declare v_uid uuid;
+    begin
+      v_uid := (select auth.uid());
+      if v_uid is null then raise exception 'not signed in; sign in'; end if;
+      if p_company_id is null then return false; end if;
+      return exists (select 1 from company_members m where m.company_id = p_company_id and m.user_id = v_uid);
+    end"""
+    assert plpgsql_body(body) == (
+        "((((select auth.uid())) is null) is not true and (((p_company_id is null) is not true and (exists (select 1 "
+        "from company_members m where m.company_id = p_company_id and m.user_id = ((select auth.uid())))))))")
+    assert plpgsql_raises(body) and not plpgsql_raises("begin return true; end")
+    assert plpgsql_body("declare x int := 2; begin x := x + 1; return x = 3; end") == "((2) + 1) = 3"
+    assert plpgsql_body("declare x int; begin return true; end") == "true"  # an unused declaration
+    # a quoted name and a qualified column are not the variable
+    assert plpgsql_body("declare uid uuid := auth.uid(); begin return m.uid = uid and 'uid' <> ''; end") == \
+        "m.uid = (auth.uid()) and 'uid' <> ''"
 
 
 def test_is_true_reads_only_over_a_test_that_is_never_unknown():

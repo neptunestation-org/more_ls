@@ -139,7 +139,7 @@ def cmd_lint(a) -> int:
     except SpecError as e:
         _print_errors(e, a.json)
         return 1
-    findings = lint_spec(spec, timeout_ms=a.timeout * 1000)  # D49: hygiene, never verdicts
+    findings = lint_spec(spec, timeout_ms=a.timeout * 1000, shared=a.shared)  # D49: hygiene, never verdicts
     if a.dsn:
         import psycopg
 
@@ -667,11 +667,14 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--schema", default="public", help="the schema the tables are in: the script runs there")
     p.set_defaults(fn=cmd_compile)
 
-    p = sub.add_parser("lint", help="findings about the policy set, by severity (exposure, bypass, contradiction, "
-                                    "subsumption, redundancy, coverage) and leakproof warnings; never verdicts")
+    p = sub.add_parser("lint", help="findings about the policy set, by severity (exposure, bypass, membership, opaque, "
+                                    "contradiction, subsumption, redundancy, coverage) and leakproof warnings; "
+                                    "never verdicts")
     p.add_argument("spec")
     p.add_argument("--dsn", help="read the leakproof operators from the server and report its bypass paths")
     p.add_argument("--schema", default="public")
+    p.add_argument("--shared", type=int, default=20, metavar="N",
+                   help="report an opaque block's SQL shared by at least N tables once (default 20)")
     p.add_argument("--all", action="store_true",
                    help="every finding and warning (by default a kind shows at most 5 lines)")
     p.add_argument("--timeout", type=int, default=20, help="per-question solver timeout in seconds")

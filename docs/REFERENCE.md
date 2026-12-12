@@ -1394,7 +1394,7 @@ Exit 1 on any mismatch or failed plan check.
 
 Rules and properties in English, or one terse line each (§13).
 
-### `mls lint SPEC [--dsn DSN [--schema NAME]] [--all] [--timeout SECONDS] [--json]`
+### `mls lint SPEC [--dsn DSN [--schema NAME]] [--shared N] [--all] [--timeout SECONDS] [--json]`
 
 Hygiene, never safety: nothing here enters a proof verdict, the eval grading or the exit code.
 Two parts.  The leakproof lint: for each column of a protected table, the operators of
@@ -1405,7 +1405,9 @@ lint (`src/mls/props/lint.py`), printed as `<kind>: ...`, highest severity first
 | Kind | Finding |
 |---|---|
 | `exposure` | a role whose sessions never have any of the spec's context values (each is `unset for` it: a visitor with no current user) is admitted rows of a governed table, all layers together (policies, column privileges, transition rules), asked with every context value NULL.  One line per table and set of commands with the same answer, naming the policies that admit: *every row* (each side of the command's effective predicate holds on every row that satisfies the table's constraints), *rows by their own data alone* (the policies read only columns, constants and relations keyed by columns), or *may be able to … depends on opaque block x … not checked* (admitted only if the block admits: MLS cannot tell).  When the name of an admitting policy mentions another of the spec's roles but not its own, the line says so (`the name of policy R7 says authenticated, but the policy applies to anon`).  A platform's service roles are not asked |
-| `bypass` | with `--dsn` only: a view or function that reaches the rows of a governed table without its policies (§5) and that the table does not assume; `mls drift` prints the fix |
+| `bypass` | with `--dsn` only: a view or function that reaches the rows of a governed table without its policies (§5) and that the table does not assume; `mls drift` prints the fix.  When a relation reads that table, the line adds that the path can change whom the policies admit |
+| `membership` | a role can insert or update a row of a relation's table that puts its own context value (on the side the policies key with one: `member_of(@uid, team_id)` puts `@uid` on the key) into the relation as a pair it did not hold, with the relation's condition TRUE: a user can grant themselves what the relation grants on every table whose policies read it.  Asked with the solver, all layers together, under the role's context availability.  When the other side of the pair is a key of the table on its own (`owns = docs(owner_id, id)`), an insert makes a new row and is no finding, and an update counts only if it keeps that row and puts the caller on it (taking over someone's row).  Admitted only through an opaque block reads *may be able to … not checked* |
+| `opaque` | the same opaque SQL (the table's own name read as a placeholder) on `--shared` or more tables (default 20): one line with the count, the SQL, and the helper it calls, rather than an `opaque` status on each table |
 | `contradiction` | a policy whose `using` (or `check`) cannot be TRUE on any row that satisfies the table's constraints: it never admits a row |
 | `subsumption` | two permissive policies on the same table and role, the commands of one within the other's, where every row the first admits the second admits too (`T(p2) → T(p1)` valid under the constraints, on the three-valued encoding); two policies that admit the same rows are reported once as a pair |
 | `redundancy` | a policy whose removal leaves the effective predicate the same for every command and side it takes part in, on its table and on the tables of the relations it reads; a policy already reported as contradictory, subsumed or equivalent is not reported again |
@@ -1669,9 +1671,16 @@ body selects.  Its body may be a `union` of such selects, read as the `or` of th
 and one `return`: `begin if c then return false; end if; ... return e; end` reads as
 `(c) is not true and ... and (e)`, and a guard returning `true` as `(c) is true or ...`.  `(c) is
 not true` is in the fragment only where `c` is never UNKNOWN (an `is null` test, or a constant once
-the arguments are in place: `user_uuid is null` with `auth.uid()` passed); a declaration, an
-assignment or any other statement keeps the call opaque.  When a helper's body holds a part the
-lifter cannot read, the note on the call quotes that part.  A call that leaves out arguments takes their
+the arguments are in place: `user_uuid is null` with `auth.uid()` passed).  A `declare` section
+and assignments `v := e;` to its variables are read too: each variable is NULL or its default until
+assigned, and its value is put in place wherever the body reads it afterwards, so `v_uid := (select
+auth.uid());` and a later `m.user_id = v_uid` read as the membership of `@uid`.  A guard `if c then
+raise exception '..'; end if;` reads as returning `false` where `c` holds, and a note says so: the
+compiled policy admits no row there, where the old one failed the whole statement.  `raise notice`
+(and the other levels below `exception`), `select .. into`, a loop or any other statement keeps the
+call opaque, and then one note per helper names the tables whose policies it keeps opaque and the
+statement reading stopped at.  When a helper's body holds a part the lifter cannot read, the note on
+the call quotes that part.  A call that leaves out arguments takes their
 declared defaults, and `VARIADIC <array>` passes the array as the variadic parameter itself.  Once the arguments are in place, what they leave constant is folded:
 `'owner' is null` is false and `null is null` true, and an `and` or `or` drops or is decided by its
 constant parts.  So is a test of a context value: the identity adapter takes it as always set, so

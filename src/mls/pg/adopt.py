@@ -46,7 +46,7 @@ from mls.errors import MlsError, SpecError
 from mls.pg.catalog import _strip_schema, bypass_paths, composite_fields_sql
 from mls.pg.reach import Trigger, body_reach, trigger_note
 from mls.pg.lift import (
-    CAST_TO_MLS, Env, Unreadable, hop_json, read_default, function_body, count_body, plpgsql_body, inline_functions, split_args, inline_lookups, restore_calls, lift, lookup_calls, not_false, nullable_columns, parse, strip_check, transition_expr, guard_parts, inclusion_parts,
+    CAST_TO_MLS, Env, Unreadable, hop_json, read_default, function_body, count_body, plpgsql_body, plpgsql_raises, inline_functions, split_args, inline_lookups, restore_calls, lift, lookup_calls, not_false, nullable_columns, parse, strip_check, transition_expr, guard_parts, inclusion_parts,
     mls_type, numeric_parts,
 )
 from mls.pg.lift import IsTrue as _IsTrue
@@ -191,18 +191,25 @@ def _read(conn: psycopg.Connection, schema: str) -> dict[str, Any]:
                          and (select count(*) from pg_proc q where q.proname = p.proname and q.pronamespace = p.pronamespace) = 1""",
                     {"schema": schema})
         cat["functions"] = {}
+        cat["unread_functions"] = {}  # #153: name -> why import cannot read its body inline
         for fname, argnames, nargs, src, types, digest, definer, volatile, ndefaults, defaults, retset, lang \
                 in cur.fetchall():
             # #64: `basejump.account_user` is the table; #90: a plpgsql one as the counting helper, #95: or
             # as guards and one return
             body = _strip_schema(src, schema)
-            expr = function_body(body) if lang == "sql" else (count_body(body) or plpgsql_body(body))
+            why: list[str] = []
+            expr = function_body(body) if lang == "sql" else (count_body(body) or plpgsql_body(body, why))
+            if expr is None:
+                cat["unread_functions"][fname] = (
+                    "its body is not one `select` of an expression" if lang == "sql"
+                    else f"reading its body stops at `{why[0]}`" if why else "its body is not read")
             if expr is not None:
                 expr = _qualified_params(expr, fname, (list(argnames) + [""] * nargs)[:nargs])
                 given = split_args(_strip_schema(defaults, schema)) if defaults else []
                 cat["functions"][fname] = {"params": (list(argnames) + [""] * nargs)[:nargs], "expr": expr,
                                            "assume": f"function {fname}({types}) md5 {digest}", "definer": definer,
                                            "volatile": volatile, "set": retset,
+                                           "raises": lang == "plpgsql" and plpgsql_raises(body),
                                            "defaults": [None] * (nargs - ndefaults) + given if len(given) == ndefaults
                                            else [None] * nargs}
         cur.execute("select distinct proname from pg_proc where pronamespace = 'pg_catalog'::regnamespace")
@@ -811,6 +818,7 @@ def import_schema(conn: psycopg.Connection, schema: str = "public", roles: list[
     opaques: dict[str, dict] = {}
     inlined_by: dict[str, set[str]] = {}  # #52: per table, the helpers its policies were read through
     volatile_by: dict[str, set[str]] = {}  # #64: those among them that are VOLATILE
+    raises_by: dict[str, set[str]] = {}  # #140: those among them that raise an error under a condition
     lifted_exprs: list[dict] = []  # #41: every policy expression lifted, with the memberships read as the caller
     depcols_of: dict[str, dict[str, list[str]]] = {}
     # #35: a cycle of inclusions checked after each statement cannot be stated (the checker refuses
@@ -870,6 +878,7 @@ def import_schema(conn: psycopg.Connection, schema: str = "public", roles: list[
                 used = {re.search(r"([\w.]+)\s*\(", call).group(1) for _, call in calls}  # #74, #80: `select s.f() as x`
                 inlined_by.setdefault(table, set()).update(cat["functions"][n]["assume"] for n in used)
                 volatile_by.setdefault(table, set()).update(n for n in used if cat["functions"][n]["volatile"])
+                raises_by.setdefault(table, set()).update(n for n in used if cat["functions"][n].get("raises"))
                 return r
             except Retry:  # an opaque part inside a helper's body: read the text with the calls as written
                 # every helper inlined in the text: the part lies in the chain of their bodies
@@ -1309,10 +1318,23 @@ def import_schema(conn: psycopg.Connection, schema: str = "public", roles: list[
             break
         rules = [r for r in rules if r["id"] not in drop]
         checked = drop_unused_chains(finish(rules))
+    for fname, why in sorted(cat.get("unread_functions", {}).items()):  # #153: once per helper, not per table
+        call = re.compile(r'(?<![\w"])' + re.escape(fname) + r"\s*\(")
+        gated = sorted({o["table"] for o in opaques.values() if call.search(o["sql"])})
+        if gated:
+            shown = ", ".join(gated[:5]) + (f" and {len(gated) - 5} more" if len(gated) > 5 else "")
+            notes.append(f"function {fname}() is called by the opaque policies of {len(gated)} table(s) ({shown}) "
+                         f"and is not read inline: {why}; every proof about them is conditional on it.  Import "
+                         f"reads a SQL helper that is one `select`, or a plpgsql one of declarations, assignments, "
+                         f"`if .. then return|raise` guards and one `return`")
     for t, fns in sorted(inlined_by.items()):  # #52: drift checks that each helper keeps its body
         spec_tables[t].setdefault("assume", []).extend({"inlined": f} for f in sorted(fns))
         notes.append(f"table {t}: its policies call {', '.join(f.split(' md5 ')[0] for f in sorted(fns))}, read "
                      f"inline as the body each has now (assumed; drift reports a changed body)")
+        for f in sorted(raises_by.get(t, ())):
+            notes.append(f"table {t}: function {f}() raises an error under a condition; it is read as returning "
+                         f"false there, so the compiled policies admit no row where it would have raised, where "
+                         f"the old ones failed the whole statement")
         for f in sorted(volatile_by.get(t, ())):
             notes.append(f"table {t}: function {f}() is VOLATILE (it declares no volatility) and is read as its "
                          f"body, which sees the statement's snapshot: a statement that changes the tables it reads "

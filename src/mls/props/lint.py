@@ -39,7 +39,8 @@ from mls.spec.selectors import phrase, selected
 COMMANDS = ("select", "insert", "update", "delete")
 # highest severity first (#151): who can see data, then paths around the policies, then the shape of the
 # policy set; the leakproof warnings (performance) come last
-KINDS = ("exposure", "bypass", "contradiction", "subsumption", "redundancy", "coverage")
+KINDS = ("exposure", "bypass", "membership", "opaque", "contradiction", "subsumption", "redundancy", "coverage")
+SHARED = 20  # #153: an opaque block's SQL on at least this many tables is reported once
 SHOWN = 5  # per kind, without --all
 
 
@@ -403,10 +404,148 @@ def bypass_findings(spec: Spec, paths: dict[str, list[dict]]) -> list[Finding]:
     out = []
     for t, found in paths.items():
         assumed = {path_key(a.bypass) for a in spec.tables[t].assume if isinstance(a, PathAssumed)}
+        rels = relation_readers(spec).get(t, ([], []))[0]
+        also = (f"; relation{'s' if len(rels) > 1 else ''} {', '.join(rels)} read{'' if len(rels) > 1 else 's'} "
+                f"this table, so the path can change whom the policies admit") if rels else ""
         for f in found:
             if f["kind"] != "delegation" and path_key(f["path"]) not in assumed:
                 out.append(Finding("bypass", t, f"{f['path']} reaches the rows of {t} without its policies, "
-                                                f"used by {_who(f)}: mls drift prints the fix"))
+                                                f"used by {_who(f)}: mls drift prints the fix{also}"))
+    return out
+
+
+# ----------------------------------------------------------------------------- membership (#153)
+def relation_readers(spec: Spec) -> dict[str, tuple[list[str], list[str]]]:
+    """Per table a base relation reads: (the relations, the governed tables whose policies read one)."""
+    by_table: dict[str, list[str]] = {}
+    for name, r in spec.base_relations().items():
+        by_table.setdefault(r.table, []).append(name)
+    readers: dict[str, set[str]] = {t: set() for t in by_table}
+    for p in spec.policies():
+        rels = relations_of(spec, p.using) | relations_of(spec, p.check)
+        for t, names in by_table.items():
+            if rels & set(names):
+                readers[t].add(p.table)
+    return {t: (names, sorted(readers[t])) for t, names in by_table.items()}
+
+
+def ctx_sides(spec: Spec) -> dict[str, set[str]]:
+    """Per base relation, the sides ("key", "value") its memberships in policies fill with a
+    context value."""
+    from mls.props.effective import members_in
+    from mls.spec.model import CtxRef
+
+    out: dict[str, set[str]] = {}
+    for p in spec.policies():
+        for m in members_in(p.using, []) + members_in(p.check, []):
+            for side, term in (("key", m.key), ("value", m.value)):
+                if isinstance(term, CtxRef):
+                    out.setdefault(m.relation, set()).add(side)
+    return out
+
+
+def membership(spec: Spec, timeout_ms: int = 20000) -> list[Finding]:
+    """A role that can write a row of a base relation's table that adds a pair holding its own
+    context value (`user_id = @uid`), one the relation did not hold, grants itself what the relation
+    grants on every table whose policies read it.  Asked per relation, role and write command:
+    the role's write admitted (`net_terms`, its context availability), the written row's key or
+    value equal to a context value of its type, the pair not a fact before, the relation's
+    condition TRUE of the row.  A team admin adding someone else, or a member writing a membership
+    they hold, is no finding.  Admitted only through an opaque block is said to be unchecked."""
+    from mls.identity.base import bounded_roles
+    from mls.spec.model import ColRef, Cmp, CtxRef, Member, MemberBody, NewRef, OldRef
+
+    out = []
+    readers = relation_readers(spec)
+    for name, rel in spec.base_relations().items():
+        t = rel.table
+        guarded = readers.get(t, ([], []))[1]
+        if t not in spec.governed() or not guarded:
+            continue
+        table = spec.tables[t]
+        cols = table.columns
+
+        def alone_unique(c: str) -> bool:
+            return table.primary_key == [c] or [c] in table.unique
+
+        # a side of the pair the policies fill with a context value (`machines(@uid, id)`: the key):
+        # (that column, the other one)
+        keyed = ctx_sides(spec).get(name, set())
+        sides = [(c, o) for c, o, side in ((rel.key, rel.value, "key"), (rel.value, rel.key, "value"))
+                 if c is not None and side in keyed]
+        if not sides:
+            continue
+        pair = Member(member=MemberBody(relation=name, key=None if rel.key is None else ColRef(col=rel.key),
+                                        value=ColRef(col=rel.value)))
+        for role in bounded_roles(spec):
+            for cmd in ("insert", "update"):
+                if not any(q.mode == "permissive" for q in policies_for(spec, t, role, cmd)):
+                    continue
+                for c, o in sides:
+                    # the other column a key of its own: an insert makes a new object (its owner is no
+                    # escalation); an update counts only if it keeps the object and puts the caller on it
+                    if o is not None and alone_unique(o) and cmd == "insert":
+                        continue
+                    mine = [Cmp.model_construct(cmp=(ColRef(col=c), "=", CtxRef(ctx=n)))
+                            for n, cv in spec.identity.context.items() if not cv.array and cv.type == cols[c].type]
+                    same = (Cmp.model_construct(cmp=(NewRef(new=o), "=", OldRef(old=o)))
+                            if o is not None and alone_unique(o) else None)
+
+                    def grants() -> tuple[bool, set[str]]:
+                        enc = Encoder(spec, role=role)
+                        terms = [net_terms(spec, t, role, cmd, enc)[1], enc.T(_or(*mine), "new", t),
+                                 enc.tf(pair, "new", t)[1]]
+                        if rel.where is not None:
+                            terms.append(enc.T(rel.where, "new", t))
+                        if same is not None:
+                            terms.append(enc.T(same, "new", t))
+                        return _holds(spec, t, cmd, enc, terms, FALSE, timeout_ms) is False, set(enc.opaque_deps)
+
+                    may, deps = grants()
+                    if not may:
+                        continue
+                    with unknown_opaques():
+                        sure = grants()[0]
+                    ids = [q.id for q in policies_for(spec, t, role, cmd) if q.mode == "permissive"]
+                    shown = ", ".join(guarded[:5]) + (f" and {len(guarded) - 5} more" if len(guarded) > 5 else "")
+                    own = sorted({f"@{m.cmp[2].ctx}" for m in mine})
+                    head = (f"{role} can {cmd} a row of {t}" if sure else
+                            f"{role} may be able to {cmd} a row of {t} (it depends on opaque block"
+                            f"{'s' if len(deps) > 1 else ''} {', '.join(sorted(deps))}, which MLS cannot read)")
+                    what = (f"that puts its own {' or '.join(own)} into relation {name} as a pair it did not hold"
+                            if same is None else
+                            f"that puts its own {' or '.join(own)} on an existing {o} of relation {name}")
+                    out.append(Finding("membership", t,
+                                       f"{head} {what}: a user can grant themselves what {name} grants, on "
+                                       f"{len(guarded)} table{'s' if len(guarded) > 1 else ''} ({shown})", ids))
+                    break
+    return out
+
+
+# ----------------------------------------------------------------------------- shared opaque blocks (#153)
+def shared_opaques(spec: Spec, threshold: int = SHARED) -> list[Finding]:
+    """Opaque blocks whose SQL is the same on `threshold` or more tables (the table's own name read
+    as a placeholder): one finding for the lot, not one per table."""
+    groups: dict[str, list[str]] = {}
+    for name, o in spec.opaques.items():
+        if o.table not in spec.governed():
+            continue
+        key = re.sub(rf"(?<![\w\"]){re.escape(o.table)}(?![\w\"])", "<table>", " ".join(o.sql.split()).lower())
+        groups.setdefault(key, []).append(name)
+    out = []
+    for sql, names in groups.items():
+        tables = sorted({spec.opaques[n].table for n in names})
+        if len(tables) < threshold:
+            continue
+        calls = sorted(set(re.findall(r"([a-z_][\w.]*)\s*\(", sql)) - {"exists", "coalesce", "any", "all", "array",
+                                                                             "select", "in", "not", "and", "or"})
+        helper = (f"; it calls {', '.join(calls)}: once the import reads {'that helper' if len(calls) == 1 else 'them'} "
+                  f"inline (a SQL helper that is one `select`, or a plpgsql one of declarations, assignments, guards "
+                  f"and one `return`), the proofs need no block") if calls else ""
+        shown = ", ".join(tables[:5]) + (f" and {len(tables) - 5} more" if len(tables) > 5 else "")
+        out.append(Finding("opaque", tables[0],
+                           f"{len(tables)} tables ({shown}) depend on the same opaque SQL `{sql}`, which MLS cannot "
+                           f"read: every proof about them is conditional on it{helper}"))
     return out
 
 
@@ -441,11 +580,11 @@ def summary(findings: list[Finding], warnings: list, every: bool = False) -> lis
 
 
 # ----------------------------------------------------------------------------- all
-def lint_spec(spec: Spec, timeout_ms: int = 20000) -> list[Finding]:
-    """Every hygiene finding: exposure first (the most serious), coverage, then the other
-    solver-backed ones."""
+def lint_spec(spec: Spec, timeout_ms: int = 20000, shared: int = SHARED) -> list[Finding]:
+    """Every hygiene finding: exposure first (the most serious), membership writers, shared opaque
+    blocks, coverage, then the other solver-backed ones (`ranked` orders them by KINDS)."""
     prover = _Prover(spec, timeout_ms)
-    out = exposure(spec, timeout_ms) + coverage(spec)
+    out = exposure(spec, timeout_ms) + membership(spec, timeout_ms) + shared_opaques(spec, shared) + coverage(spec)
     con = contradiction(spec, prover)
     sub = subsumption(spec, prover, {r for f in con for r in f.rules})  # FALSE is within anything
     out += con + sub

@@ -1296,8 +1296,11 @@ narrow the policy to the role it was meant for, or, if the access is intended, l
 finding is a prompt to look, not an error.
 
 The findings come most serious first: `exposure`, then with `--dsn` `bypass` (a view or function
-that reaches a table's rows without its policies, as `mls drift` reports it), then
-`contradiction`, `subsumption`, `redundancy` and `coverage`, and the warnings last.  On an
+that reaches a table's rows without its policies, as `mls drift` reports it), `membership` (a user
+who can add themselves to a membership, or set their own role, and so grant themselves whatever
+it grants), `opaque` (one opaque condition, usually a helper the import could not read, shared by
+twenty tables or more, reported once), then `contradiction`, `subsumption`, `redundancy` and
+`coverage`, and the warnings last.  On an
 imported schema of a thousand tables there can be thousands of lines, so each kind shows at most
 five and says how many more there are, and many warnings collapse to a count per column type;
 `mls lint --all` lists everything, and `--json` always does.
@@ -2069,7 +2072,8 @@ These are decisions, not gaps; `docs/design/DECISIONS.md` has the reasoning.
   policy is read as its body only when it is a one-statement SQL helper returning a boolean
   (`is_member(team_id)`, its arguments' defaults filled in when the call leaves them out), or
   one returning a set of values that a policy selects from (`id in (select my_team_ids())`), or a
-  plpgsql one made of `if .. then return false; end if;` guards and one `return`, or
+  plpgsql one made of declarations, assignments, `if .. then return false; end if;` (or `raise`)
+  guards and one `return`, or
   Supabase's documented `authorize(permission)` (plpgsql: it counts the caller's role's rows of
   `role_permissions` and returns whether there are any, read as `role_grants(@user_role,
   'channels.delete')`), in any schema (`private.my_team_ids()` keeps its schema in the spec); the

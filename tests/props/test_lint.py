@@ -302,3 +302,73 @@ def test_lint_all(tmp_path, capsys):
     assert main(["lint", str(p), "--all"]) == 0
     out = capsys.readouterr().out.splitlines()
     assert sum(line.startswith("coverage: no role") for line in out) == 7
+
+
+# ----------------------------------------------------------------------------- membership, opaque (#153)
+def test_membership_a_user_who_can_add_themselves_to_a_relation():
+    from mls.props.lint import membership
+
+    d = base()
+    d["rules"].append(policy("M1", "join_any", "insert", None, table="memberships",
+                             check={"cmp": [{"col": "user_id"}, "=", {"ctx": "uid"}]}))
+    fs = membership(make(d))
+    assert [(f.kind, f.table, f.rules) for f in fs] == [("membership", "memberships", ["M1"])]
+    assert fs[0].message.startswith("authenticated can insert a row of memberships that puts its own @uid into "
+                                    "relation member_of as a pair it did not hold: a user can grant themselves what "
+                                    "member_of grants, on 1 table (docs)")
+    # negative: only a member of the tenant adds (their own row is already a fact) ...
+    d["rules"][-1]["check"] = {"and": [{"cmp": [{"col": "user_id"}, "=", {"ctx": "uid"}]},
+                                       {"member": {"relation": "member_of", "key": {"ctx": "uid"},
+                                                   "value": {"col": "tenant_id"}}}]}
+    assert membership(make(d)) == []
+    # ... or a member adds someone else
+    d["rules"][-1]["check"] = {"and": [{"not": {"cmp": [{"col": "user_id"}, "=", {"ctx": "uid"}]}},
+                                       {"member": {"relation": "member_of", "key": {"ctx": "uid"},
+                                                   "value": {"col": "tenant_id"}}}]}
+    assert membership(make(d)) == []
+
+
+def test_membership_owning_a_new_row_is_none_taking_over_one_is():
+    from mls.props.lint import membership
+
+    d = base()
+    d["relations"]["owns"] = {"table": "docs", "key": "owner_id", "value": "id"}
+    owns = {"member": {"relation": "owns", "key": {"ctx": "uid"}, "value": {"col": "id"}}}
+    d["rules"] += [policy("O1", "owner_read", "select", owns),
+                   policy("O2", "create_own", "insert", None, check={"cmp": [{"col": "owner_id"}, "=", {"ctx": "uid"}]})]
+    # an insert makes a new document: owning it is no escalation.  The example's update policy (R4)
+    # lets a member of the tenant set owner_id on any of its documents: taking one over is
+    fs = membership(make(d))
+    assert [(f.rules, f.message.split(":")[0]) for f in fs] == [
+        (["R4"], "authenticated can update a row of docs that puts its own @uid on an existing id of relation owns")]
+    d["rules"] = [r for r in d["rules"] if r["id"] != "R4"]
+    assert membership(make(d)) == []
+
+
+def test_shared_opaque_sql_is_one_finding():
+    from mls.props.lint import shared_opaques
+
+    d = base()
+    d["opaques"] = {}
+    for i in range(3):
+        d["tables"][f"t{i}"] = {"columns": {"id": {"type": "int", "nullable": False},
+                                            "team_id": {"type": "int", "nullable": False}}, "primary_key": ["id"]}
+        d["opaques"][f"gate_{i}"] = {"table": f"t{i}", "columns": ["team_id"],
+                                     "sql": f"allow_if_team_member(t{i}.team_id)"}
+        d["rules"].append(policy(f"G{i}", "gate", "select", {"opaque": f"gate_{i}"}, table=f"t{i}"))
+    spec = make(d)
+    assert shared_opaques(spec, 4) == []
+    fs = shared_opaques(spec, 3)
+    assert [(f.kind, f.message) for f in fs] == [(
+        "opaque", "3 tables (t0, t1, t2) depend on the same opaque SQL `allow_if_team_member(<table>.team_id)`, which "
+                  "MLS cannot read: every proof about them is conditional on it; it calls allow_if_team_member: once "
+                  "the import reads that helper inline (a SQL helper that is one `select`, or a plpgsql one of "
+                  "declarations, assignments, guards and one `return`), the proofs need no block")]
+
+
+def test_a_bypass_path_into_a_relation_table_says_so():
+    paths = {"memberships": [{"path": "function add_member(uuid, integer)", "kind": "function",
+                              "roles": ["authenticated"], "outside": [], "grantees": [], "public": False}]}
+    fs = bypass_findings(make(base()), paths)
+    assert fs[0].message.endswith("; relation member_of reads this table, so the path can change whom the "
+                                  "policies admit")

@@ -136,6 +136,9 @@ union member the renderer does not cover.
 - D143 (#157): property `no_access {roles, except}` (`obligations.no_access`: net_terms UNSAT per role, table, command;
   unopened commands one propositional obligation); `mls suggest` / `import --suggest-properties` (`suggest.py`): no_access
   baseline, least_privilege of today's grants, tenant_isolation where a select policy reads a membership; `tests/test_suggest.py`.
+- D144 (#140, #153): `lift.plpgsql_body` reads declare/assignments (substituted) and `if c then raise` guards (as false,
+  import note); unread helpers one note each (`why`); lint `membership` (a user puts its own context value into a relation:
+  solver, `ctx_sides`, fresh-object inserts skipped) and `opaque` (same SQL on `--shared` 20+ tables, once).
 - D59: enum columns (`Spec.enums`, `Column.enum`; adopted tables only) compare with their labels
   by `=`/`<>`/`in`; the proofs add `obligations.enum_row_axioms` (Lean: known gap); the harness and
   drift's shadow create the types (`compile/sql.py:enum_ddl`), `sql_type(col)` is a column's SQL
