@@ -1,5 +1,10 @@
 """Policy-set hygiene (D49): findings of `mls lint`, never verdicts of `mls prove`.
 
+- exposure (#150): a role whose sessions never have any of the context values (a visitor with no
+  current user: every value is `unset for` it) is admitted rows of a governed table.  Three cases: every row (each side of the command's
+  effective predicate is valid), rows by their own data (admitted with every opaque block
+  UNKNOWN, the least any block can admit), or only through an opaque block (the finding says it
+  cannot be checked).  A policy whose name mentions another of the spec's roles is pointed out.
 - coverage: a column rule whose role has no permissive policy for the access it grants (the
   grant is dead); a governed table on which no role has any permissive policy; an `observed`
   table a selector would match (D48) or that has the column a `tenant_isolation` property names.
@@ -16,18 +21,23 @@ A finding whose proof relies on an opaque block is conditional on it, as proofs 
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
 from mls.logic.solve import solve
-from mls.logic.term import FALSE, Term, and_, implies
-from mls.logic.tvl import Encoder, free_opaques
-from mls.props.effective import all_policies, effective, policy_expr, relations_of, row_constraints
-from mls.props.obligations import bool_row_axioms, enum_row_axioms, relation_axioms
+from mls.logic.term import FALSE, TRUE, Term, and_, implies
+from mls.logic.tvl import Encoder, free_opaques, unknown_opaques
+from mls.props.effective import (
+    _and, _or, all_policies, effective, policies_for, policy_expr, relations_of, row_constraints,
+)
+from mls.props.obligations import (
+    Obligation, _rows_for, bool_row_axioms, enum_row_axioms, net_terms, relation_axioms,
+)
 from mls.spec.model import PolicyRule, Pred, Spec, TenantIsolation
 from mls.spec.selectors import phrase, selected
 
 COMMANDS = ("select", "insert", "update", "delete")
-KINDS = ("coverage", "contradiction", "subsumption", "redundancy")
+KINDS = ("exposure", "coverage", "contradiction", "subsumption", "redundancy")
 
 
 @dataclass
@@ -260,11 +270,132 @@ def redundancy(spec: Spec, prover: _Prover, skip: set[str] = frozenset()) -> lis
     return out
 
 
+# ----------------------------------------------------------------------------- exposure
+def contextless_roles(spec: Spec) -> list[str]:
+    """The roles whose sessions never have any of the spec's context values (each `unset for` it):
+    a visitor with no current user.  A role that only may lack them (an optional value) is not one:
+    its sessions normally have them.  A platform's service roles are trusted (#68)."""
+    from mls.identity.base import bounded_roles
+
+    ctx = spec.identity.context
+    if not ctx:
+        return []
+    return [r for r in bounded_roles(spec) if all(cv.availability(r) == "unset" for cv in ctx.values())]
+
+
+def _contextless(spec: Spec, role: str) -> Encoder:
+    return Encoder(spec, role=role, ctx_nulls={n: TRUE for n in spec.identity.context})
+
+
+def _holds(spec: Spec, table: str, cmd: str, enc: Encoder, assumptions: list[Term], goal: Term,
+           timeout_ms: int) -> bool | None:
+    """`goal` follows from the assumptions over valid rows of the command's images."""
+    rows = _rows_for(cmd, table)
+    base = [*relation_axioms(spec, enc), *[enc.T(row_constraints(spec, table), r, table) for r in rows]]
+    ob = Obligation("lint", "", base + assumptions, goal, dict(rows), [], [enc]).finish()
+    res = solve(ob.assumptions, ob.goal, timeout_ms)
+    return None if res.status == "unknown" else res.proved
+
+
+def _sides_of(spec: Spec, table: str, role: str, cmd: str, perm: list[PolicyRule]) -> list[tuple[Pred, str]]:
+    """The command's sides with only the permissive policies `perm` (the restrictive ones all)."""
+    ps = policies_for(spec, table, role, cmd)
+    out = []
+    for which, img in _sides(cmd):
+        rest = [e for p in ps if p.mode == "restrictive" and (e := policy_expr(p, which)) is not None]
+        out.append((_and(_or(*[e for p in perm if (e := policy_expr(p, which)) is not None]), *rest), img))
+    return out
+
+
+def _exposure_case(spec: Spec, table: str, role: str, cmd: str, timeout_ms: int
+                   ) -> tuple[str, list[PolicyRule], list[str]] | None:
+    """(case, the policies that admit, opaque blocks) for a contextless session of `role`, or None
+    when it is admitted no row.  case: "every" | "data" | "opaque"."""
+    perm = [p for p in policies_for(spec, table, role, cmd) if p.mode == "permissive"]
+    if not perm:
+        return None
+
+    def admits(only: list[PolicyRule] | None = None) -> bool:
+        enc = _contextless(spec, role)
+        if only is None:
+            term = net_terms(spec, table, role, cmd, enc)[1]
+        else:
+            term = and_(*[enc.T(q, img, table) for q, img in _sides_of(spec, table, role, cmd, only)])
+        return _holds(spec, table, cmd, enc, [term], FALSE, timeout_ms) is False
+
+    def every(only: list[PolicyRule]) -> tuple[bool | None, set[str]]:
+        enc = _contextless(spec, role)
+        goal = and_(*[enc.T(q, img, table) for q, img in _sides_of(spec, table, role, cmd, only)])
+        return _holds(spec, table, cmd, enc, [], goal, timeout_ms), set(enc.opaque_deps)
+
+    if not admits():
+        return None
+    ok, deps = every(perm)
+    if ok:
+        alone = [p for p in perm if every([p])[0]] or perm
+        return "every", alone, _needed(deps, lambda: every(perm)[0])
+    with unknown_opaques():
+        if admits():
+            return "data", [p for p in perm if admits([p])], []
+    enc = _contextless(spec, role)
+    for q, img in _sides_of(spec, table, role, cmd, perm):
+        enc.T(q, img, table)
+    return "opaque", [p for p in perm if admits([p])], sorted(enc.opaque_deps)
+
+
+def _verbs(cmds: list[str]) -> str:
+    return cmds[0] if len(cmds) == 1 else f"{', '.join(cmds[:-1])} and {cmds[-1]}"
+
+
+def _misnamed(spec: Spec, p: PolicyRule) -> str | None:
+    """Another of the spec's roles that the policy's name mentions, when it does not name its own."""
+    def says(role: str) -> bool:  # import spells a policy's name with `_` for anything else
+        return any(re.search(rf"(?<![A-Za-z0-9]){re.escape(n)}(?![A-Za-z0-9])", p.name, re.I) is not None
+                   for n in {role, re.sub(r"[^A-Za-z0-9_]", "_", role)})
+
+    if says(p.role):
+        return None
+    return next((r for r in spec.roles if r != p.role and says(r)), None)
+
+
+def exposure(spec: Spec, timeout_ms: int = 20000) -> list[Finding]:
+    out: list[Finding] = []
+    names = [f"@{n}" for n in spec.identity.context]
+    values = names[0] if len(names) == 1 else f"any of {', '.join(names)}"
+    for role in contextless_roles(spec):
+        who = f"{role}, whose sessions never have {values},"
+        for table in spec.governed():
+            groups: dict[tuple, list[str]] = {}
+            for cmd in COMMANDS:
+                case = _exposure_case(spec, table, role, cmd, timeout_ms)
+                if case is not None:
+                    kind, ps, deps = case
+                    groups.setdefault((kind, tuple(p.id for p in ps), tuple(deps)), []).append(cmd)
+            for (kind, ids, deps), cmds in groups.items():
+                ps = [next(p for p in all_policies(spec) if p.id == i) for i in ids]
+                labels = ", ".join(_label(p) for p in ps)
+                verbs = _verbs(cmds)
+                if kind == "every":
+                    msg = f"{who} can {verbs} every row of {table}: {labels}"
+                elif kind == "data":
+                    msg = f"{who} can {verbs} rows of {table} by their own data alone: {labels}"
+                else:
+                    block = f"opaque block{'s' if len(deps) > 1 else ''} {', '.join(deps)}"
+                    msg = (f"{who} may be able to {verbs} rows of {table}" + (f" through {labels}" if labels else "")
+                           + f": that depends on {block}, which MLS cannot read, so it is not checked")
+                for p in ps:
+                    if (other := _misnamed(spec, p)) is not None:
+                        msg += f"; the name of policy {p.id} says {other}, but the policy applies to {role}"
+                out.append(Finding("exposure", table, msg, list(ids), list(deps) if kind == "every" else []))
+    return out
+
+
 # ----------------------------------------------------------------------------- all
 def lint_spec(spec: Spec, timeout_ms: int = 20000) -> list[Finding]:
-    """Every hygiene finding, coverage first, then the solver-backed ones."""
+    """Every hygiene finding: exposure first (the most serious), coverage, then the other
+    solver-backed ones."""
     prover = _Prover(spec, timeout_ms)
-    out = coverage(spec)
+    out = exposure(spec, timeout_ms) + coverage(spec)
     con = contradiction(spec, prover)
     sub = subsumption(spec, prover, {r for f in con for r in f.rules})  # FALSE is within anything
     out += con + sub

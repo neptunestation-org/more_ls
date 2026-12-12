@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 
 from mls.cli import main
-from mls.props.lint import Finding, coverage, lint_spec
+from mls.props.lint import Finding, coverage, exposure, lint_spec
 from mls.props.report import to_markdown
 from mls.props.runner import run_all
 from mls.spec import check_spec
@@ -39,6 +39,59 @@ def policy(id, name, command, using, mode="permissive", table="docs", role="auth
 
 def test_the_example_is_clean():
     assert lint_spec(make(base())) == []
+
+
+# ----------------------------------------------------------------------------- exposure
+def with_anon(*rules: dict, optional: bool = False, opaques: dict | None = None) -> Spec:
+    """The example with a role whose sessions have none of the context values (or, `optional`,
+    may lack them)."""
+    d = base()
+    d["roles"].append("anon")
+    for cv in d["identity"]["context"].values():
+        cv["optional_for" if optional else "unset_for"] = ["anon"]
+    d["rules"] += list(rules)
+    if opaques:
+        d["opaques"] = opaques
+    return make(d)
+
+
+def test_exposure_a_contextless_role_admitted_every_row():
+    fs = exposure(with_anon(policy("X1", "read_by_all_authenticated_users", "select", {"lit": True}, role="anon")))
+    assert [(f.kind, f.table, f.rules) for f in fs] == [("exposure", "docs", ["X1"])]
+    assert fs[0].message == (
+        "anon, whose sessions never have any of @uid, @clearance, can select every row of docs: policy X1 "
+        "(read_by_all_authenticated_users); the name of policy X1 says authenticated, but the policy applies "
+        "to anon")
+    # it comes first, before the hygiene findings
+    assert kinds(lint_spec(with_anon(policy("X1", "anon_read", "all", {"lit": True}, role="anon")))) == ["exposure"]
+    f = exposure(with_anon(policy("X1", "anon_read", "all", {"lit": True}, role="anon")))[0]
+    assert "can select, insert, update and delete every row of docs: policy X1 (anon_read)" in f.message
+    assert "says" not in f.message
+
+
+def test_exposure_rows_by_their_data_and_through_an_opaque_block():
+    fs = exposure(with_anon(policy("X1", "anon_level0", "update", LEVEL0, role="anon")))
+    assert [f.message.split(": ", 1)[0] for f in fs] == [
+        "anon, whose sessions never have any of @uid, @clearance, can update rows of docs by their own data alone"]
+    # an opaque block: unchecked, not clean
+    spec = with_anon(policy("X1", "anon_gate", "delete", {"opaque": "gate"}, role="anon"),
+                     opaques={"gate": {"table": "docs", "columns": ["level"], "sql": "level < 1"}})
+    fs = exposure(spec)
+    assert fs[0].message == ("anon, whose sessions never have any of @uid, @clearance, may be able to delete rows "
+                             "of docs through policy X1 (anon_gate): that depends on opaque block gate, which MLS "
+                             "cannot read, so it is not checked")
+
+
+def test_exposure_negative():
+    # the policy is for the signed-in role, or reads a context value the role never has
+    assert exposure(with_anon(policy("X1", "authenticated_read_all", "select", {"lit": True}))) == []
+    assert exposure(with_anon(policy("X1", "anon_own", "select", OWNER, role="anon"))) == []
+    # a restrictive policy that no contextless session passes closes it
+    assert exposure(with_anon(policy("X1", "anon_read", "select", {"lit": True}, role="anon"),
+                              policy("X2", "signed_in", "select", OWNER, mode="restrictive", role="anon"))) == []
+    # a role whose sessions always have the values, or only may lack them, is not asked
+    assert exposure(make(base())) == []
+    assert exposure(with_anon(policy("X1", "anon_read", "select", {"lit": True}, role="anon"), optional=True)) == []
 
 
 # ----------------------------------------------------------------------------- coverage

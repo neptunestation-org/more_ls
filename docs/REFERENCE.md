@@ -1383,11 +1383,13 @@ lint (`src/mls/props/lint.py`), printed as `<kind>: ...`:
 
 | Kind | Finding |
 |---|---|
+| `exposure` | a role whose sessions never have any of the spec's context values (each is `unset for` it: a visitor with no current user) is admitted rows of a governed table, all layers together (policies, column privileges, transition rules), asked with every context value NULL.  One line per table and set of commands with the same answer, naming the policies that admit: *every row* (each side of the command's effective predicate holds on every row that satisfies the table's constraints), *rows by their own data alone* (the policies read only columns, constants and relations keyed by columns), or *may be able to … depends on opaque block x … not checked* (admitted only if the block admits: MLS cannot tell).  When the name of an admitting policy mentions another of the spec's roles but not its own, the line says so (`the name of policy R7 says authenticated, but the policy applies to anon`).  A platform's service roles are not asked |
 | `coverage` | a column rule whose role has no permissive policy for the access it limits (the grant is dead); a governed table on which no role has a permissive policy (nobody can do anything); an `observed` table a selector (§11) would match, or that has the column a `tenant_isolation` property names |
 | `contradiction` | a policy whose `using` (or `check`) cannot be TRUE on any row that satisfies the table's constraints: it never admits a row |
 | `subsumption` | two permissive policies on the same table and role, the commands of one within the other's, where every row the first admits the second admits too (`T(p2) → T(p1)` valid under the constraints, on the three-valued encoding); two policies that admit the same rows are reported once as a pair |
 | `redundancy` | a policy whose removal leaves the effective predicate the same for every command and side it takes part in, on its table and on the tables of the relations it reads; a policy already reported as contradictory, subsumed or equivalent is not reported again |
 
+`exposure` findings come first, then `coverage`, `contradiction`, `subsumption` and `redundancy`.
 A finding whose question relied on an opaque block ends with `(conditional on opaque block x)`.
 The last line is `N warning(s), M finding(s)`.  `--json` prints `{"warnings": [{"table",
 "column", "type", "operators", "message"}], "findings": [{"kind", "table", "message", "rules",

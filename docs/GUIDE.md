@@ -1282,6 +1282,19 @@ only rows another policy already admits (`subsumption`), one whose removal chang
     subsumption: policy R11 (legacy_member_read) and policy R1 (member_read) on docs admit the same rows for authenticated: one of them is enough
     0 warning(s), 1 finding(s)
 
+One finding comes before all of these, because it is about who can see data rather than the
+shape of the rules: `exposure`, a role whose sessions never have a current user (any role every
+context value is `unset for`, such as Supabase's `anon`) that is admitted rows anyway.  It says
+whether that role reaches every row, rows chosen by their own data alone (a `published` flag, say),
+or rows only an opaque block decides, which MLS cannot check; and it points out a policy whose
+name speaks of another role:
+
+    exposure: anon, whose sessions never have @uid, can select every row of invites: policy R41 (read_by_all_authenticated_users); the name of policy R41 says authenticated, but the policy applies to anon
+
+A public catalogue is meant to be read this way; a table of invitations usually is not.  Either
+narrow the policy to the role it was meant for, or, if the access is intended, leave it: the
+finding is a prompt to look, not an error.
+
 The questions are put to the solver on the same three-valued encoding as the proofs, which
 matters: `level < 1 or level >= 1` is a tautology in two-valued logic and UNKNOWN on a NULL
 level, so it subsumes an owner policy only when the column is NOT NULL.  When the LLM loop

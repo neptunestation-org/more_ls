@@ -52,6 +52,21 @@ def free_opaques(names: set[str] | frozenset[str]) -> Iterator[None]:
         _FREE_OPAQUES.reset(token)
 
 
+# Every opaque block encoded as UNKNOWN (neither TRUE nor FALSE), for the lint's exposure finding
+# (#150): no literal of a block is then TRUE, so T(p) of any predicate is at its least over the
+# blocks' values, and a row admitted under it is admitted whatever the blocks return.
+_UNKNOWN_OPAQUES: ContextVar[bool] = ContextVar("unknown_opaques", default=False)
+
+
+@contextmanager
+def unknown_opaques() -> Iterator[None]:
+    token = _UNKNOWN_OPAQUES.set(True)
+    try:
+        yield
+    finally:
+        _UNKNOWN_OPAQUES.reset(token)
+
+
 def col_value_var(row: str, col: str) -> Var:
     return int_var(f"{row}.{col}")
 
@@ -433,6 +448,8 @@ class Encoder:
     def _opaque(self, name: str, row: str, table: str) -> tuple[Term, Term]:
         o = self.spec.opaques[name]
         self.opaque_deps.add(name)
+        if _UNKNOWN_OPAQUES.get():
+            return FALSE, FALSE
         if name in _FREE_OPAQUES.get():
             k = next(_FREE_IDS)
             t, f = bool_var(f"opaque.{name}.T#{k}"), bool_var(f"opaque.{name}.F#{k}")

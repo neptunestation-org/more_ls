@@ -2940,3 +2940,31 @@ unnamable name to an identifier on import (the spec would name objects the datab
 - *Tests:* `specs.mixed_case_spec`'s role is `"Doc-Reader"` (mixed case and a hyphen), so the PG
   15–18 differential, mutation `IDENT_UNQUOTED` and the import round trip run with it;
   `tests/templates/test_adopt.py::test_names_the_spec_cannot_hold_are_left_out_with_a_note`.
+
+**D141. Lint reports the rows a role with no current user reaches (#150).**  An imported spec of
+about 1000 tables had 4 rules among 3531 that admitted `anon` to every row (a policy created
+without `TO authenticated`, so for `public`, with `USING (true)`, named "read by all authenticated
+users"); `status` called them unproved, `lint` said nothing, and an imported spec has no property
+that could refute them.  `mls lint` now has an `exposure` finding, printed first: for each role
+whose sessions never have any of the spec's context values (every value `unset for` it, D106; a
+role that only may lack them is not one: in the takeover corpus that made every Supabase
+`authenticated` read of a public table a finding), each governed table and each command, the
+question is asked with every context value NULL (`Encoder.ctx_nulls`).  Admitted at all is
+`net_terms` (the meaning the diff and `must_allow` share) being satisfiable over valid rows; then
+*every row* if each side of the effective predicate is valid, else *by the row's data* if it is
+still satisfiable with every opaque block UNKNOWN (`tvl.unknown_opaques`: no literal of a block is
+TRUE, so T of any predicate is at its least over the blocks and the admission holds whatever they
+return), else *opaque* (only a block can admit: the line says it is not checked).  Commands with
+the same answer and policies share a line.  The finding names the admitting permissive policies
+(each valid alone for *every row*, else each satisfiable alone) and, when a policy's name mentions
+another spec role but not its own, says so.  It stays a lint finding (D49: exit 0, no verdict);
+the gate for CI is a property (planned with #157).  The finding is stated in Postgres terms
+(sessions and context values), not as an anonymous-role concept: Supabase's `anon` qualifies
+because import declares it `unset for` every value.  On the takeover corpus (45 specs) it takes
+0.0–0.2 s a spec and reports, among public catalogues, `system_can_insert_security_events`,
+`system_can_update_download_requests` and `service_can_access_all_notification_requests`, each
+admitting `anon` to every row.  Rejected: counting a role with optional values (noise, above);
+reporting per (table, command) without grouping (four lines for every `all` policy).
+- *Tests:* `tests/props/test_lint.py::test_exposure_*` (every row with the name hint, by data, an
+  opaque block, and the negatives: a policy for the signed-in role, one reading `@uid`, a
+  restrictive policy no visitor passes, a role whose values are only optional).
