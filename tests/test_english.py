@@ -59,6 +59,20 @@ def test_role_separation_english():
     assert terse.prop(spec.properties[0]) == "S1 role_separation docs select: authenticated | auditor"
 
 
+def test_no_access_english():
+    from mls import terse
+    from tests.props.test_properties import anon_spec
+
+    spec = make(anon_spec({"id": "N1", "template": "no_access", "roles": ["anon"]},
+                          {"id": "N2", "template": "no_access", "roles": ["anon", "authenticated"],
+                           "except": {"docs": ["select", "update"],
+                                      "admins": ["select", "insert", "update", "delete"]}}))
+    assert [english.prop(spec, p) for p in spec.properties] == [
+        "anon can reach no row of any table.",
+        "anon and authenticated can reach no row of any table, except: read and update docs; anything on admins."]
+    assert terse.prop(spec.properties[1]) == "N2 no_access anon, authenticated except docs[select, update], admins"
+
+
 def test_composed_relations_english():
     from mls.spec import load_spec
     from tests.spec.test_composed import TEAM_TASKS

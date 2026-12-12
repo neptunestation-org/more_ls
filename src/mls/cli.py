@@ -406,6 +406,35 @@ def cmd_roles(a) -> int:
     return 0
 
 
+def cmd_suggest(a) -> int:
+    from mls.spec import is_terse, load_spec
+    from mls.spec.model import Spec
+    from mls.suggest import suggest
+    from mls.terse import prop, render
+
+    try:
+        spec = _load(a.spec)
+        raw = load_spec(a.spec).model_dump(mode="json", by_alias=True, exclude_none=True)
+    except SpecError as e:
+        _print_errors(e, a.json)
+        return 1
+    props, notes = suggest(spec, raw, timeout_ms=a.timeout * 1000)
+    if a.json:
+        print(json.dumps({"properties": props, "notes": notes}, indent=1))
+        return 0
+    for n in notes:
+        print(f"note: {n}", file=sys.stderr)
+    full = Spec.model_validate({**raw, "properties": [*raw.get("properties", []), *props]})
+    if a.out:
+        Path(a.out).write_text(render(full) if is_terse(a.out) else json.dumps(
+            full.model_dump(mode="json", by_alias=True, exclude_none=True), indent=1) + "\n")
+        print(f"{a.out}: {len(props)} suggested propert{'y' if len(props) == 1 else 'ies'} appended", file=sys.stderr)
+    else:
+        for p in full.properties[len(full.properties) - len(props):]:
+            print(prop(p))
+    return 0
+
+
 def cmd_import(a) -> int:
     import psycopg
 
@@ -418,6 +447,14 @@ def cmd_import(a) -> int:
     except SpecError as e:
         _print_errors(e, a.json)
         return 1
+    if a.suggest_properties:
+        from mls.spec import check_spec
+        from mls.spec.model import Spec
+        from mls.suggest import suggest
+
+        props, notes = suggest(check_spec(Spec.model_validate(res.spec)), res.spec)
+        res.spec.setdefault("properties", []).extend(props)
+        res.notes.extend(notes)
     text = json.dumps(res.spec, indent=1) + "\n"
     if a.out:
         from mls.spec import is_terse
@@ -708,6 +745,15 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--json", action="store_true")
     p.set_defaults(fn=cmd_roles)
 
+    p = sub.add_parser("suggest", help="starter properties for the spec: no_access for each role with no current "
+                                       "user, least_privilege as granted today, tenant_isolation where a policy "
+                                       "reads a membership")
+    p.add_argument("spec")
+    p.add_argument("--out", help="write the spec with the suggestions appended (.mls terse, else JSON)")
+    p.add_argument("--timeout", type=int, default=20, help="per-question solver timeout in seconds")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(fn=cmd_suggest)
+
     p = sub.add_parser("import", help="write a spec from a live schema: tables adopted, policies lifted into the "
                                       "fragment where the lifter reads them, opaque otherwise")
     p.add_argument("--dsn", required=True)
@@ -719,6 +765,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--observe", action="append", metavar="T1,T2",
                    help="with --policies discard: tables to leave observed (repeatable, comma-separated)")
     p.add_argument("--out", help="write the spec here (default: stdout); the notes go to stderr")
+    p.add_argument("--suggest-properties", action="store_true",
+                   help="append starter properties, as mls suggest does")
     p.add_argument("--json", action="store_true", help="print {spec, notes} as JSON")
     p.set_defaults(fn=cmd_import)
 

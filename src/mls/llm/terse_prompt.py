@@ -139,6 +139,9 @@ the key and value columns of R's table (the membership lookup runs as the user),
   satisfies p (an upper bound on access)
 - P8 role_separation t command: a | b                         no row is admitted to <command> for
   both roles (the same user under either role)
+- P12 no_access r1, r2 except t1, t2[select]                the roles reach no row of any table,
+  all layers together, except the listed tables (a bare table: every command) ("visitors who are
+  not signed in see only the catalogue"); `except ...` is optional
 - P9 must_allow t role command: p                             every valid row where p holds is
   admitted by the role's <command> (a lower bound: catches policies, transitions and column rules
   that deny too much).  The rows are assumed to satisfy the table's checks and inclusions, so p

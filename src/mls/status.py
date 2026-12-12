@@ -16,7 +16,7 @@ from typing import Any
 
 from mls.props.obligations import obligations_for
 from mls.props.runner import PropertyResult
-from mls.spec.model import (InvariantPreserved, LeastPrivilege, MonotoneIn, Property, Spec)
+from mls.spec.model import (InvariantPreserved, LeastPrivilege, MonotoneIn, NoAccess, Property, Spec)
 
 STATUSES = ("ungoverned", "refuted", "opaque", "unproved", "proved")
 
@@ -68,8 +68,8 @@ def rule_opaques(spec: Spec, table: str) -> set[str]:
 
 def property_tables(spec: Spec, p: Property) -> set[str]:
     """The governed tables a property is about.  `least_privilege` and `monotone_in` range over
-    every table; an invariant names the tables of its rules."""
-    if isinstance(p, (LeastPrivilege, MonotoneIn)):
+    every table (`no_access` too); an invariant names the tables of its rules."""
+    if isinstance(p, (LeastPrivilege, MonotoneIn, NoAccess)):
         return set(spec.governed())
     if isinstance(p, InvariantPreserved):
         return {spec.rule(i.rule).table if i.rule is not None else i.table for i in p.invariants}
@@ -103,7 +103,7 @@ def table_statuses(spec: Spec, results: list[PropertyResult], snapshot: dict | N
             r = by_id.get(pid)
             if r is None:
                 continue
-            if isinstance(p, (LeastPrivilege, MonotoneIn)):
+            if isinstance(p, (LeastPrivilege, MonotoneIn, NoAccess)):
                 # a global property: only the obligations whose rows are of this table count
                 obs = obligations_for(spec, p)
                 mine = [(ob, res) for ob, res in zip(obs, r.obligations)

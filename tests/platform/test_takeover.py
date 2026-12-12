@@ -114,6 +114,23 @@ def test_the_skeleton_deploys_over_the_starter_and_drift_is_clean(starter):
         assert cur.fetchall() == []
 
 
+def test_import_suggests_starter_properties(starter, tmp_path, capsys):
+    """#157: an imported spec with --suggest-properties checks and carries the starter properties."""
+    _, dsn = starter
+    out = tmp_path / "imported.json"
+    assert main(["import", "--dsn", dsn, "--suggest-properties", "--out", str(out)]) == 0
+    capsys.readouterr()
+    props = json.loads(out.read_text())["properties"]
+    templates = [p["template"] for p in props]
+    assert "least_privilege" in templates and "no_access" in templates, templates
+    assert next(p for p in props if p["template"] == "no_access")["roles"] == ["anon"]
+    assert main(["check", str(out)]) == 0
+    capsys.readouterr()
+    assert main(["prove", str(out)]) in (0, 2)
+    report = capsys.readouterr().out
+    assert "(no_access): PROVED" in report and "(least_privilege): PROVED" in report, report
+
+
 def test_import_cli_with_observe_and_generate_from_the_skeleton(starter, tmp_path, capsys, monkeypatch):
     _, dsn = starter
     out = tmp_path / "skeleton.json"

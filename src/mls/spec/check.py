@@ -28,7 +28,7 @@ from mls.spec.model import (
     MAX_HOPS, ComposedRelation, Relation,
     CONTEXT_NOW, And, BypassAssumed, CardinalityRule, CheckRule, ColRef, ColType, ColumnRule, Cmp, Const, CtxRef,
     INT_RANGE, In, AlwaysOnUpdate, ChangesOnly, Custom, InclusionRule, InGroup, InvariantPreserved, IsNull, Lit, Member, MonotoneIn, MustAllow, NewRef, Not,
-    RoleSeparation, ARRAY_TYPES, Has, Length, Lower,
+    RoleSeparation, NoAccess, ARRAY_TYPES, Has, Length, Lower,
     NowBetween, OldRef, OpaqueRef, Or, OwnerAssumed, PathAssumed, InlinedAssumed, DelegateAssumed, DELEGATION, PolicyRule, RlsAssumed, Spec, TenantIsolation,
     ColumnImmutable, WriteSubsetRead, LeastPrivilege, TransitionRule, comparable, fixed_columns, pair_unique,
 )
@@ -1792,6 +1792,26 @@ class Checker:
                     if role not in self.spec.roles:
                         self.err(f"{path}.roles[{j}]", f"unknown role '{role}'")
                     self.service_role(role, f"{path}.roles[{j}]", "role_separation")
+            elif isinstance(p, NoAccess):
+                for j, role in enumerate(p.roles):
+                    if role not in self.spec.roles:
+                        self.err(f"{path}.roles[{j}]", f"unknown role '{role}'")
+                    self.service_role(role, f"{path}.roles[{j}]", "no_access")
+                for t in p.except_:
+                    if t not in self.spec.tables:
+                        self.err(f"{path}.except.{t}", f"unknown table '{t}'")
+                    else:
+                        self.governed(t, f"{path}.except.{t}", "a property")
+                for t in self.spec.governed():  # a role trusted to bypass the policies reaches every row
+                    if set(p.except_.get(t, [])) >= {"select", "insert", "update", "delete"}:
+                        continue
+                    for a in self.spec.tables[t].assume:
+                        r = getattr(a, "owner", None) or getattr(a, "bypassrls", None)
+                        if r in p.roles:
+                            self.err(f"{path}.roles[{p.roles.index(r)}]",
+                                     f"table '{t}' assumes '{r}' bypasses its policies, so '{r}' reaches every row "
+                                     f"of it", f"except table '{t}' for '{r}' (all four commands), or name another "
+                                               f"role")
 
     def service_role(self, role: str, path: str, template: str) -> None:
         """#68: no upper bound holds for a platform service role (it can act as a trusted role)."""

@@ -2990,3 +2990,32 @@ what a person reads first; the full list stays one flag away); a severity thresh
 lines a kind already fits a screen, and every kind stays visible).
 - *Tests:* `tests/props/test_lint.py::test_findings_by_severity_and_at_most_five_lines_a_kind`,
   `test_bypass_paths_the_table_does_not_assume`, `test_lint_all`; `tests/test_roles.py`.
+
+**D143. `no_access` bounds the rows a role reaches; `mls suggest` drafts starter properties (#157).**
+An imported spec has no properties, so `status` calls every table unproved and nothing can be
+refuted; the lint (D141) reports a visitor's reach but never fails a build (D49).  The property
+template `no_access {roles, except: {table: [commands]}}` is the CI gate: for each role, governed
+table and command not excepted, the relation axioms, the constraints on the command's images and
+`net_terms` (the all-layers access `must_allow` and the diff share) are UNSAT under the role's
+context availability.  It is an upper bound like `custom` with goal `false`, over every table at
+once, quantifier-free, so no decidability question (invariant 6).  A command the role has no
+permissive policy for needs no solver: they are counted in one propositional obligation, which
+keeps a 1000-table report short.  The checker refuses unknown roles and tables, a platform's
+service roles (as for every upper bound, #68), and a role a table assumes bypasses its policies
+unless that table is excepted for every command (the proof does not model the bypass, so it
+would be proved and false).  `least_privilege` stays: it bounds grants, this bounds rows.
+`mls suggest SPEC` (and `mls import --suggest-properties`) drafts, each checked with the spec:
+`no_access` per role whose sessions never have a context value, excepting what the lint's
+exposure question finds it reaches today; `least_privilege` with today's derived grants;
+`tenant_isolation` for select where a select policy reads a membership of a context value by a
+column.  The first two hold when suggested and refute a later widening (a baseline, as the issue
+asks: "with the exceptions it finds listed"); the third may be refuted, and its counterexample is
+the gap report.  On the takeover corpus's draw 40, the suggestion for `farmer_payment_profiles`
+was refuted by a farmer reading their own profile, a policy the membership did not cover.
+Rejected: `role_separation` between roles whose names suggest it (`*_readonly`, `*_write`):
+guessing intent from names; a strict `no_access` with no exceptions (lint's exposure finding is
+already that report, and a property refuted from day one gates nothing); a `--check anon-closed`
+lint flag (a lint finding is never a verdict, D49).  Lean: the obligation is built from
+`net_terms` and the effective policies, already transcribed; the template itself is not.
+- *Tests:* `tests/props/test_properties.py::test_no_access_*`, `tests/test_suggest.py`,
+  `tests/test_english.py::test_no_access_english`, the syntax round trip's strategy.

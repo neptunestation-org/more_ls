@@ -133,6 +133,9 @@ union member the renderer does not cover.
   opaque block (unchecked); names the policies and a name that mentions another role; `tests/props/test_lint.py`.
 - D142 (#151): lint prints by severity (`props/lint.py:KINDS`, `summary`: five lines a kind, `--all`), with `--dsn`
   `bypass` findings; `mls roles` (`roles.py`) reads per role what it reaches from the rules (no proofs); `tests/test_roles.py`.
+- D143 (#157): property `no_access {roles, except}` (`obligations.no_access`: net_terms UNSAT per role, table, command;
+  unopened commands one propositional obligation); `mls suggest` / `import --suggest-properties` (`suggest.py`): no_access
+  baseline, least_privilege of today's grants, tenant_isolation where a select policy reads a membership; `tests/test_suggest.py`.
 - D59: enum columns (`Spec.enums`, `Column.enum`; adopted tables only) compare with their labels
   by `=`/`<>`/`in`; the proofs add `obligations.enum_row_axioms` (Lean: known gap); the harness and
   drift's shadow create the types (`compile/sql.py:enum_ddl`), `sql_type(col)` is a column's SQL

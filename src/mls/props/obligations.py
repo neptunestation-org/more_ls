@@ -23,12 +23,12 @@ from mls.logic.tvl import (
 from mls.spec.chain import base_name, cond_tag, condition, hop_prefix, levels, up_name
 from mls.spec.recursion import is_routed
 from mls.props.effective import (
-    effective, inclusion_pred, members_in, relations_of, row_constraints, transition_constraints,
+    effective, inclusion_pred, members_in, policies_for, relations_of, row_constraints, transition_constraints,
 )
 from mls.spec.model import (
     AlwaysOnUpdate, And, CardinalityRule, ChangesOnly, CheckRule, Cmp, ColRef, ColumnImmutable, ComposedRelation, Custom, InclusionRule,
     InvariantPreserved, IsNull, LeastPrivilege, Lit, Member, MemberBody, MonotoneIn, MustAllow, NewRef,
-    Not, OldRef, Or, PolicyRule, Pred, Property, RoleSeparation, Spec, TenantIsolation, WriteSubsetRead,
+    NoAccess, Not, OldRef, Or, PolicyRule, Pred, Property, RoleSeparation, Spec, TenantIsolation, WriteSubsetRead,
     fixed_columns, pair_unique,
 )
 from mls.logic.term import IntVal, add
@@ -734,6 +734,36 @@ def role_separation(spec: Spec, p: RoleSeparation) -> list[Obligation]:
                        assumptions, FALSE, dict(rows), rels, [enc]).finish()]
 
 
+def no_access(spec: Spec, p: NoAccess) -> list[Obligation]:
+    """#157: for each role, governed table and command the property does not except, no row is
+    admitted: the relation axioms, the constraints on every image and `net_terms` (all layers, the
+    meaning the diff and must_allow share) are UNSAT, under the role's context availability.  A
+    model is a row (and session) the role reaches.  A command no permissive policy of the role
+    covers admits nothing and needs no solver; those are counted in one propositional obligation."""
+    out: list[Obligation] = []
+    closed = 0
+    for role in p.roles:
+        for table in spec.governed():
+            for cmd in ("select", "insert", "update", "delete"):
+                if cmd in p.except_.get(table, []):
+                    continue
+                if not any(q.mode == "permissive" for q in policies_for(spec, table, role, cmd)):
+                    closed += 1
+                    continue
+                enc = Encoder(spec, role=role)
+                rows = _rows_for(cmd, table)
+                assumptions: list[Term] = [*relation_axioms(spec, enc)]
+                for row in rows:
+                    assumptions.append(_T(enc, row_constraints(spec, table), row, table))
+                assumptions.append(net_terms(spec, table, role, cmd, enc)[1])
+                out.append(Obligation(p.id, f"{cmd} on {table} as {role}: no row is admitted", assumptions, FALSE,
+                                      dict(rows), _all_relations(spec, table, role, cmd), [enc]).finish())
+    if closed or not out:
+        out.insert(0, Obligation(p.id, f"{closed} table command(s) no policy opens to {', '.join(p.roles)}", [],
+                                 TRUE, {}, propositional=True, verdict="PROVED", message=""))
+    return out
+
+
 def access_terms(spec: Spec, table: str, role: str, cmd: str, enc: Encoder) -> Term:
     """The access layers of `cmd` as `role`: the effective policies and, for an update, the
     transition rules and the column privileges — `net_terms` without the stored-row constraints
@@ -1198,6 +1228,8 @@ def _set_null_obligations(spec: Spec, inc: InclusionRule, privs: dict) -> list[O
 def obligations_for(spec: Spec, prop: Property) -> list[Obligation]:
     if isinstance(prop, RoleSeparation):
         return role_separation(spec, prop)
+    if isinstance(prop, NoAccess):
+        return no_access(spec, prop)
     if isinstance(prop, TenantIsolation):
         return tenant_isolation(spec, prop)
     if isinstance(prop, ColumnImmutable):

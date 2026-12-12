@@ -13,6 +13,7 @@ from mls.spec.model import (
     AlwaysOnUpdate, ChangesOnly, CtxRef, Custom, InclusionRule, InGroup, InvariantPreserved, IsNull, Has, LeastPrivilege, Lit, Member, MonotoneIn,
     Length, Lower, MustAllow, NewRef, Not, NowBetween, OldRef, OpaqueRef, Or, OwnerAssumed, PathAssumed, InlinedAssumed, DelegateAssumed, DELEGATION, PolicyRule, Pred, Property,
     RlsAssumed,
+    NoAccess,
     RoleSeparation,
     Rule, Spec, TenantIsolation, TransitionRule, WriteSubsetRead,
 )
@@ -225,6 +226,13 @@ def prop(spec: Spec, p: Property) -> str:
         a, b = p.roles
         return f"No row of {p.table} can be {VERB_PAST[p.command]} by both {a} and {b}." if p.command != "insert" \
             else f"No new row of {p.table} can be inserted by both {a} and {b}."
+    if isinstance(p, NoAccess):
+        who = p.roles[0] if len(p.roles) == 1 else ", ".join(p.roles[:-1]) + " and " + p.roles[-1]
+        if not p.except_:
+            return f"{who} can reach no row of any table."
+        parts = [f"anything on {t}" if len(cmds) == 4 else f"{' and '.join(VERB[c] for c in cmds)} {t}"
+                 for t, cmds in p.except_.items()]
+        return f"{who} can reach no row of any table, except: {'; '.join(parts)}."
     if isinstance(p, MustAllow):
         if p.command == "update":
             return f"{p.role} can change a row of {p.table} whenever {pred(spec, p.when, 'the new row')}."

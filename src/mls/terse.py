@@ -52,7 +52,7 @@ from typing import Any
 from mls.spec.model import (
     AlwaysOnUpdate, And, AppliesTo, ChangesOnly, CardinalityRule, CheckRule, ColRef, ColumnImmutable, ColumnRule, Cmp, Const, CtxRef, Custom,
     Hierarchy, Identity, In, InclusionRule, InGroup, InvariantPreserved, IsNull, Has, LeastPrivilege, Lit, Member,
-    Length, Lower, MonotoneIn, MustAllow, NewRef, Not, NowBetween, OldRef, Opaque, OpaqueRef, Or, PolicyRule, Pred, Property,
+    Length, Lower, MonotoneIn, MustAllow, NewRef, NoAccess, Not, NowBetween, OldRef, Opaque, OpaqueRef, Or, PolicyRule, Pred, Property,
     Relation, ComposedRelation, Hop, RoleSeparation, Rule, RuleBase, Spec, Table, TenantIsolation, TransitionRule, WriteSubsetRead,
     OwnerAssumed, BypassAssumed, RlsAssumed, PathAssumed, InlinedAssumed, DelegateAssumed, ContextVar, Column,
 )
@@ -67,7 +67,7 @@ primary_key unique tags assume composite sql relations has_column named tagged a
 owned adopted observed select insert update delete permissive restrictive read write
 policy inclusion transition cardinality column_rule
 tenant_isolation column_immutable monotone_in write_subset_read least_privilege invariant_preserved always_on_update changes_only custom
-must_allow role_separation char_length lower
+must_allow role_separation no_access except char_length lower
 """.split())
 
 _IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -92,7 +92,7 @@ RENDERED_FIELDS: dict[type, set[str]] = {
 RENDERED_CLASSES: set[type] = {
     PolicyRule, CheckRule, InclusionRule, TransitionRule, CardinalityRule, ColumnRule,
     TenantIsolation, ColumnImmutable, MonotoneIn, WriteSubsetRead, LeastPrivilege, InvariantPreserved, AlwaysOnUpdate, ChangesOnly,
-    Custom, MustAllow, RoleSeparation,
+    Custom, MustAllow, NoAccess, RoleSeparation,
     Lit, And, Or, Not, IsNull, Has, Cmp, In, Member, InGroup, NowBetween, OpaqueRef,
     ColRef, OldRef, NewRef, CtxRef, Const, Length, Lower,
     OwnerAssumed, BypassAssumed, RlsAssumed, PathAssumed, InlinedAssumed, DelegateAssumed,
@@ -298,6 +298,10 @@ def prop(p: Property) -> str:
         s = f"{pid} must_allow {ident(p.table)} {ident(p.role)} {p.command}: {pred(p.when)}"
     elif isinstance(p, RoleSeparation):
         s = f"{pid} role_separation {ident(p.table)} {p.command}: {ident(p.roles[0])} | {ident(p.roles[1])}"
+    elif isinstance(p, NoAccess):
+        every = ["select", "insert", "update", "delete"]
+        exc = [ident(t) if cmds == every else f"{ident(t)}[{', '.join(cmds)}]" for t, cmds in p.except_.items()]
+        s = f"{pid} no_access {', '.join(ident(r) for r in p.roles)}" + (f" except {', '.join(exc)}" if exc else "")
     else:
         raise TypeError(p)
     return s + (f" description {string(p.description)}" if p.description is not None else "")

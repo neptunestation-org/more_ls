@@ -258,7 +258,7 @@ of `service_role`, so it can become it), and `supabase_auth_admin`, the auth ser
 claims table: the rules are deployed and `must_allow` properties about them prove as for any
 role.  But they can act as a trusted role, so they are trusted: every proof report says so,
 `tenant_isolation`, `write_subset_read`, `column_immutable`, `monotone_in` and
-`least_privilege` leave them out, a `custom`, `changes_only` or `role_separation` property, or a
+`least_privilege` leave them out, a `custom`, `changes_only`, `role_separation` or `no_access` property, or a
 `least_privilege` allowance, that names one is an error, and the deploy never alters them
 (Supabase reserves them).
 
@@ -1122,6 +1122,26 @@ and its column guards) implies that every other column keeps its value (NULL sta
 hierarchy's depth column counts as listed, since its own trigger recomputes it.  It is the upper
 bound a column guard enforces: "a rider changes only the status of a delivery assigned to them".
 
+### 12.12 `no_access`
+
+    {"id": "N1", "template": "no_access", "roles": ["anon"],
+     "except": {"products": ["select"], "events": ["insert"]}}
+
+Terse: `N1 no_access anon except products[select], events[insert]` (a table without a list: every
+command).  The roles reach no row of any governed table, all layers together (the policies, and
+for a write the constraints on the written row, the transition rules and the column privileges,
+as in `must_allow`), except the commands `except` lists per table.  Each role is evaluated with
+its own context availability, so a role whose sessions never have `@uid` is not admitted by a
+policy that reads it.  One obligation per role, table and command not excepted on which the role
+has a permissive policy, `<command> on <table> as <role>: no row is admitted`, whose
+counterexample is a row (and session) the role reaches; the table commands no permissive policy
+opens are counted in one obligation that needs no solver.  `least_privilege` bounds the grants;
+this bounds the rows, so a default grant with a `true` policy breaks this one.  The roles must
+be declared and not a platform's service roles, and a role a table assumes bypasses its
+policies (an `owner` or `bypassrls` assumption) must have that table excepted for every command.
+`mls suggest` writes one for each role whose sessions never have a context value, excepting what
+it reaches today.
+
 ## 13. Renderings: English and terse
 
 `mls explain` prints every rule, property and (in reports) scenario as an English sentence
@@ -1222,6 +1242,7 @@ after.
       P6 least_privilege: authenticated docs[select, insert, update]; authenticated memberships[select]
       P7 must_allow docs authenticated select: member_of(@uid, tenant_id) and not archived is null
       S1 role_separation approvals update: requester | approver
+      N1 no_access anon except products[select]
     }
 
 A scenario (a counterexample or an example) lists the context, the row or rows, and the
@@ -1509,7 +1530,24 @@ first one line per table that role reaches, each command with how:
 finding asks the solver what a role without a current user reaches, and properties decide the
 rest.  Exit 0; 1 if the spec does not check or `--role` names no role of the spec.
 
-### `mls import --dsn DSN [--schema NAME] [--role R]... [--policies keep|discard] [--observe T1,T2]... [--out FILE] [--json]`
+### `mls suggest SPEC [--out FILE] [--timeout SECONDS] [--json]`
+
+Starter properties for a spec (`src/mls/suggest.py`), printed as terse property lines, or with
+`--out` written with the spec (the extension picks the syntax), or with `--json` as
+`{"properties": [...], "notes": [...]}`.  Ids are `S1`, `S2`, ... (skipping ones the spec uses).
+
+| Suggested | When | Holds today? |
+|---|---|---|
+| `no_access` | for each role whose sessions never have any context value, unless a `no_access` names it; `except` lists exactly the table commands the lint's `exposure` question finds it reaches | yes: a later change that opens another table to the role refutes it |
+| `least_privilege` | unless the spec has one; `allowed` is the grants the spec derives for every role but the service roles | yes: a widened grant refutes it |
+| `tenant_isolation` | for select on each table, without one already, whose permissive select policies read a membership of a context value by a column of the table (`member_of(@uid, team_id)`): the first such | not always: a refutation is a row some role reads outside its tenant, which is what to review |
+
+Each suggestion is checked together with the spec; one the checker refuses is left out, with a
+`note:` on stderr saying why.  Review them like any property: the description is a draft, and
+the `no_access` exceptions are today's access, which you may want narrower.  Exit 0; 1 if the
+spec does not check.
+
+### `mls import --dsn DSN [--schema NAME] [--role R]... [--policies keep|discard] [--observe T1,T2]... [--suggest-properties] [--out FILE] [--json]`
 
 Writes a spec from a live schema: a starting point the human or the loop edits; from then
 on the spec is the source of truth and `mls drift` says whether the database still agrees.
@@ -1554,7 +1592,9 @@ identifiers (the rule gets the identifier; a deploy renames the policy).  Notes 
 `lint:` name hand-written shapes a deploy improves on (a bare `auth.uid()` evaluated per row,
 a correlated `EXISTS`).  The spec goes to stdout or `--out` (terse when the file name ends in
 `.mls`, else JSON), the notes to stderr; `--json`
-prints `{"ok", "spec", "notes"}`.  Exit 1 with the errors when no app role is found, the
+prints `{"ok", "spec", "notes"}`.  `--suggest-properties` appends the properties `mls suggest`
+would print (an imported spec has none, so `mls status` would call every table unproved), and
+its notes go with the import's.  Exit 1 with the errors when no app role is found, the
 schema has no tables, `--observe` names a table the schema does not have, or `--observe` is
 given without `--policies discard`.
 

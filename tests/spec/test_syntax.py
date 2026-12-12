@@ -103,6 +103,8 @@ def properties():
                                "when": preds(images=True)}),
         st.fixed_dictionaries({"template": st.just("role_separation"), "table": NAMES, "command": CMDS,
                                "roles": st.just(["a", "b"])}),
+        st.fixed_dictionaries({"template": st.just("no_access"), "roles": st.lists(NAMES, min_size=1, max_size=2),
+                               "except": st.dictionaries(NAMES, st.lists(CMDS, min_size=1, max_size=4), max_size=2)}),
     )
     return st.tuples(d, body).map(lambda x: {**x[0], **x[1]})
 

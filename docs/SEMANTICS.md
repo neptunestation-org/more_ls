@@ -413,6 +413,10 @@ All are "assumptions ∧ ¬goal is UNSAT"; SAT yields a counterexample rendered 
   column of its table is asserted equal to one of the labels, interned as distinct constants like
   any text constant.  When two versions of a spec are compared, the domain is the union of their
   labels, and a column that one version does not declare enum is not constrained.
+- **no_access:** for each role, table and command not excepted, `constraints ∧ net(role)` is UNSAT
+  over the command's images, where `net` is the access of all layers that `must_allow` and the diff
+  use (policies, and for a write the constraints on the written row, the transition rules and the
+  column privileges), under the role's context availability; a model is a row the role reaches.
 - **role_separation:** `constraints ∧ effective_a ∧ effective_b` is UNSAT over the command's
   images (for update: `using` on `old`, `check` on `new`, plus the transition constraints), with one
   set of context values for both roles; a model is a row both roles may touch.

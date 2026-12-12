@@ -1324,6 +1324,30 @@ level, so it subsumes an owner policy only when the column is NOT NULL.  When th
 To say that two roles never reach the same row, use the `role_separation` property, which is
 proved like any other: *No row of approvals can be updated by both requester and approver.*
 
+The lint never fails a build.  When a finding is something CI should hold you to, turn it into a
+property.  For the `exposure` finding that is `no_access`: *anon can reach no row of any table,
+except: read products.*  It is proved like any other, so `mls prove` exits 2 the day a policy opens
+another table to signed-out visitors.  You need not write the first ones yourself: `mls suggest`
+drafts a `no_access` for each role without a current user (excepting what it reaches today), a
+`least_privilege` with today's grants, and a `tenant_isolation` for each table whose policies read
+a membership of the current user, and `mls import --suggest-properties` appends them to an
+imported spec:
+
+```bash
+mls suggest spec.mls
+```
+
+```text
+S1 no_access anon except products[select] description 'anon reaches no table beyond what it reaches today'
+S2 least_privilege: anon products[select]; authenticated orders[select, insert]; authenticated products[select]
+S3 tenant_isolation orders: team_id in member_of(@uid) for select description 'a user reads only the rows of orders whose team_id is theirs by member_of'
+```
+
+The first two hold on the spec as it is, and refute any later change that widens access; read
+the exceptions, which are today's access, and narrow them where today is wrong.  A suggested
+`tenant_isolation` may be refuted, and its counterexample is the row to look at.  `mls suggest
+--out spec.mls` writes the spec with them added.
+
 ## 7. Recipes
 
 Most access requirements are one of a dozen shapes, and most of them start from something the

@@ -161,6 +161,9 @@ the key and value columns of R's table (the membership lookup runs as the user),
   satisfies goal (an upper bound on access)
 - role_separation: {"table", "roles": [a, b], "command"}  no row is admitted to <command> for both roles
   (the same user under either role)
+- no_access: {"roles": [r, ...], "except": {"<table>": [commands]}}  the roles reach no row of any table,
+  all layers together, except the listed commands ("visitors who are not signed in see only the
+  catalogue"); except is optional
 - must_allow: {"table", "role", "command", "when": p}  every valid row where p holds is admitted by
   the role's <command> (a lower bound: catches policies, transitions and column rules that deny too
   much).  The rows are assumed to satisfy the table's checks and inclusions, so p states what the

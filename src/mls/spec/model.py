@@ -712,9 +712,21 @@ class RoleSeparation(PropBase):
         return self
 
 
+class NoAccess(PropBase):
+    """An upper bound over every table (#157): no session of `roles` is admitted any row of a governed
+    table, all layers together (policies, column privileges, transition rules; the role's context
+    availability applies), except the commands `except` lists per table.  Where `least_privilege`
+    bounds the grants, this bounds the rows: a role granted a table by default and admitted by a
+    `true` policy breaks this one, not that one."""
+    template: Literal["no_access"]
+    roles: list[str] = Field(min_length=1)
+    except_: dict[str, list[Literal["select", "insert", "update", "delete"]]] = Field(
+        default_factory=dict, alias="except")
+
+
 Property = Annotated[
     Union[TenantIsolation, ColumnImmutable, MonotoneIn, WriteSubsetRead, LeastPrivilege,
-          InvariantPreserved, AlwaysOnUpdate, ChangesOnly, Custom, MustAllow, RoleSeparation],
+          InvariantPreserved, AlwaysOnUpdate, ChangesOnly, Custom, MustAllow, RoleSeparation, NoAccess],
     Field(discriminator="template"),
 ]
 

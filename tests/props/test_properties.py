@@ -7,7 +7,7 @@ import json
 import pytest
 
 from mls.compile import compile_spec
-from mls.errors import CompileError
+from mls.errors import CompileError, SpecError
 from mls.logic.solve import solve
 from mls.logic.term import not_
 from mls.logic.tvl import Encoder
@@ -1397,3 +1397,49 @@ def test_a_role_keyed_relation_is_exact_without_making_two_roles_contradict():
     f1 = rel_fun("admin_of")(col_value_var("r1", "user_id"), col_value_var("r1", "salon_id"))
     ax1 = relation_row_axioms(enc, {"r1": "user_roles"})
     assert not solve([*ax1, only_b], not_(f1)).proved and not solve([*ax1, only_b], f1).proved
+
+
+# ----------------------------------------------------------------------------- no_access (#157)
+def anon_spec(*props: dict, rules: list[dict] = ()) -> dict:
+    """The example with a visitor role that never has a context value, reading level-0 docs and
+    updating its own (which no visitor has: it has no @uid)."""
+    d = base()
+    d["roles"].append("anon")
+    for cv in d["identity"]["context"].values():
+        cv["unset_for"] = ["anon"]
+    d["rules"] += [
+        {"id": "X1", "kind": "policy", "name": "anon_read", "table": "docs", "role": "anon", "command": "select",
+         "mode": "permissive", "using": {"cmp": [{"col": "level"}, "<=", {"const": 0}]}},
+        {"id": "X2", "kind": "policy", "name": "anon_own", "table": "docs", "role": "anon", "command": "update",
+         "mode": "permissive", "using": {"cmp": [{"col": "owner_id"}, "=", {"ctx": "uid"}]}}, *rules]
+    d["properties"] = list(props)
+    return d
+
+
+def test_no_access_refuted_with_the_row_and_proved_with_the_exception():
+    spec = make(anon_spec({"id": "N1", "template": "no_access", "roles": ["anon"]},
+                          {"id": "N2", "template": "no_access", "roles": ["anon"], "except": {"docs": ["select"]}}))
+    r1, r2 = (run_property(spec, p) for p in spec.properties)
+    assert r1.verdict == "REFUTED" and r2.verdict == "PROVED"
+    bad = [o for o in r1.obligations if o.verdict == "REFUTED"]
+    assert [o.name for o in bad] == ["select on docs as anon: no row is admitted"]
+    assert bad[0].scenario.rows["r"]["values"]["level"] <= 0
+    # the update policy reads @uid, which anon never has: proved, not skipped
+    assert "update on docs as anon: no row is admitted" in [o.name for o in r2.obligations]
+    assert r2.obligations[0].name.endswith("table command(s) no policy opens to anon")
+
+
+def test_no_access_refuses_unknown_names_service_roles_and_a_bypassing_role():
+    d = anon_spec({"id": "N1", "template": "no_access", "roles": ["nobody"], "except": {"nowhere": ["select"]}})
+    with pytest.raises(SpecError) as e:
+        make(d)
+    assert {(x.path, x.message) for x in e.value.errors} >= {
+        ("$.properties[0].roles[0]", "unknown role 'nobody'"),
+        ("$.properties[0].except.nowhere", "unknown table 'nowhere'")}
+    d = anon_spec({"id": "N1", "template": "no_access", "roles": ["anon"]})
+    d["tables"]["docs"].update(mode="adopted", assume=[{"bypassrls": "anon"}])
+    with pytest.raises(SpecError) as e:
+        make(d)
+    assert "table 'docs' assumes 'anon' bypasses its policies" in str(e.value)
+    d["properties"][0]["except"] = {"docs": ["select", "insert", "update", "delete"]}
+    make(d)

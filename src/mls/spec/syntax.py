@@ -20,7 +20,8 @@ from mls.spec.model import Spec
 
 KINDS = ("policy", "check", "inclusion", "transition", "cardinality", "column_rule")
 TEMPLATES = ("tenant_isolation", "column_immutable", "monotone_in", "write_subset_read", "least_privilege",
-             "invariant_preserved", "always_on_update", "changes_only", "custom", "must_allow", "role_separation")
+             "invariant_preserved", "always_on_update", "changes_only", "custom", "must_allow", "role_separation",
+             "no_access")
 COMMANDS = ("select", "insert", "update", "delete", "all")
 MODES = ("permissive", "restrictive")
 TYPES = ("int", "bigint", "text", "bool", "timestamp", "date", "time", "uuid", "enum", "citext")
@@ -756,6 +757,30 @@ class Parser:
             p["command"] = self.word(*COMMANDS[:4])
             self.eat(":")
             p["when"] = self.pred(f"{base}.when")
+        elif t == "no_access":
+            p["roles"] = [self.name("a role")]
+            while self.at(","):
+                self.advance()
+                p["roles"].append(self.name("a role"))
+            if self.at_word("except"):
+                self.advance()
+                exc: dict[str, list[str]] = {}
+                while True:
+                    table = self.name("a table")
+                    if self.at("["):
+                        self.advance()
+                        cmds = [self.word(*COMMANDS[:4])]
+                        while self.at(","):
+                            self.advance()
+                            cmds.append(self.word(*COMMANDS[:4]))
+                        self.eat("]")
+                    else:
+                        cmds = list(COMMANDS[:4])
+                    exc[table] = cmds
+                    if not self.at(","):
+                        break
+                    self.advance()
+                p["except"] = exc
         else:  # role_separation
             p["table"] = self.name("a table")
             p["command"] = self.word(*COMMANDS[:4])
