@@ -144,6 +144,8 @@ union member the renderer does not cover.
 - D146 (#156): `import --fold` (`spec/fold.py`): rules equal but for id/table become one `applies_to` rule
   (`has_column` only on a column it reads, else `named`), checked by comparing expansions; opaque-reading rules and
   rules a property names stay; `explain --grouped`; `tests/spec/test_fold.py`.
+- D147 (#154): lint `claim`: `Adapter.claim_trust(source)` ("client" user_metadata / "settings" email, phone with
+  `supabase.CONTACT_CHECKLIST` / None) and `Adapter.sql_claims(sql)` for opaque blocks; grouped per claim source.
 - D59: enum columns (`Spec.enums`, `Column.enum`; adopted tables only) compare with their labels
   by `=`/`<>`/`in`; the proofs add `obligations.enum_row_axioms` (Lean: known gap); the harness and
   drift's shadow create the types (`compile/sql.py:enum_ddl`), `sql_type(col)` is a column's SQL

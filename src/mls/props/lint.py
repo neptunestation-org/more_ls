@@ -39,7 +39,7 @@ from mls.spec.selectors import phrase, selected
 COMMANDS = ("select", "insert", "update", "delete")
 # highest severity first (#151): who can see data, then paths around the policies, then the shape of the
 # policy set; the leakproof warnings (performance) come last
-KINDS = ("exposure", "bypass", "membership", "definer", "opaque", "contradiction", "subsumption", "redundancy", "coverage")
+KINDS = ("exposure", "bypass", "membership", "claim", "definer", "opaque", "contradiction", "subsumption", "redundancy", "coverage")
 SHARED = 20  # #153: an opaque block's SQL on at least this many tables is reported once
 SHOWN = 5  # per kind, without --all
 
@@ -559,6 +559,76 @@ def shared_opaques(spec: Spec, threshold: int = SHARED) -> list[Finding]:
     return out
 
 
+# ----------------------------------------------------------------------------- identity claims (#154)
+def _ctx_names(x, out: set[str]) -> set[str]:
+    if isinstance(x, dict):
+        for k, v in x.items():
+            if k == "ctx" and isinstance(v, str):
+                out.add(v)
+            elif k == "opaque" and isinstance(v, str):
+                out.add("opaque:" + v)
+            else:
+                _ctx_names(v, out)
+    elif isinstance(x, list):
+        for v in x:
+            _ctx_names(v, out)
+    return out
+
+
+def claims(spec: Spec) -> list[Finding]:
+    """Policies that rest on a claim the user influences, as the identity adapter classes it
+    (`claim_trust`): one the user sets directly (`user_metadata`) first, then one sound only under
+    the identity service's settings (an email address), with the settings to verify.  Read from the
+    context values the policies name and the SQL of the opaque blocks they read."""
+    from mls.identity.base import get_adapter
+
+    adapter = get_adapter(spec)
+    ctx = spec.identity.context
+    uses: dict[str, list] = {}  # claim source -> [(policy, through)]
+    for p in spec.policies():
+        names = _ctx_names(p.model_dump(mode="json", by_alias=True, exclude_none=True), set())
+        sources: dict[str, str] = {}
+        for n in sorted(names):
+            if n.startswith("opaque:"):
+                o = spec.opaques.get(n[7:])
+                if o is None:
+                    continue
+                for c in o.context:
+                    if c in ctx:
+                        sources.setdefault(ctx[c].source, f"@{c}")
+                for src in adapter.sql_claims(o.sql):
+                    sources.setdefault(src, f"opaque block {n[7:]}")
+            elif n in ctx:
+                sources.setdefault(ctx[n].source, f"@{n}")
+        for src, via in sources.items():
+            uses.setdefault(src, []).append((p, via))
+    out = []
+    for src, ps in uses.items():
+        trust = adapter.claim_trust(src)
+        if trust is None:
+            continue
+        level, what, checklist = trust
+        tables: dict[str, list[str]] = {}
+        for p, _ in ps:
+            cmds = tables.setdefault(p.table, [])
+            if p.command not in cmds:
+                cmds.append(p.command)
+        unlocks = ", ".join(f"{t} ({', '.join(c)})" for t, c in list(tables.items())[:5]) + (
+            f" and {len(tables) - 5} more tables" if len(tables) > 5 else "")
+        via = sorted({v for _, v in ps})
+        ids = [p.id for p, _ in ps]
+        head = f"{len(ids)} polic{'ies' if len(ids) > 1 else 'y'} on {unlocks} trust{'' if len(ids) > 1 else 's'} {what} (through {', '.join(via)})"
+        if level == "client":
+            msg = (f"{head}: a user can give themselves whatever these policies grant; read the value from a "
+                   f"claim only the server sets (app_metadata), or from a table")
+        else:
+            msg = (f"{head}: sound only if nobody can get a session with an address they do not own, which "
+                   f"the identity service's settings decide, not the database; verify: "
+                   + "; ".join(checklist))
+        out.append((level != "client", Finding("claim", "" if len(tables) > 1 else next(iter(tables)), msg, ids)))
+    return [f for _, f in sorted(out, key=lambda x: x[0])]
+
+
 # ----------------------------------------------------------------------------- definer functions (#152)
 def definer_findings(spec: Spec, unpinned: list[dict]) -> list[Finding]:
     """The SECURITY DEFINER functions of the schema that do not pin `search_path`
@@ -615,7 +685,8 @@ def lint_spec(spec: Spec, timeout_ms: int = 20000, shared: int = SHARED) -> list
     """Every hygiene finding: exposure first (the most serious), membership writers, shared opaque
     blocks, coverage, then the other solver-backed ones (`ranked` orders them by KINDS)."""
     prover = _Prover(spec, timeout_ms)
-    out = exposure(spec, timeout_ms) + membership(spec, timeout_ms) + shared_opaques(spec, shared) + coverage(spec)
+    out = (exposure(spec, timeout_ms) + membership(spec, timeout_ms) + claims(spec) + shared_opaques(spec, shared)
+           + coverage(spec))
     con = contradiction(spec, prover)
     sub = subsumption(spec, prover, {r for f in con for r in f.rules})  # FALSE is within anything
     out += con + sub

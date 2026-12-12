@@ -1299,7 +1299,9 @@ finding is a prompt to look, not an error.
 The findings come most serious first: `exposure`, then with `--dsn` `bypass` (a view or function
 that reaches a table's rows without its policies, as `mls drift` reports it), `membership` (a user
 who can add themselves to a membership, or set their own role, and so grant themselves whatever
-it grants), with `--dsn` `definer` (a SECURITY DEFINER function that does not pin its
+it grants), `claim` (a policy that trusts a claim the user sets, such as Supabase's
+`user_metadata`, or an email address, sound only under the identity service's settings, which
+it lists), with `--dsn` `definer` (a SECURITY DEFINER function that does not pin its
 `search_path`), `opaque` (one opaque condition, usually a helper the import could not read, shared by
 twenty tables or more, reported once), then `contradiction`, `subsumption`, `redundancy` and
 `coverage`, and the warnings last.  On an

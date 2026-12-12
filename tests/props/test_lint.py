@@ -387,3 +387,56 @@ def test_definer_functions_and_a_visitor_among_a_paths_users():
         {"function": "f(integer)", "owner": "postgres", "trigger": False, "callers": ["anon"]}])
     assert [f.message.split(" runs as")[0] for f in fs] == ["function f(integer)", "trigger function stamp()"]
     assert "(anon may call it); pin it: alter function f(integer) set search_path = pg_catalog, public" in fs[0].message
+
+
+# ----------------------------------------------------------------------------- identity claims (#154)
+def supabase_spec(extra_ctx: dict, rules: list[dict], opaques: dict | None = None) -> Spec:
+    d = base()
+    d["identity"] = {"adapter": "supabase", "context": {
+        "uid": {"source": "auth.uid", "type": "uuid"}, "clearance": {"source": "jwt.claims.clearance", "type": "int"},
+        **extra_ctx}}
+    d["roles"] = ["authenticated"]
+    d["rules"] += rules
+    if opaques:
+        d["opaques"] = opaques
+    return make(d)
+
+
+def test_claim_an_email_suffix_in_an_opaque_block_lists_the_auth_settings():
+    from mls.props.lint import claims
+
+    spec = supabase_spec({}, [policy("E1", "staff_read", "select", {"opaque": "staff"})],
+                         {"staff": {"table": "docs", "sql": "lower(auth.email()) like '%@example.com'"}})
+    fs = claims(spec)
+    assert [(f.kind, f.table, f.rules) for f in fs] == [("claim", "docs", ["E1"])]
+    assert fs[0].message.startswith(
+        "1 policy on docs (select) trusts the session's email address (through opaque block staff): sound only if "
+        "nobody can get a session with an address they do not own, which the identity service's settings decide, "
+        "not the database; verify: email confirmation is required")
+    assert "secure email change is on" in fs[0].message
+
+
+def test_claim_user_metadata_is_client_controlled_and_comes_first():
+    from mls.props.lint import claims
+
+    role = {"cmp": [{"ctx": "meta_role"}, "=", {"const": "admin"}]}
+    spec = supabase_spec(
+        {"meta_role": {"source": "jwt.claims.user_metadata.role", "type": "text"},
+         "email": {"source": "jwt.claims.email", "type": "text"}},
+        [policy("E1", "by_mail", "select", {"cmp": [{"ctx": "email"}, "=", {"const": "boss@example.com"}]}),
+         policy("M1", "meta_admin", "update", role), policy("M2", "meta_admin_read", "select", role)])
+    fs = claims(spec)
+    assert [f.rules for f in fs] == [["M1", "M2"], ["E1"]]
+    assert fs[0].message == (
+        "2 policies on docs (update, select) trust the user_metadata.role claim, which a signed-in user sets "
+        "themselves (supabase.auth.updateUser writes user_metadata) (through @meta_role): a user can give "
+        "themselves whatever these policies grant; read the value from a claim only the server sets "
+        "(app_metadata), or from a table")
+    # a field of user_metadata in SQL is that, not the session's email; app_metadata is no finding
+    spec = supabase_spec({"app_role": {"source": "jwt.claims.app_metadata.role", "type": "text"}},
+                         [policy("O1", "o", "select", {"opaque": "m"}),
+                          policy("A1", "a", "select", {"cmp": [{"ctx": "app_role"}, "=", {"const": "admin"}]})],
+                         {"m": {"table": "docs", "sql": "(auth.jwt() -> 'user_metadata' ->> 'email') = 'x'"}})
+    assert [(f.rules, f.message.split(" (through")[0].split("trusts ")[1][:22]) for f in claims(spec)] == [
+        (["O1"], "the user_metadata clai")]
+    assert claims(make(base())) == []  # the session_setting adapter vouches for its values

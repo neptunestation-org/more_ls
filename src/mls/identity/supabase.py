@@ -14,6 +14,22 @@ from mls.spec.model import Spec
 ANON_KEY_CLAIMS = frozenset({"iss", "ref", "role", "iat", "exp"})
 
 
+# #154: the Auth settings an email or phone claim is sound under (a session's address is one its
+# user owns only if every way of getting a session proves it)
+CONTACT_CHECKLIST = [
+    "email confirmation is required before a new user can sign in (Auth > Providers > Email > Confirm email)",
+    "every external OAuth or SSO provider enabled verifies the addresses it passes on",
+    "secure email change is on, so a changed address is confirmed by both the old and the new one",
+    "no server code creates users with email_confirm set for addresses it has not checked",
+]
+_CLAIM_IN_SQL = [  # (pattern, the claim source it reads)
+    (r"\bauth\.email\s*\(\s*\)", "jwt.claims.email"),
+    (r"->>?\s*'email'", "jwt.claims.email"),
+    (r"->>?\s*'phone'", "jwt.claims.phone"),
+    (r"->\s*'user_metadata'|\braw_user_meta_data\b", "jwt.claims.user_metadata"),
+]
+
+
 def claim_sql(path: str, flatten: bool = False) -> str:
     """#120: the claim at a dotted path, as text: `auth.jwt() -> 'app_metadata' ->> 'role'`.  The checker
     admits only names as its steps, so none needs quoting.  `flatten` is the mutation that reads the
@@ -37,6 +53,28 @@ class SupabaseAdapter(Adapter):
     assumption = ("Clients reach the database only through Supabase's API layer, which verifies "
                   "the JWT before setting request.jwt.claims; direct database connections by "
                   "untrusted clients are out of scope.")
+
+    def claim_trust(self, source: str) -> tuple[str, str, list[str]] | None:
+        """`user_metadata` is the user's own (`auth.updateUser({data})` writes it); `email` and `phone`
+        are as sound as the Auth settings that decide who gets a session with an address.
+        `app_metadata` is set only by the server."""
+        claim = source[len("jwt.claims."):] if source.startswith("jwt.claims.") else None
+        if claim is None:
+            return None
+        if claim.split(".")[0] == "user_metadata":
+            return ("client", f"the {claim} claim, which a signed-in user sets themselves "
+                              f"(supabase.auth.updateUser writes user_metadata)", [])
+        if claim in ("email", "phone"):
+            return ("settings", f"the session's {claim} address", CONTACT_CHECKLIST)
+        return None
+
+    def sql_claims(self, sql: str) -> list[str]:
+        import re
+
+        found = [src for pat, src in _CLAIM_IN_SQL[3:] if re.search(pat, sql, re.I)]
+        # a field of user_metadata named email is user_metadata, not the session's address
+        rest = re.sub(r"'user_metadata'\s*->>?\s*'\w+'", "", sql, flags=re.I)
+        return [src for pat, src in _CLAIM_IN_SQL[:3] if re.search(pat, rest, re.I)] + found
 
     @classmethod
     def unstated_availability(cls, roles, cv) -> list[tuple[str, str]]:

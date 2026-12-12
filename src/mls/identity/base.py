@@ -55,6 +55,16 @@ class Adapter(ABC):
         cv = self.spec.identity.context[name]
         return self._ctx_sql(name, cv.source, ctx_type_sql(cv))
 
+    def claim_trust(self, source: str) -> tuple[str, str, list[str]] | None:
+        """#154: whether a context value's source is a claim the user influences: ("client", what it is,
+        []) for one the user sets directly, ("settings", what it is, the settings to verify) for one
+        that is sound only under the identity service's settings; None for one it vouches for."""
+        return None
+
+    def sql_claims(self, sql: str) -> list[str]:
+        """#154: the claim sources an opaque block's SQL reads directly (not through a context value)."""
+        return []
+
     @classmethod
     def unstated_availability(cls, roles, cv) -> list[tuple[str, str]]:
         """#98: (role, why) for each role of the spec whose sessions the platform starts without the

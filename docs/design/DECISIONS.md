@@ -3095,3 +3095,20 @@ On the corpus: draw 36 133 â†’ 86 rules (one policy on 36 tables), draw 23 29 â†
 --grouped` prints the selector line and the rule once, "as on" its first table.  Rejected: folding
 the table name inside an opaque block's SQL into one block (needs a table-generic opaque construct).
 - *Tests:* `tests/spec/test_fold.py`.
+
+**D147. Lint `claim`: policies that trust a claim the user influences (#154).**  Staff access in
+a real schema was `lower(auth.email()) like '%@example.com'`, sound only if nobody gets a session
+with an address they do not own, which Auth settings decide, outside the database; nothing pointed
+at the dependence.  Which claims a user influences is the identity service's business, so the
+adapter says (generic Postgres has no claims): `Adapter.claim_trust(source)` returns "client"
+(Supabase: `user_metadata`, written by `auth.updateUser`), "settings" with a checklist (`email`,
+`phone`), or None (vouched for: `app_metadata`, `sub`, every value of the other adapters), and
+`Adapter.sql_claims(sql)` names the claims an opaque block's SQL reads directly (`auth.email()`,
+`-> 'email'`, `-> 'user_metadata'`, `raw_user_meta_data`; a `user_metadata` field named `email` is
+user_metadata).  The lint groups the policies by claim source, says what they unlock (tables and
+commands), puts client-set claims first with the fix, and lists the settings otherwise.  A finding,
+not an assumption in the proof report: the proofs hold for whatever value the claim has; whether the
+value names the right person is outside them, and so is the checklist.  On the corpus: one finding
+(draw 51, `winners` writable by an email address).  Rejected: refusing such claims in the checker
+(the email-domain rule is a real business rule; the user decides with the settings in hand).
+- *Tests:* `tests/props/test_lint.py::test_claim_*`.
