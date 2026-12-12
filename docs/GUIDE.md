@@ -1298,7 +1298,8 @@ finding is a prompt to look, not an error.
 The findings come most serious first: `exposure`, then with `--dsn` `bypass` (a view or function
 that reaches a table's rows without its policies, as `mls drift` reports it), `membership` (a user
 who can add themselves to a membership, or set their own role, and so grant themselves whatever
-it grants), `opaque` (one opaque condition, usually a helper the import could not read, shared by
+it grants), with `--dsn` `definer` (a SECURITY DEFINER function that does not pin its
+`search_path`), `opaque` (one opaque condition, usually a helper the import could not read, shared by
 twenty tables or more, reported once), then `contradiction`, `subsumption`, `redundancy` and
 `coverage`, and the warnings last.  On an
 imported schema of a thousand tables there can be thousands of lines, so each kind shows at most

@@ -139,6 +139,8 @@ union member the renderer does not cover.
 - D144 (#140, #153): `lift.plpgsql_body` reads declare/assignments (substituted) and `if c then raise` guards (as false,
   import note); unread helpers one note each (`why`); lint `membership` (a user puts its own context value into a relation:
   solver, `ctx_sides`, fresh-object inserts skipped) and `opaque` (same SQL on `--shared` 20+ tables, once).
+- D145 (#152): `lint --dsn`: `bypass_paths` functions carry `writes` (the bypass finding on a relation's table says callers
+  get its access); kind `definer` from `catalog.unpinned_definers` (definer functions of the schema without search_path).
 - D59: enum columns (`Spec.enums`, `Column.enum`; adopted tables only) compare with their labels
   by `=`/`<>`/`in`; the proofs add `obligations.enum_row_axioms` (Lean: known gap); the harness and
   drift's shadow create the types (`compile/sql.py:enum_ddl`), `sql_type(col)` is a column's SQL

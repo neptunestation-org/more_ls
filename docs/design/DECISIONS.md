@@ -3054,3 +3054,24 @@ blocks by the helper names their SQL calls (no catalog in the lint: a builtin wo
   `test_a_helper_import_cannot_read_is_one_note_naming_where_it_stopped`;
   `tests/props/test_lint.py::test_membership_*`, `test_shared_opaque_sql_is_one_finding`,
   `test_a_bypass_path_into_a_relation_table_says_so`.
+
+**D145. `lint --dsn` reports what SECURITY DEFINER functions open (#152).**  Finding the definer
+functions `anon` could call, which of them wrote a membership table, and which had no pinned
+`search_path` took hand-written catalog queries; the lint reported none because only drift, status
+and import read the bypass paths (#151 added them as `bypass` findings).  The catalog is read live,
+not recorded in the spec (the issue's proposal): a function list in the spec would be state the
+database already holds, and would go stale between imports.  `catalog.bypass_paths` now says per
+function whether its body writes the table (`insert into` / `update` / `delete from` before the
+name, a text match like the name match it already used); a `bypass` finding on a relation's table
+then says that whoever can call the function gets the relation's access if the function's own checks
+let them, and any role among a path's users whose sessions never have a current user is named.
+`catalog.unpinned_definers` lists the schema's definer functions (not an extension's, not MLS's own
+`mls_*`) without `search_path` in `proconfig`: kind `definer`, the callable ones with the spec's
+roles that may execute them, trigger functions last (they run for whoever writes the table, with
+that session's path), each with the `alter function .. set search_path` fix.  Kept to the spec's
+schema: a platform's own schemas (Supabase's `auth`, `storage`) are the platform's to harden.
+Rejected: a definer function that "reads a governed table and returns its data" as its own finding
+(it is a `bypass` path already, whatever it returns); MLS pinning the path itself (it does not alter
+functions it did not write).
+- *Tests:* `tests/templates/test_bypass.py::test_lint_reports_definer_functions_writing_a_membership_and_unpinned_search_paths`;
+  `tests/props/test_lint.py::test_definer_functions_and_a_visitor_among_a_paths_users`.

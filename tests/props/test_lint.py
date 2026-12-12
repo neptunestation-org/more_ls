@@ -372,3 +372,18 @@ def test_a_bypass_path_into_a_relation_table_says_so():
     fs = bypass_findings(make(base()), paths)
     assert fs[0].message.endswith("; relation member_of reads this table, so the path can change whom the "
                                   "policies admit")
+
+
+def test_definer_functions_and_a_visitor_among_a_paths_users():
+    from mls.props.lint import definer_findings
+
+    spec = with_anon()
+    paths = {"docs": [{"path": "function count_docs()", "kind": "function", "roles": ["authenticated", "anon"],
+                       "outside": [], "grantees": [], "public": False, "writes": False}]}
+    assert bypass_findings(spec, paths)[0].message.endswith(
+        "; anon, whose sessions never have a current user, is among its users")
+    fs = definer_findings(spec, [
+        {"function": "stamp()", "owner": "postgres", "trigger": True, "callers": []},
+        {"function": "f(integer)", "owner": "postgres", "trigger": False, "callers": ["anon"]}])
+    assert [f.message.split(" runs as")[0] for f in fs] == ["function f(integer)", "trigger function stamp()"]
+    assert "(anon may call it); pin it: alter function f(integer) set search_path = pg_catalog, public" in fs[0].message

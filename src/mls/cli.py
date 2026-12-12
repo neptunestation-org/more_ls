@@ -132,7 +132,7 @@ def cmd_compile(a) -> int:
 
 def cmd_lint(a) -> int:
     from mls.pg.lint import lint_catalog, lint_static
-    from mls.props.lint import bypass_findings, lint_spec, ranked, summary
+    from mls.props.lint import bypass_findings, definer_findings, lint_spec, ranked, summary
 
     try:
         spec = _load(a.spec)
@@ -143,11 +143,12 @@ def cmd_lint(a) -> int:
     if a.dsn:
         import psycopg
 
-        from mls.pg.catalog import bypass_paths
+        from mls.pg.catalog import bypass_paths, unpinned_definers
 
         with psycopg.connect(a.dsn) as conn:
             warnings = lint_catalog(spec, conn)
             findings += bypass_findings(spec, bypass_paths(conn, a.schema, list(spec.governed()), list(spec.roles)))
+            findings += definer_findings(spec, unpinned_definers(conn, a.schema, list(spec.roles)))
     else:
         warnings = lint_static(spec)
     findings = ranked(findings)
@@ -667,11 +668,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--schema", default="public", help="the schema the tables are in: the script runs there")
     p.set_defaults(fn=cmd_compile)
 
-    p = sub.add_parser("lint", help="findings about the policy set, by severity (exposure, bypass, membership, opaque, "
+    p = sub.add_parser("lint", help="findings about the policy set, by severity (exposure, bypass, membership, definer, opaque, "
                                     "contradiction, subsumption, redundancy, coverage) and leakproof warnings; "
                                     "never verdicts")
     p.add_argument("spec")
-    p.add_argument("--dsn", help="read the leakproof operators from the server and report its bypass paths")
+    p.add_argument("--dsn", help="read the leakproof operators from the server and report its bypass paths and its "
+                                       "SECURITY DEFINER functions that do not pin search_path")
     p.add_argument("--schema", default="public")
     p.add_argument("--shared", type=int, default=20, metavar="N",
                    help="report an opaque block's SQL shared by at least N tables once (default 20)")

@@ -39,7 +39,7 @@ from mls.spec.selectors import phrase, selected
 COMMANDS = ("select", "insert", "update", "delete")
 # highest severity first (#151): who can see data, then paths around the policies, then the shape of the
 # policy set; the leakproof warnings (performance) come last
-KINDS = ("exposure", "bypass", "membership", "opaque", "contradiction", "subsumption", "redundancy", "coverage")
+KINDS = ("exposure", "bypass", "membership", "definer", "opaque", "contradiction", "subsumption", "redundancy", "coverage")
 SHARED = 20  # #153: an opaque block's SQL on at least this many tables is reported once
 SHOWN = 5  # per kind, without --all
 
@@ -402,15 +402,25 @@ def bypass_findings(spec: Spec, paths: dict[str, list[dict]]) -> list[Finding]:
     from mls.spec.model import PathAssumed
 
     out = []
+    contextless = set(contextless_roles(spec))
     for t, found in paths.items():
         assumed = {path_key(a.bypass) for a in spec.tables[t].assume if isinstance(a, PathAssumed)}
         rels = relation_readers(spec).get(t, ([], []))[0]
-        also = (f"; relation{'s' if len(rels) > 1 else ''} {', '.join(rels)} read{'' if len(rels) > 1 else 's'} "
-                f"this table, so the path can change whom the policies admit") if rels else ""
+        names = f"relation{'s' if len(rels) > 1 else ''} {', '.join(rels)} read{'' if len(rels) > 1 else 's'}"
         for f in found:
-            if f["kind"] != "delegation" and path_key(f["path"]) not in assumed:
-                out.append(Finding("bypass", t, f"{f['path']} reaches the rows of {t} without its policies, "
-                                                f"used by {_who(f)}: mls drift prints the fix{also}"))
+            if f["kind"] == "delegation" or path_key(f["path"]) in assumed:
+                continue
+            msg = f"{f['path']} reaches the rows of {t} without its policies, used by {_who(f)}: mls drift prints the fix"
+            if rels and f.get("writes"):  # #152: what the function checks decides who joins
+                msg += (f"; it writes this table, which {names}, so whoever can call it gets the access the "
+                        f"policies grant through {'them' if len(rels) > 1 else 'it'} if its own checks let them")
+            elif rels:
+                msg += f"; {names} this table, so the path can change whom the policies admit"
+            visitors = [r for r in f["roles"] if r in contextless]
+            if visitors:
+                msg += (f"; {', '.join(visitors)}, whose sessions never have a current user, "
+                        f"{'is' if len(visitors) == 1 else 'are'} among its users")
+            out.append(Finding("bypass", t, msg))
     return out
 
 
@@ -546,6 +556,27 @@ def shared_opaques(spec: Spec, threshold: int = SHARED) -> list[Finding]:
         out.append(Finding("opaque", tables[0],
                            f"{len(tables)} tables ({shown}) depend on the same opaque SQL `{sql}`, which MLS cannot "
                            f"read: every proof about them is conditional on it{helper}"))
+    return out
+
+
+# ----------------------------------------------------------------------------- definer functions (#152)
+def definer_findings(spec: Spec, unpinned: list[dict]) -> list[Finding]:
+    """The SECURITY DEFINER functions of the schema that do not pin `search_path`
+    (`catalog.unpinned_definers`): the ones the spec's roles may call first, trigger functions after."""
+    out = []
+    for f in sorted(unpinned, key=lambda f: f["trigger"]):
+        fix = (f"pin it: alter function {f['function']} set search_path = pg_catalog, public (or the schemas it "
+               f"needs, none a caller can create in)")
+        if f["trigger"]:
+            msg = (f"trigger function {f['function']} runs as its owner {f['owner']} and does not pin search_path: "
+                   f"it is not called directly, but its trigger fires for whoever writes the table, with their "
+                   f"search_path; {fix}")
+        else:
+            who = f"{', '.join(f['callers'])} may call it" if f["callers"] else "none of the spec's roles may call it"
+            msg = (f"function {f['function']} runs as its owner {f['owner']} (SECURITY DEFINER) and does not pin "
+                   f"search_path: a caller who can create objects in a schema on the search_path it brings can make "
+                   f"it run their code as {f['owner']} ({who}); {fix}")
+        out.append(Finding("definer", "", msg))
     return out
 
 

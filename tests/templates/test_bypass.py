@@ -151,6 +151,37 @@ def test_lint_reports_an_unassumed_path_as_a_bypass_finding(bypassed, tmp_path, 
     assert all(f["table"] == "docs" for f in found)
 
 
+def test_lint_reports_definer_functions_writing_a_membership_and_unpinned_search_paths(bypassed, tmp_path, capsys):
+    """#152: a SECURITY DEFINER function that inserts into the table a relation reads says that its
+    callers get the relation's access if its own checks let them; definer functions that do not pin
+    search_path are listed, callable ones first and the trigger function last; a pinned one is not."""
+    spec, h, dsn = bypassed
+    h.conn.execute("""
+        create function join_tenant(t int) returns void language sql security definer as $f$
+          insert into memberships (user_id, tenant_id) values (auth.uid(), t) $f$;
+        create function pinned_count() returns bigint language sql security definer
+          set search_path = pg_catalog, public as $f$ select count(*) from docs $f$;""")
+    try:
+        p = tmp_path / "s.json"
+        p.write_text(json.dumps(spec.model_dump(mode="json", by_alias=True, exclude_none=True)))
+        assert main(["lint", str(p), "--dsn", dsn, "--json"]) == 0
+        found = json.loads(capsys.readouterr().out)["findings"]
+        joins = [f["message"] for f in found if f["kind"] == "bypass" and f["message"].startswith("function join_tenant")]
+        assert joins == ["function join_tenant(integer) reaches the rows of memberships without its policies, used "
+                         "by authenticated, every other role (it is granted to public): mls drift prints the fix; "
+                         "it writes this table, which relation member_of "
+                         "reads, so whoever can call it gets the access the policies grant through it if its own "
+                         "checks let them"], joins
+        definers = [f["message"].split(" runs as")[0] for f in found if f["kind"] == "definer"]
+        assert "function join_tenant(integer)" in definers and "function count_docs()" in definers
+        assert not any("pinned_count" in d for d in definers)
+        assert definers[-1] == "trigger function stamp_docs()", definers
+        count = next(f["message"] for f in found if f["message"].startswith("function count_docs() runs as"))
+        assert "(authenticated may call it); pin it: alter function count_docs() set search_path = " in count
+    finally:
+        h.conn.execute("drop function join_tenant(int); drop function pinned_count()")
+
+
 def test_a_mixed_case_path_is_named_as_sql_spells_it(bypassed):
     """A view named "DocTitles" is reported quoted (D58), so the fix runs as printed and an
     assumption written the same way matches it."""

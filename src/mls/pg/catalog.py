@@ -194,7 +194,9 @@ select t.relname, n.nspname, p.proname, oidvectortypes(p.proargtypes), pg_get_us
        """ + _GRANTEES.format(acl="select * from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner)))",
                               privs="'EXECUTE'", obj_owner="p.proowner",
                               untrusted=_UNTRUSTED.format(owner="t.relowner")) + r""",
-       """ + _PUBLIC_USAGE.format(nsp="n") + r"""
+       """ + _PUBLIC_USAGE.format(nsp="n") + r""",
+       p.prosrc ~* ('\m(insert\s+into|update|delete\s+from)\s+(\w+\.)?'
+                    || regexp_replace(t.relname, '([^a-zA-Z0-9_])', '\\\1', 'g') || '\M')
 from pg_proc p join pg_namespace n on n.oid = p.pronamespace join pg_roles o on o.oid = p.proowner,
      pg_class t join pg_namespace tn on tn.oid = t.relnamespace
 where p.prosecdef and n.nspname not in ('pg_catalog', 'information_schema')
@@ -220,7 +222,8 @@ def bypass_paths(conn: psycopg.Connection, schema: str, tables: list[str], roles
     'public', it is granted to directly: what a revoke names), "public" (granted to PUBLIC, in a
     schema PUBLIC may use), "owner"?}`; a name outside `schema` is qualified.  #92: a view whose
     owner is one of `roles` and is bound by the policies is no bypass path but kind "delegation":
-    its users act as its owner on the table."""
+    its users act as its owner on the table.  #152: a function's `writes` says its body inserts into,
+    updates or deletes from the table (a text match, as for the name)."""
     out: dict[str, list[dict]] = {t: [] for t in tables}
     args = {"schema": schema, "tables": list(tables)}
 
@@ -253,10 +256,10 @@ def bypass_paths(conn: psycopg.Connection, schema: str, tables: list[str], roles
         cur.execute(_BYPASS_FUNCTIONS, args)
         rows = cur.fetchall()
         cur.execute("select set_config('search_path', %s, true)", (prev,))
-        for tbl, nsp, fn, types, owner, users, grantees, public in rows:
+        for tbl, nsp, fn, types, owner, users, grantees, public, writes in rows:
             if users:
                 out[tbl].append({"path": f"function {name(nsp, fn)}({types})", **who(users, grantees, public),
-                                 "kind": "function", "owner": owner})
+                                 "kind": "function", "owner": owner, "writes": bool(writes)})
     return out
 
 
@@ -362,3 +365,26 @@ def composite_fields_sql() -> str:
                    join pg_namespace en on en.oid = et.typnamespace
               where cn.nspname = %s and ct.typname = %s and a.attnum > 0 and not a.attisdropped
               order by a.attnum"""
+
+
+_UNPINNED = r"""
+select p.proname, oidvectortypes(p.proargtypes), pg_get_userbyid(p.proowner),
+       p.prorettype in ('trigger'::regtype, 'event_trigger'::regtype),
+       array(select ro.rolname from pg_roles ro
+             where ro.rolname = any(%(roles)s) and has_function_privilege(ro.oid, p.oid, 'EXECUTE')
+               and has_schema_privilege(ro.oid, n.oid, 'USAGE') order by 1)
+from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+where p.prosecdef and n.nspname = %(schema)s and p.proname not like 'mls\_%%'
+  and not exists (select from pg_depend d where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e')
+  and not exists (select from unnest(coalesce(p.proconfig, '{}')) c where c like 'search\_path=%%')
+order by 4, 1, 2"""
+
+
+def unpinned_definers(conn: psycopg.Connection, schema: str, roles: list[str]) -> list[dict]:
+    """#152: the SECURITY DEFINER functions of `schema` (not an extension's, not MLS's own) that do not
+    pin `search_path`: whoever can put an object on the path the caller brings runs it as the owner.
+    Each is `{"function": "f(types)", "owner", "trigger", "callers" (the given roles that may execute it)}`."""
+    with conn.cursor() as cur:
+        cur.execute(_UNPINNED, {"schema": schema, "roles": list(roles)})
+        return [{"function": f"{fn}({types})", "owner": owner, "trigger": trig, "callers": list(callers)}
+                for fn, types, owner, trig, callers in cur.fetchall()]
