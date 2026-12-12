@@ -131,6 +131,8 @@ union member the renderer does not cover.
 - D141 (#150): lint's `exposure` finding (first): a role every context value is `unset for` admitted rows, asked with
   every value NULL (`Encoder.ctx_nulls`): every row / by the row's data (`tvl.unknown_opaques`) / only through an
   opaque block (unchecked); names the policies and a name that mentions another role; `tests/props/test_lint.py`.
+- D142 (#151): lint prints by severity (`props/lint.py:KINDS`, `summary`: five lines a kind, `--all`), with `--dsn`
+  `bypass` findings; `mls roles` (`roles.py`) reads per role what it reaches from the rules (no proofs); `tests/test_roles.py`.
 - D59: enum columns (`Spec.enums`, `Column.enum`; adopted tables only) compare with their labels
   by `=`/`<>`/`in`; the proofs add `obligations.enum_row_axioms` (Lean: known gap); the harness and
   drift's shadow create the types (`compile/sql.py:enum_ddl`), `sql_type(col)` is a column's SQL

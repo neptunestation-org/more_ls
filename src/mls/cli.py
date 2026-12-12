@@ -132,31 +132,31 @@ def cmd_compile(a) -> int:
 
 def cmd_lint(a) -> int:
     from mls.pg.lint import lint_catalog, lint_static
-    from mls.props.lint import lint_spec
+    from mls.props.lint import bypass_findings, lint_spec, ranked, summary
 
     try:
         spec = _load(a.spec)
     except SpecError as e:
         _print_errors(e, a.json)
         return 1
+    findings = lint_spec(spec, timeout_ms=a.timeout * 1000)  # D49: hygiene, never verdicts
     if a.dsn:
         import psycopg
 
+        from mls.pg.catalog import bypass_paths
+
         with psycopg.connect(a.dsn) as conn:
             warnings = lint_catalog(spec, conn)
+            findings += bypass_findings(spec, bypass_paths(conn, a.schema, list(spec.governed()), list(spec.roles)))
     else:
         warnings = lint_static(spec)
-    findings = lint_spec(spec, timeout_ms=a.timeout * 1000)  # D49: hygiene, never verdicts
+    findings = ranked(findings)
     if a.json:
         print(json.dumps({"warnings": [{"table": w.table, "column": w.column, "type": w.type,
                                         "operators": w.operators, "message": str(w)} for w in warnings],
                           "findings": [f.to_dict() for f in findings]}, indent=2))
         return 0
-    for w in warnings:
-        print(f"warning: {w}")
-    for f in findings:
-        print(str(f))
-    print(f"{len(warnings)} warning(s), {len(findings)} finding(s)")
+    print("\n".join(summary(findings, warnings, every=a.all)))
     return 0
 
 
@@ -378,6 +378,32 @@ def cmd_status(a) -> int:
     statuses = table_statuses(spec, results, snap)
     print(json.dumps(to_json(statuses), indent=2) if a.json else to_text(statuses))
     return 2 if failing(statuses) else 0
+
+
+def cmd_roles(a) -> int:
+    from mls.roles import role_reach, table_lines
+
+    try:
+        spec = _load(a.spec)
+    except SpecError as e:
+        _print_errors(e, a.json)
+        return 1
+    reach = role_reach(spec)
+    if a.role is not None:
+        known = [r.role for r in reach]
+        if a.role not in known:
+            print(f"error: '{a.role}' is not a role of the spec\n"
+                  f"  fix: name one of {', '.join(known) or 'none'}", file=sys.stderr)
+            return 1
+        reach = [r for r in reach if r.role == a.role]
+    if a.json:
+        print(json.dumps({"roles": [r.to_dict() for r in reach]}, indent=2))
+        return 0
+    for r in reach:
+        if a.role is not None:
+            print("\n".join(table_lines(r)))
+        print(r.line(spec))
+    return 0
 
 
 def cmd_import(a) -> int:
@@ -604,10 +630,13 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--schema", default="public", help="the schema the tables are in: the script runs there")
     p.set_defaults(fn=cmd_compile)
 
-    p = sub.add_parser("lint", help="leakproof lint and policy-set hygiene (coverage, contradiction, subsumption, "
-                                    "redundancy; findings, never verdicts)")
+    p = sub.add_parser("lint", help="findings about the policy set, by severity (exposure, bypass, contradiction, "
+                                    "subsumption, redundancy, coverage) and leakproof warnings; never verdicts")
     p.add_argument("spec")
-    p.add_argument("--dsn")
+    p.add_argument("--dsn", help="read the leakproof operators from the server and report its bypass paths")
+    p.add_argument("--schema", default="public")
+    p.add_argument("--all", action="store_true",
+                   help="every finding and warning (by default a kind shows at most 5 lines)")
     p.add_argument("--timeout", type=int, default=20, help="per-question solver timeout in seconds")
     p.add_argument("--json", action="store_true")
     p.set_defaults(fn=cmd_lint)
@@ -671,6 +700,13 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--timeout", type=int, default=20, help="per-obligation solver timeout in seconds")
     p.add_argument("--json", action="store_true")
     p.set_defaults(fn=cmd_status)
+
+    p = sub.add_parser("roles", help="what each role reaches: tables it reads and writes, every row or some, "
+                                     "through opaque blocks, and the roles that bypass row level security")
+    p.add_argument("spec")
+    p.add_argument("--role", help="list the tables this role reaches, each command with how")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(fn=cmd_roles)
 
     p = sub.add_parser("import", help="write a spec from a live schema: tables adopted, policies lifted into the "
                                       "fragment where the lifter reads them, opaque otherwise")

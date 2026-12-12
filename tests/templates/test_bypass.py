@@ -140,6 +140,17 @@ def test_status_fails_on_an_unassumed_path_and_import_lists_them(bypassed, tmp_p
         f"bypass path: {p}" for p in FOUND}
 
 
+def test_lint_reports_an_unassumed_path_as_a_bypass_finding(bypassed, tmp_path, capsys):
+    """#151: `mls lint --dsn` lists the same paths as findings, still exiting 0."""
+    spec, _, dsn = bypassed
+    p = tmp_path / "s.json"
+    p.write_text(json.dumps(spec.model_dump(mode="json", by_alias=True, exclude_none=True)))
+    assert main(["lint", str(p), "--dsn", dsn, "--json"]) == 0
+    found = [f for f in json.loads(capsys.readouterr().out)["findings"] if f["kind"] == "bypass"]
+    assert {f["message"].split(" reaches")[0] for f in found} == set(FOUND)
+    assert all(f["table"] == "docs" for f in found)
+
+
 def test_a_mixed_case_path_is_named_as_sql_spells_it(bypassed):
     """A view named "DocTitles" is reported quoted (D58), so the fix runs as printed and an
     assumption written the same way matches it."""

@@ -749,8 +749,8 @@ mls lint notes.mls
 ```
 
 ```text
-warning: notes.body (text): queries filtering on ~~ (LIKE), ~~* (ILIKE), ~ (regex), ~* (regex, case-insensitive), <, <=, >, >= cannot use an index before the row policy (operator is not leakproof); equality is leakproof
 subsumption: policy R2 (admin_read) is subsumed by policy R1 (member_read) on notes: every row it admits to authenticated, the other admits too
+warning: notes.body (text): queries filtering on ~~ (LIKE), ~~* (ILIKE), ~ (regex), ~* (regex, case-insensitive), <, <=, >, >= cannot use an index before the row policy (operator is not leakproof); equality is leakproof
 1 warning(s), 1 finding(s)
 ```
 
@@ -1294,6 +1294,27 @@ name speaks of another role:
 A public catalogue is meant to be read this way; a table of invitations usually is not.  Either
 narrow the policy to the role it was meant for, or, if the access is intended, leave it: the
 finding is a prompt to look, not an error.
+
+The findings come most serious first: `exposure`, then with `--dsn` `bypass` (a view or function
+that reaches a table's rows without its policies, as `mls drift` reports it), then
+`contradiction`, `subsumption`, `redundancy` and `coverage`, and the warnings last.  On an
+imported schema of a thousand tables there can be thousands of lines, so each kind shows at most
+five and says how many more there are, and many warnings collapse to a count per column type;
+`mls lint --all` lists everything, and `--json` always does.
+
+To see what a role can reach without reading every rule, ask `mls roles`.  It reads the rules
+(no proofs, so it answers at once) and prints a line per role, or with `--role` a line per table
+that role reaches:
+
+```bash
+mls roles spec.mls --role anon
+```
+
+```text
+invites: select every row
+posts: select some rows
+anon: reads 2 tables, writes no table; every row of 1 table; its sessions never have @uid
+```
 
 The questions are put to the solver on the same three-valued encoding as the proofs, which
 matters: `level < 1 or level >= 1` is a tautology in two-valued logic and UNKNOWN on a NULL

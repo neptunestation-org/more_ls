@@ -1373,25 +1373,28 @@ Exit 1 on any mismatch or failed plan check.
 
 Rules and properties in English, or one terse line each (§13).
 
-### `mls lint SPEC [--dsn DSN] [--timeout SECONDS] [--json]`
+### `mls lint SPEC [--dsn DSN [--schema NAME]] [--all] [--timeout SECONDS] [--json]`
 
 Hygiene, never safety: nothing here enters a proof verdict, the eval grading or the exit code.
 Two parts.  The leakproof lint: for each column of a protected table, the operators of
 its type that are not leakproof and therefore cannot use an index before the row policy; with
 `--dsn` the list comes from the server's catalog.  Printed as `warning: ...`.  The policy-set
-lint (`src/mls/props/lint.py`), printed as `<kind>: ...`:
+lint (`src/mls/props/lint.py`), printed as `<kind>: ...`, highest severity first:
 
 | Kind | Finding |
 |---|---|
 | `exposure` | a role whose sessions never have any of the spec's context values (each is `unset for` it: a visitor with no current user) is admitted rows of a governed table, all layers together (policies, column privileges, transition rules), asked with every context value NULL.  One line per table and set of commands with the same answer, naming the policies that admit: *every row* (each side of the command's effective predicate holds on every row that satisfies the table's constraints), *rows by their own data alone* (the policies read only columns, constants and relations keyed by columns), or *may be able to … depends on opaque block x … not checked* (admitted only if the block admits: MLS cannot tell).  When the name of an admitting policy mentions another of the spec's roles but not its own, the line says so (`the name of policy R7 says authenticated, but the policy applies to anon`).  A platform's service roles are not asked |
-| `coverage` | a column rule whose role has no permissive policy for the access it limits (the grant is dead); a governed table on which no role has a permissive policy (nobody can do anything); an `observed` table a selector (§11) would match, or that has the column a `tenant_isolation` property names |
+| `bypass` | with `--dsn` only: a view or function that reaches the rows of a governed table without its policies (§5) and that the table does not assume; `mls drift` prints the fix |
 | `contradiction` | a policy whose `using` (or `check`) cannot be TRUE on any row that satisfies the table's constraints: it never admits a row |
 | `subsumption` | two permissive policies on the same table and role, the commands of one within the other's, where every row the first admits the second admits too (`T(p2) → T(p1)` valid under the constraints, on the three-valued encoding); two policies that admit the same rows are reported once as a pair |
 | `redundancy` | a policy whose removal leaves the effective predicate the same for every command and side it takes part in, on its table and on the tables of the relations it reads; a policy already reported as contradictory, subsumed or equivalent is not reported again |
+| `coverage` | a column rule whose role has no permissive policy for the access it limits (the grant is dead); a governed table on which no role has a permissive policy (nobody can do anything); an `observed` table a selector (§11) would match, or that has the column a `tenant_isolation` property names |
 
-`exposure` findings come first, then `coverage`, `contradiction`, `subsumption` and `redundancy`.
 A finding whose question relied on an opaque block ends with `(conditional on opaque block x)`.
-The last line is `N warning(s), M finding(s)`.  `--json` prints `{"warnings": [{"table",
+The findings come in the order of the table, the warnings after them.  Without `--all` a kind
+shows at most five lines, then `<kind>: ... and N more (mls lint --all lists them)`, and more than
+five warnings become one line counting the columns per type.  The last line is
+`N warning(s), M finding(s)`.  `--json` prints every one, `{"warnings": [{"table",
 "column", "type", "operators", "message"}], "findings": [{"kind", "table", "message", "rules",
 "conditional_on"}]}`.  Exit 0 whatever is found; 1 only if the spec does not check.  The LLM
 loop quotes the findings as hints in its repair prompt (GUIDE §12).
@@ -1486,6 +1489,25 @@ has an unassumed path.  `--json` prints `{"ok", "tables": [{"table", "status", "
 "opaques", "properties", "bypass", "trusted"}]}`.  Exit 2 when a table is `refuted` or, with
 `--dsn`, a governed table is missing, has RLS disabled or has an unassumed bypass path;
 `opaque`, `unproved` and observed or unmentioned tables are information, exit 0.
+
+### `mls roles SPEC [--role R] [--json]`
+
+What each role reaches, read off the rules (`src/mls/roles.py`): no proofs and no database, so it
+answers at once on a spec of a thousand tables.  One line per app role:
+`<role>: reads <n> tables, writes <m> tables` (a write is an insert, update or delete), then
+`; every row of <k> tables` (a permissive policy whose every side is `true`, with no restrictive
+policy for the role), `; <k> tables only through an opaque block` (every policy that admits it
+reads one), `; bypasses row level security on <k> tables (assumed, trusted)` (an `owner` or
+`bypassrls` assumption, §5), `; its sessions never have @uid` (every context value is `unset for`
+it) and `; a service role of the platform (trusted)`.  A policy one of whose sides is `false`
+admits nothing; the compiler's visibility policies on relation tables count.  With `--role R`,
+first one line per table that role reaches, each command with how:
+`docs: select every row, update some rows, insert through opaque block gate`.  `--json` prints
+`{"roles": [{"role", "reads", "writes", "every_row", "opaque_only", "bypasses", "contextless",
+"service", "tables": {"<table>": {"<command>": {"how", "policies", "opaques"}}}}]}` (`how` is
+`every row`, `some rows` or `opaque`).  This is a reading, not a proof: the lint's `exposure`
+finding asks the solver what a role without a current user reaches, and properties decide the
+rest.  Exit 0; 1 if the spec does not check or `--role` names no role of the spec.
 
 ### `mls import --dsn DSN [--schema NAME] [--role R]... [--policies keep|discard] [--observe T1,T2]... [--out FILE] [--json]`
 

@@ -37,7 +37,10 @@ from mls.spec.model import PolicyRule, Pred, Spec, TenantIsolation
 from mls.spec.selectors import phrase, selected
 
 COMMANDS = ("select", "insert", "update", "delete")
-KINDS = ("exposure", "coverage", "contradiction", "subsumption", "redundancy")
+# highest severity first (#151): who can see data, then paths around the policies, then the shape of the
+# policy set; the leakproof warnings (performance) come last
+KINDS = ("exposure", "bypass", "contradiction", "subsumption", "redundancy", "coverage")
+SHOWN = 5  # per kind, without --all
 
 
 @dataclass
@@ -387,6 +390,53 @@ def exposure(spec: Spec, timeout_ms: int = 20000) -> list[Finding]:
                     if (other := _misnamed(spec, p)) is not None:
                         msg += f"; the name of policy {p.id} says {other}, but the policy applies to {role}"
                 out.append(Finding("exposure", table, msg, list(ids), list(deps) if kind == "every" else []))
+    return out
+
+
+# ----------------------------------------------------------------------------- bypass
+def bypass_findings(spec: Spec, paths: dict[str, list[dict]]) -> list[Finding]:
+    """The live bypass paths (D54, `catalog.bypass_paths`) a governed table does not assume: a view
+    or function that reaches its rows without its policies.  What drift reports as hardening."""
+    from mls.pg.drift import _who, path_key
+    from mls.spec.model import PathAssumed
+
+    out = []
+    for t, found in paths.items():
+        assumed = {path_key(a.bypass) for a in spec.tables[t].assume if isinstance(a, PathAssumed)}
+        for f in found:
+            if f["kind"] != "delegation" and path_key(f["path"]) not in assumed:
+                out.append(Finding("bypass", t, f"{f['path']} reaches the rows of {t} without its policies, "
+                                                f"used by {_who(f)}: mls drift prints the fix"))
+    return out
+
+
+# ----------------------------------------------------------------------------- output
+def ranked(findings: list[Finding]) -> list[Finding]:
+    """Highest severity first, in the order found within a kind."""
+    return sorted(findings, key=lambda f: KINDS.index(f.kind))
+
+
+def summary(findings: list[Finding], warnings: list, every: bool = False) -> list[str]:
+    """The lines `mls lint` prints: the findings by severity, then the leakproof warnings.  Unless
+    `every`, a kind with more than SHOWN lines shows the first SHOWN and a count of the rest, and
+    more than SHOWN warnings collapse to one line per column type."""
+    out: list[str] = []
+    fs = ranked(findings)
+    for kind in KINDS:
+        mine = [f for f in fs if f.kind == kind]
+        out += [str(f) for f in (mine if every else mine[:SHOWN])]
+        if not every and len(mine) > SHOWN:
+            out.append(f"{kind}: ... and {len(mine) - SHOWN} more (mls lint --all lists them)")
+    if every or len(warnings) <= SHOWN:
+        out += [f"warning: {w}" for w in warnings]
+    else:
+        by_type: dict[str, int] = {}
+        for w in warnings:
+            by_type[w.type] = by_type.get(w.type, 0) + 1
+        counts = ", ".join(f"{n} {ty}" for ty, n in sorted(by_type.items(), key=lambda x: (-x[1], x[0])))
+        out.append(f"warning: {len(warnings)} columns ({counts}) have operators that are not leakproof, so a query "
+                   f"filtering on them cannot use an index before the row policy (mls lint --all lists them)")
+    out.append(f"{len(warnings)} warning(s), {len(findings)} finding(s)")
     return out
 
 

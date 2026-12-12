@@ -5,7 +5,8 @@ from __future__ import annotations
 import json
 
 from mls.cli import main
-from mls.props.lint import Finding, coverage, exposure, lint_spec
+from mls.pg.lint import LintWarning
+from mls.props.lint import Finding, bypass_findings, coverage, exposure, lint_spec, ranked, summary
 from mls.props.report import to_markdown
 from mls.props.runner import run_all
 from mls.spec import check_spec
@@ -252,3 +253,52 @@ def test_findings_never_change_the_proof_report(tmp_path, capsys):
     assert main(["lint", str(p), "--json"]) == 0
     j = json.loads(capsys.readouterr().out)
     assert j["warnings"] == [] and j["findings"][0]["kind"] == "subsumption" and j["findings"][0]["rules"] == ["S2", "R1"]
+
+
+# ----------------------------------------------------------------------------- output (#151)
+def test_findings_by_severity_and_at_most_five_lines_a_kind():
+    fs = [Finding("coverage", f"t{i}", f"c{i}") for i in range(7)] + [Finding("subsumption", "t", "s"),
+                                                                      Finding("exposure", "t", "e")]
+    assert [f.kind for f in ranked(fs)] == ["exposure", "subsumption"] + ["coverage"] * 7
+    ws = [LintWarning(f"t{i}", "body", "text" if i else "enum", ["<"]) for i in range(6)]
+    assert summary(fs, ws) == [
+        "exposure: e", "subsumption: s", *[f"coverage: c{i}" for i in range(5)],
+        "coverage: ... and 2 more (mls lint --all lists them)",
+        "warning: 6 columns (5 text, 1 enum) have operators that are not leakproof, so a query filtering on them "
+        "cannot use an index before the row policy (mls lint --all lists them)",
+        "6 warning(s), 9 finding(s)"]
+    every = summary(fs, ws, every=True)
+    assert len(every) == 9 + 6 + 1 and "coverage: c6" in every and every[-2].startswith("warning: t5.body (text)")
+    # five warnings or fewer are listed
+    assert summary([], ws[:2])[0] == "warning: t0.body (enum): queries filtering on < cannot use an index before " \
+                                     "the row policy (operator is not leakproof); equality is leakproof"
+
+
+def test_bypass_paths_the_table_does_not_assume():
+    spec = make(base())
+    paths = {"docs": [
+        {"path": "view docs_all", "kind": "view", "roles": ["authenticated"], "outside": [], "grantees": [],
+         "public": False},
+        {"path": "view docs_mine", "kind": "delegation", "owner": "authenticated", "roles": ["authenticated"],
+         "outside": [], "grantees": [], "public": False}]}
+    fs = bypass_findings(spec, paths)
+    assert [(f.kind, f.table, f.message) for f in fs] == [
+        ("bypass", "docs", "view docs_all reaches the rows of docs without its policies, used by authenticated: "
+                           "mls drift prints the fix")]
+    d = base()
+    d["tables"]["docs"].update(mode="adopted", assume=[{"bypass": "view docs_all"}])
+    assert bypass_findings(make(d), paths) == []
+
+
+def test_lint_all(tmp_path, capsys):
+    d = base()
+    d["tables"].update({f"locked{i}": {"columns": {"id": {"type": "int", "nullable": False}}, "primary_key": ["id"]}
+                        for i in range(7)})
+    p = tmp_path / "s.json"
+    p.write_text(json.dumps(d))
+    assert main(["lint", str(p)]) == 0
+    out = capsys.readouterr().out.splitlines()
+    assert out[5] == "coverage: ... and 2 more (mls lint --all lists them)"
+    assert main(["lint", str(p), "--all"]) == 0
+    out = capsys.readouterr().out.splitlines()
+    assert sum(line.startswith("coverage: no role") for line in out) == 7

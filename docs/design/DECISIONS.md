@@ -2968,3 +2968,25 @@ reporting per (table, command) without grouping (four lines for every `all` poli
 - *Tests:* `tests/props/test_lint.py::test_exposure_*` (every row with the name hint, by data, an
   opaque block, and the negatives: a policy for the signed-in role, one reading `@uid`, a
   restrictive policy no visitor passes, a role whose values are only optional).
+
+**D142. Lint ranks its findings and shows a screenful; `mls roles` says what a role reaches (#151).**
+On the imported 1000-table schema `mls lint` printed 2600 lines (1900 leakproof warnings, 676
+coverage lines), and who reached which table had to be assembled from `explain` and the `assume`
+lines.  The findings now print by severity, `exposure` (D141), `bypass`, `contradiction`,
+`subsumption`, `redundancy`, `coverage`, and the leakproof warnings last; each kind shows at most
+five lines and a count of the rest, more than five warnings become one line counting the columns
+per type, and `--all` (and `--json`, always) lists everything.  With `--dsn` the lint also reports
+the bypass paths a table does not assume (`bypass_findings`, the paths drift reports as hardening):
+the issue found the lint silent about them because only drift, status and import read them.
+Exposure lines are sorted by role, then table.  The per-role view is a new command, `mls roles`,
+not a section of `mls status`: status runs every proof, which on that schema is the slow part, and
+the question "what can role X reach" needs none; `roles` reads the rules (`roles.access`: every row
+when a permissive policy is `true` on every side and no restrictive policy applies, opaque when
+every admitting policy reads a block, else some rows), counts the tables each role reads and
+writes, and names the roles the tables' `owner`/`bypassrls` assumptions trust.  It is a reading,
+not a proof (an `or` of policies that together cover every row is "some rows" there and "every
+row" in the exposure finding), and says so.  Rejected: making the summary a flag (the default is
+what a person reads first; the full list stays one flag away); a severity threshold option (five
+lines a kind already fits a screen, and every kind stays visible).
+- *Tests:* `tests/props/test_lint.py::test_findings_by_severity_and_at_most_five_lines_a_kind`,
+  `test_bypass_paths_the_table_does_not_assume`, `test_lint_all`; `tests/test_roles.py`.
