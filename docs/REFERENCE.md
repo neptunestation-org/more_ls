@@ -1390,9 +1390,11 @@ JSON)`, that every membership and comparison atom of every select policy is an i
 and the table is not sequentially scanned: `[label] explain <table> as <role>: ok | FAIL ...`.
 Exit 1 on any mismatch or failed plan check.
 
-### `mls explain SPEC [--terse]`
+### `mls explain SPEC [--terse] [--grouped]`
 
-Rules and properties in English, or one terse line each (§13).
+Rules and properties in English, or one terse line each (§13).  A rule with `applies_to` is its
+selector and the tables it matched, then one line per table; with `--grouped`, the rule once, as
+said of its first table.
 
 ### `mls lint SPEC [--dsn DSN [--schema NAME]] [--shared N] [--all] [--timeout SECONDS] [--json]`
 
@@ -1550,7 +1552,7 @@ Each suggestion is checked together with the spec; one the checker refuses is le
 the `no_access` exceptions are today's access, which you may want narrower.  Exit 0; 1 if the
 spec does not check.
 
-### `mls import --dsn DSN [--schema NAME] [--role R]... [--policies keep|discard] [--observe T1,T2]... [--suggest-properties] [--out FILE] [--json]`
+### `mls import --dsn DSN [--schema NAME] [--role R]... [--policies keep|discard] [--observe T1,T2]... [--fold] [--suggest-properties] [--out FILE] [--json]`
 
 Writes a spec from a live schema: a starting point the human or the loop edits; from then
 on the spec is the source of truth and `mls drift` says whether the database still agrees.
@@ -1597,7 +1599,13 @@ a correlated `EXISTS`).  The spec goes to stdout or `--out` (terse when the file
 `.mls`, else JSON), the notes to stderr; `--json`
 prints `{"ok", "spec", "notes"}`.  `--suggest-properties` appends the properties `mls suggest`
 would print (an imported spec has none, so `mls status` would call every table unproved), and
-its notes go with the import's.  Exit 1 with the errors when no app role is found, the
+its notes go with the import's.  `--fold` writes a rule that is the same on several tables (the
+same kind, name, role, command, mode and predicates) once, with `applies_to`: `has_column [c, type]`
+when the rule reads `c` and the governed tables with that column of that type are exactly those
+tables, else `named [..]`; the rule keeps the first table's rule id, and the checker expands it back
+into the same rules, ids `<id>.<table>`.  A note says what each fold stands for.  Rules that read
+opaque blocks are not folded (each block is declared for one table), nor rules a property names by
+id; a note counts the opaque ones the fold would join.  Exit 1 with the errors when no app role is found, the
 schema has no tables, `--observe` names a table the schema does not have, or `--observe` is
 given without `--policies discard`.
 

@@ -141,6 +141,9 @@ union member the renderer does not cover.
   solver, `ctx_sides`, fresh-object inserts skipped) and `opaque` (same SQL on `--shared` 20+ tables, once).
 - D145 (#152): `lint --dsn`: `bypass_paths` functions carry `writes` (the bypass finding on a relation's table says callers
   get its access); kind `definer` from `catalog.unpinned_definers` (definer functions of the schema without search_path).
+- D146 (#156): `import --fold` (`spec/fold.py`): rules equal but for id/table become one `applies_to` rule
+  (`has_column` only on a column it reads, else `named`), checked by comparing expansions; opaque-reading rules and
+  rules a property names stay; `explain --grouped`; `tests/spec/test_fold.py`.
 - D59: enum columns (`Spec.enums`, `Column.enum`; adopted tables only) compare with their labels
   by `=`/`<>`/`in`; the proofs add `obligations.enum_row_axioms` (Lean: known gap); the harness and
   drift's shadow create the types (`compile/sql.py:enum_ddl`), `sql_type(col)` is a column's SQL

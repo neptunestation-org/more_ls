@@ -3075,3 +3075,23 @@ Rejected: a definer function that "reads a governed table and returns its data" 
 functions it did not write).
 - *Tests:* `tests/templates/test_bypass.py::test_lint_reports_definer_functions_writing_a_membership_and_unpinned_search_paths`;
   `tests/props/test_lint.py::test_definer_functions_and_a_visitor_among_a_paths_users`.
+
+**D146. `import --fold` writes a rule repeated across tables once, as a selector rule; `explain
+--grouped` prints it once (#156).**  The imported 1000-table schema carried one policy per table
+300 times; selectors (D48) existed but import never wrote one.  `spec/fold.py` groups rules equal in
+everything but `id` and `table` (a predicate names columns, not tables, so equal JSON is the same
+rule on each table) and writes one rule with the first rule's id and place.  The selector is
+`has_column [c, type]` only for a column the rule reads whose tables of that type are exactly the
+group; else `named`.  A column the rule does not read was tried and matched by coincidence on the
+corpus (`tax_amount`, `derniere_erreur`): a later table with that column would take the policy.
+`tagged` is never chosen (import sets no tags).  The fold is checked, not trusted: the folded and the
+input spec are both checked and their expanded rules compared as multisets without ids; any
+difference returns the input with a note.  Not folded: opaque-reading rules (an `Opaque` is declared
+for one table, so a shared block would be a language change; once import reads the helper inline,
+#140, they fold, and a note counts them), rules an `invariant_preserved` names by id (the expansion
+renames them), selector and expanded rules.  Expanded ids change (`R5.docs` for R9), so `--fold` is
+an import option, not a rewrite of a spec in use; order of rules does not matter downstream (D69).
+On the corpus: draw 36 133 → 86 rules (one policy on 36 tables), draw 23 29 → 23.  `explain
+--grouped` prints the selector line and the rule once, "as on" its first table.  Rejected: folding
+the table name inside an opaque block's SQL into one block (needs a table-generic opaque construct).
+- *Tests:* `tests/spec/test_fold.py`.

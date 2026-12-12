@@ -441,7 +441,9 @@ def relation_line(spec: Spec, name: str) -> str:
             f"{r.table} row with that {r.key}{cond}.")
 
 
-def spec_summary(spec: Spec) -> str:
+def spec_summary(spec: Spec, grouped: bool = False) -> str:
+    """The spec in English.  A selector rule is its selector line, then one line per table it
+    expands into, or with `grouped` the rule once (said of its first table)."""
     lines = ["# What the rules say", ""]
     seen: set[str] = set()
     for r in spec.rules:
@@ -449,7 +451,11 @@ def spec_summary(spec: Spec) -> str:
             if r.from_ not in seen:  # the selector once, then its expansion as a list
                 seen.add(r.from_)
                 lines.append(f"- **{r.from_}**: {selector_line(spec, r.from_)}")
-                lines += [f"  - **{x.id}**: {rule(spec, x)}" for x in spec.expansions(r.from_)]
+                exp = spec.expansions(r.from_)
+                if grouped:
+                    lines.append(f"  - on each, as on {exp[0].table}: {rule(spec, exp[0])}")
+                else:
+                    lines += [f"  - **{x.id}**: {rule(spec, x)}" for x in exp]
             continue
         lines.append(f"- **{r.id}**: {rule(spec, r)}")
     lines += ["", "# What is guaranteed (properties)", ""]

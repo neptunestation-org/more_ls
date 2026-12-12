@@ -232,7 +232,7 @@ def cmd_explain(a) -> int:
     except SpecError as e:
         _print_errors(e, False)
         return 1
-    print(spec_listing(spec) if a.terse else spec_summary(spec), end="")
+    print(spec_listing(spec) if a.terse else spec_summary(spec, grouped=a.grouped), end="")
     return 0
 
 
@@ -448,6 +448,11 @@ def cmd_import(a) -> int:
     except SpecError as e:
         _print_errors(e, a.json)
         return 1
+    if a.fold:
+        from mls.spec.fold import fold
+
+        res.spec, notes = fold(res.spec)
+        res.notes.extend(notes)
     if a.suggest_properties:
         from mls.spec import check_spec
         from mls.spec.model import Spec
@@ -700,6 +705,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("spec")
     p.add_argument("--terse", action="store_true",
                    help="the terse one-line-per-item rendering instead of English (for reading, not input)")
+    p.add_argument("--grouped", action="store_true",
+                   help="a rule that applies to several tables once, not once per table")
     p.set_defaults(fn=cmd_explain)
 
     p = sub.add_parser("diff", help="access diff between two spec versions, with scenarios")
@@ -770,6 +777,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--observe", action="append", metavar="T1,T2",
                    help="with --policies discard: tables to leave observed (repeatable, comma-separated)")
     p.add_argument("--out", help="write the spec here (default: stdout); the notes go to stderr")
+    p.add_argument("--fold", action="store_true",
+                   help="write a rule that is the same on several tables once, as a rule applying to those tables")
     p.add_argument("--suggest-properties", action="store_true",
                    help="append starter properties, as mls suggest does")
     p.add_argument("--json", action="store_true", help="print {spec, notes} as JSON")

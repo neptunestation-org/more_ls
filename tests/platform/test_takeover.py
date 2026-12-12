@@ -131,6 +131,31 @@ def test_import_suggests_starter_properties(starter, tmp_path, capsys):
     assert "(no_access): PROVED" in report and "(least_privilege): PROVED" in report, report
 
 
+def test_import_fold_writes_a_policy_repeated_on_tables_once(starter, tmp_path, capsys):
+    """#156: the same policy on three tables with a `crew_id` column is one rule applying to the tables
+    with that column; the folded spec checks and expands to one rule per table."""
+    conn, dsn = starter
+    for t in ("crew_a", "crew_b", "crew_c"):
+        conn.execute(f"create table {t} (id bigint primary key, crew_id bigint not null); "
+                     f"alter table {t} enable row level security; "
+                     f"create policy crew_read on {t} for select to authenticated using (crew_id > 0); "
+                     f"grant select on {t} to authenticated")
+    try:
+        out = tmp_path / "folded.json"
+        assert main(["import", "--dsn", dsn, "--fold", "--out", str(out)]) == 0
+        err = capsys.readouterr().err
+        assert "is the same on 3 tables and is written once, applying to every governed table with column " \
+               "crew_id of type bigint" in err, err
+        spec = json.loads(out.read_text())
+        folded = [r for r in spec["rules"] if r.get("applies_to") == {"has_column": ["crew_id", "bigint"]}]
+        assert len(folded) == 1 and not any(r.get("table", "").startswith("crew_") for r in spec["rules"])
+        assert main(["check", str(out)]) == 0
+        checked = check_spec(Spec.model_validate(spec))
+        assert sorted(r.table for r in checked.expansions(folded[0]["id"])) == ["crew_a", "crew_b", "crew_c"]
+    finally:
+        conn.execute("drop table crew_a, crew_b, crew_c")
+
+
 def test_import_cli_with_observe_and_generate_from_the_skeleton(starter, tmp_path, capsys, monkeypatch):
     _, dsn = starter
     out = tmp_path / "skeleton.json"
