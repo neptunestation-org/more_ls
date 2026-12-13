@@ -414,6 +414,8 @@ def test_claim_an_email_suffix_in_an_opaque_block_lists_the_auth_settings():
         "nobody can get a session with an address they do not own, which the identity service's settings decide, "
         "not the database; verify: email confirmation is required")
     assert "secure email change is on" in fs[0].message
+    assert fs[0].message.endswith(".  MLS does not read those settings or query the service's accounts and "
+                                  "sessions: check them by hand, in the service's settings")
 
 
 def test_claim_user_metadata_is_client_controlled_and_comes_first():

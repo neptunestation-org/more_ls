@@ -629,7 +629,9 @@ def claims(spec: Spec) -> list[Finding]:
         else:
             msg = (f"{head}: sound only if nobody can get a session with an address they do not own, which "
                    f"the identity service's settings decide, not the database; verify: "
-                   + "; ".join(checklist))
+                   + "; ".join(checklist)
+                   + ".  MLS does not read those settings or query the service's accounts and sessions: "
+                     "check them by hand, in the service's settings")
         out.append((level != "client", Finding("claim", "" if len(tables) > 1 else next(iter(tables)), msg, ids,
                                                level="unconditional" if level == "client" else "conditional")))
     return [f for _, f in sorted(out, key=lambda x: x[0])]

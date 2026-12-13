@@ -3145,3 +3145,11 @@ suggest a no_access whose exceptions include an every-row case (the baseline is 
 against the next change).
 - *Tests:* `tests/test_suggest.py::test_status_does_not_count_a_baseline_as_proved`,
   `test_strict_no_access_is_refuted_where_the_role_reaches`, `test_cli`.
+
+**D150. The `claim` finding says MLS does not probe the identity service (#161).**  The probe of
+`auth.users` and `auth.sessions` asked for in #155 was declined (one platform, personal data, a
+snapshot that sign-out empties), but the `claim` finding's checklist left a reader looking for a
+command that runs it.  The finding now ends by saying MLS neither reads the settings nor queries the
+service's accounts and sessions, so the checklist is checked by hand in the service's settings.
+#161 is closed as a duplicate of #155.
+- *Tests:* `tests/props/test_lint.py::test_claim_an_email_suffix_in_an_opaque_block_lists_the_auth_settings`.
