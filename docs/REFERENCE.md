@@ -989,7 +989,11 @@ plain-English sentence a reviewer approves.  `mls prove` expands each property i
 obligations and reports each as PROVED, REFUTED (with a counterexample scenario) or UNKNOWN
 (solver timeout).  A property's verdict is REFUTED if any obligation is, else UNKNOWN if any
 is, else PROVED; a PROVED property whose proof depends on an opaque block is marked
-`conditional on`.
+`conditional on`.  `"baseline": true` (terse: `baseline` before `description`) marks a property
+recorded from the rules as they stood, which `mls suggest` writes: it is proved like any other and
+refutes a later change, but it is true by construction, so the report counts it apart (`3 proved (2
+of them baselines, ...)`, `### S1 (no_access, baseline): PROVED`), the English begins *(Baseline,
+recorded from today's rules.)*, and `mls status` does not count it as a proof about a table.
 
 Assumptions shared by every obligation: stored rows satisfy every check, inclusion (except a
 deferred one) and hierarchy invariant; context values are not NULL; the identity adapter's assumption.
@@ -1140,7 +1144,7 @@ this bounds the rows, so a default grant with a `true` policy breaks this one.  
 be declared and not a platform's service roles, and a role a table assumes bypasses its
 policies (an `owner` or `bypassrls` assumption) must have that table excepted for every command.
 `mls suggest` writes one for each role whose sessions never have a context value, excepting what
-it reaches today.
+it reaches today, as a baseline (§12).
 
 ## 13. Renderings: English and terse
 
@@ -1513,6 +1517,7 @@ spec, in declaration order, `<table>: <status> (<detail>)`:
 | `refuted` | a property that mentions the table is not proved | the property ids |
 | `opaque` | every proof about the table holds, but one is conditional on an opaque block, or a rule on the table reads one | the block names |
 | `unproved` | governed, and no property mentions it | |
+| `baseline` | every property that mentions the table is proved, but each is a baseline (§12): it records what the table allows today, not that it is right | `only baseline properties: S1, S2`, and `; anon excepted: it reaches this table today` when a baseline `no_access` excepts a role on it |
 | `proved` | every property that mentions the table is proved unconditionally | the property ids |
 
 A property *mentions* the tables it names (`table`, an invariant's rules); `least_privilege`
@@ -1523,7 +1528,7 @@ The last line is a count per status, then `; <n> bypassed (see mls drift)` when 
 has an unassumed path.  `--json` prints `{"ok", "tables": [{"table", "status", "detail",
 "opaques", "properties", "bypass", "trusted"}]}`.  Exit 2 when a table is `refuted` or, with
 `--dsn`, a governed table is missing, has RLS disabled or has an unassumed bypass path;
-`opaque`, `unproved` and observed or unmentioned tables are information, exit 0.
+`opaque`, `unproved`, `baseline` and observed or unmentioned tables are information, exit 0.
 
 ### `mls roles SPEC [--role R] [--json]`
 
@@ -1544,7 +1549,7 @@ first one line per table that role reaches, each command with how:
 finding asks the solver what a role without a current user reaches, and properties decide the
 rest.  Exit 0; 1 if the spec does not check or `--role` names no role of the spec.
 
-### `mls suggest SPEC [--out FILE] [--timeout SECONDS] [--json]`
+### `mls suggest SPEC [--out FILE] [--strict] [--timeout SECONDS] [--json]`
 
 Starter properties for a spec (`src/mls/suggest.py`), printed as terse property lines, or with
 `--out` written with the spec (the extension picks the syntax), or with `--json` as
@@ -1552,12 +1557,16 @@ Starter properties for a spec (`src/mls/suggest.py`), printed as terse property 
 
 | Suggested | When | Holds today? |
 |---|---|---|
-| `no_access` | for each role whose sessions never have any context value, unless a `no_access` names it; `except` lists exactly the table commands the lint's `exposure` question finds it reaches | yes: a later change that opens another table to the role refutes it |
-| `least_privilege` | unless the spec has one; `allowed` is the grants the spec derives for every role but the service roles | yes: a widened grant refutes it |
+| `no_access` | for each role whose sessions never have any context value, unless a `no_access` names it; `except` lists exactly the table commands the lint's `exposure` question finds it reaches; a baseline | yes: a later change that opens another table to the role refutes it |
+| `least_privilege` | unless the spec has one; `allowed` is the grants the spec derives for every role but the service roles; a baseline | yes: a widened grant refutes it |
 | `tenant_isolation` | for select on each table, without one already, whose permissive select policies read a membership of a context value by a column of the table (`member_of(@uid, team_id)`): the first such | not always: a refutation is a row some role reads outside its tenant, which is what to review |
 
-Each suggestion is checked together with the spec; one the checker refuses is left out, with a
-`note:` on stderr saying why.  Review them like any property: the description is a draft, and
+Every exception a baseline `no_access` makes is a `note:` on stderr, every-row ones first, naming
+the rules that force it: `S1 excepts anon on docs (select): it reaches every row through R7;
+tighten the rules, or keep the exception if it is meant`.  `--strict` writes `no_access` without
+exceptions and not as a baseline, so it is refuted, with a counterexample, wherever the role reaches
+rows today.  Each suggestion is checked together with the spec; one the checker refuses is left
+out, with a `note:` on stderr saying why.  Review them like any property: the description is a draft, and
 the `no_access` exceptions are today's access, which you may want narrower.  Exit 0; 1 if the
 spec does not check.
 

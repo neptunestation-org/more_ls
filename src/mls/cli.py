@@ -423,7 +423,7 @@ def cmd_suggest(a) -> int:
     except SpecError as e:
         _print_errors(e, a.json)
         return 1
-    props, notes = suggest(spec, raw, timeout_ms=a.timeout * 1000)
+    props, notes = suggest(spec, raw, timeout_ms=a.timeout * 1000, strict=a.strict)
     if a.json:
         print(json.dumps({"properties": props, "notes": notes}, indent=1))
         return 0
@@ -769,6 +769,8 @@ def main(argv: list[str] | None = None) -> int:
                                        "reads a membership")
     p.add_argument("spec")
     p.add_argument("--out", help="write the spec with the suggestions appended (.mls terse, else JSON)")
+    p.add_argument("--strict", action="store_true",
+                   help="no_access without exceptions (refuted where the role reaches rows today), not a baseline")
     p.add_argument("--timeout", type=int, default=20, help="per-question solver timeout in seconds")
     p.add_argument("--json", action="store_true")
     p.set_defaults(fn=cmd_suggest)

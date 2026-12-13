@@ -4,7 +4,9 @@ Per table: `ungoverned` (no row-level security: an `observed` table, a table the
 mention, or with `--dsn` a governed table that is missing or has RLS disabled), `refuted` (a
 property about the table does not hold), `opaque` (governed, every proof about it holds, but
 some proof is conditional on an opaque block or a rule on it reads one), `unproved` (governed,
-no property mentions it) or `proved`.  This is the red / yellow / green of the pg_more_ls
+no property mentions it), `baseline` (governed, every property about it holds, but each one is a
+baseline: recorded from today's rules, so it says what the table allows today, not that it is
+right) or `proved`.  This is the red / yellow / green of the pg_more_ls
 schema overlay as data; the proofs come from `props.runner.run_all`, the live facts from
 `pg.catalog.snapshot`.  With `--dsn` a governed table's bypass paths (D54, `pg.catalog.bypass_paths`)
 are listed on it: one the table does not assume fails the command whatever the proofs say (an app
@@ -18,7 +20,7 @@ from mls.props.obligations import obligations_for
 from mls.props.runner import PropertyResult
 from mls.spec.model import (InvariantPreserved, LeastPrivilege, MonotoneIn, NoAccess, Property, Spec)
 
-STATUSES = ("ungoverned", "refuted", "opaque", "unproved", "proved")
+STATUSES = ("ungoverned", "refuted", "opaque", "unproved", "baseline", "proved")
 
 
 @dataclass
@@ -126,6 +128,12 @@ def table_statuses(spec: Spec, results: list[PropertyResult], snapshot: dict | N
             out.append(TableStatus(name, "opaque", "conditional on " + ", ".join(opaques), opaques, mentions))
         elif not mentions:
             out.append(TableStatus(name, "unproved", "no property mentions it"))
+        elif all(props[m].baseline for m in mentions):
+            excepted = sorted({r for m in mentions if isinstance(props[m], NoAccess) and name in props[m].except_
+                               for r in props[m].roles})
+            why = f"; {', '.join(excepted)} excepted: it reaches this table today" if excepted else ""
+            out.append(TableStatus(name, "baseline", f"only baseline properties: {', '.join(mentions)}{why}",
+                                   [], mentions))
         else:
             out.append(TableStatus(name, "proved", ", ".join(mentions), [], mentions))
     if snapshot is not None:

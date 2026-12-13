@@ -788,6 +788,9 @@ class Parser:
             a = self.name("a role")
             self.eat("|")
             p["roles"] = [a, self.name("a role")]
+        if self.at_word("baseline"):
+            self.advance()
+            p["baseline"] = True
         if self.at_word("description"):
             self.advance()
             p["description"] = self.string()

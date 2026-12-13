@@ -1347,13 +1347,17 @@ mls suggest spec.mls
 ```
 
 ```text
-S1 no_access anon except products[select] description 'anon reaches no table beyond what it reaches today'
-S2 least_privilege: anon products[select]; authenticated orders[select, insert]; authenticated products[select]
+S1 no_access anon except products[select] baseline description 'anon reaches no table beyond what it reaches today'
+S2 least_privilege: anon products[select]; authenticated orders[select, insert]; authenticated products[select] baseline description 'no role gets a privilege beyond what it has today'
 S3 tenant_isolation orders: team_id in member_of(@uid) for select description 'a user reads only the rows of orders whose team_id is theirs by member_of'
 ```
 
-The first two hold on the spec as it is, and refute any later change that widens access; read
-the exceptions, which are today's access, and narrow them where today is wrong.  A suggested
+The first two are *baselines*: recorded from the spec as it is, they hold by construction and
+refute any later change that widens access, but they do not say today's access is right, so `mls
+status` shows a table they alone cover as `baseline`, not `proved`.  Each exception is a note on
+stderr naming the rules that force it, every-row ones first: read them as a to-do list and narrow
+the rules where today is wrong.  `--strict` drafts `no_access` without exceptions instead, refuted
+wherever the role reaches rows, each counterexample a row to look at.  A suggested
 `tenant_isolation` may be refuted, and its counterexample is the row to look at.  `mls suggest
 --out spec.mls` writes the spec with them added.
 

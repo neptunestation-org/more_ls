@@ -128,7 +128,7 @@ def test_import_suggests_starter_properties(starter, tmp_path, capsys):
     capsys.readouterr()
     assert main(["prove", str(out)]) in (0, 2)
     report = capsys.readouterr().out
-    assert "(no_access): PROVED" in report and "(least_privilege): PROVED" in report, report
+    assert "(no_access, baseline): PROVED" in report and "(least_privilege, baseline): PROVED" in report, report
 
 
 def test_import_fold_writes_a_policy_repeated_on_tables_once(starter, tmp_path, capsys):

@@ -593,6 +593,9 @@ Rule = Annotated[
 class PropBase(Strict):
     id: str
     description: str | None = None
+    # #159: recorded from the spec as it stood (`mls suggest`): true by construction, so it guards
+    # against a change, and `status` does not count it as a proof about a table
+    baseline: bool = False
 
 
 class TenantIsolation(PropBase):

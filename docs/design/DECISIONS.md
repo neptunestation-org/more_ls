@@ -3126,3 +3126,22 @@ are not verdicts, a gate is the user's choice).  Exit 2 because `prove` and `dif
 "something to look at".
 - *Tests:* `tests/props/test_lint.py::test_an_unconditional_line_is_never_hidden_behind_opaque_ones`,
   `test_fail_on`.
+
+**D149. Baseline properties: recorded from today's rules, not counted as proofs (#159).**  On the
+1000-table replay, `import --suggest-properties` appended `no_access anon except <all it reaches>`
+and `least_privilege` with today's grants; both are true by construction, so `status` showed 694
+tables `proved`, including the four anon could read and write in full.  `PropBase.baseline` (terse
+`baseline` before `description`) marks a property recorded from the rules as they stood.  It proves
+like any other (it still refutes a widening change, which is its use), but the report counts it
+apart and tags its heading, the English says so, and `status` has a status `baseline` between
+`unproved` and `proved` for a table every property of which is a baseline, naming the roles a
+baseline `no_access` excepts there.  `suggest` marks `no_access` and `least_privilege` (not
+`tenant_isolation`, which may be refuted and is a real claim), and writes each exception as a note
+naming the rules that force it, every-row first: the exception list is the to-do list.  `suggest
+--strict` writes `no_access` with no exceptions and no baseline flag, refuted where the role
+reaches rows.  A flag on the property, not a separate section or template: it is still the same
+property, and a reviewer who accepts today's access can drop the flag.  Rejected: refusing to
+suggest a no_access whose exceptions include an every-row case (the baseline is still the guard
+against the next change).
+- *Tests:* `tests/test_suggest.py::test_status_does_not_count_a_baseline_as_proved`,
+  `test_strict_no_access_is_refuted_where_the_role_reaches`, `test_cli`.

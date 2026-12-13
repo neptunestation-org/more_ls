@@ -110,13 +110,15 @@ def to_markdown(spec: Spec, results: list[PropertyResult]) -> str:
     lines = ["# MLS proof report", ""]
     s = summary(results)
     cond = f" ({s['CONDITIONAL']} conditional on opaque blocks)" if s["CONDITIONAL"] else ""
-    lines.append(f"**{s['PROVED']} proved{cond}, {s['REFUTED']} refuted, {s['UNKNOWN']} unknown**")
+    base = sum(1 for r in results if r.baseline and r.verdict == "PROVED")
+    base = f" ({base} of them baselines, true of the rules they were recorded from)" if base else ""
+    lines.append(f"**{s['PROVED']} proved{cond}{base}, {s['REFUTED']} refuted, {s['UNKNOWN']} unknown**")
     lines += ["", "## Assumptions", ""]
     lines += [f"- {a}" for a in assumptions(spec, results)]
     lines += ["", "## Properties", ""]
     for r in results:
         desc = f" — {r.description}" if r.description else ""
-        lines.append(f"### {r.id} ({r.template}): {r.verdict}{desc}")
+        lines.append(f"### {r.id} ({r.template}{', baseline' if r.baseline else ''}): {r.verdict}{desc}")
         if r.conditional_on:
             lines.append(f"conditional on opaque blocks: {', '.join(r.conditional_on)}")
         lines.append("")

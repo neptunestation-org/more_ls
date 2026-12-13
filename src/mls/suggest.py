@@ -3,10 +3,12 @@
 
 - `no_access` for each role whose sessions never have a context value (a visitor with no current
   user), excepting exactly the table commands the lint's exposure question finds it reaches today:
-  it holds now, and a later change that opens another table to that role refutes it.  The lint's
-  `exposure` finding says which of today's exceptions reach every row.
+  it holds now, and a later change that opens another table to that role refutes it.  A baseline
+  (#159): `status` does not count it as a proof, and each exception is a note, every-row ones first,
+  so the list is a to-do list.  With `strict`, no exceptions and no baseline: refuted where the role
+  reaches rows, with a counterexample.
 - `least_privilege` with `allowed` set to the grants the spec derives today (`compile.column.privileges`),
-  so that a change that widens a grant refutes it; not when the spec has one (at most one).
+  so that a change that widens a grant refutes it; not when the spec has one (at most one).  A baseline.
 - `tenant_isolation` for select on each table whose select policies read a membership of the current
   user by a column of the table (`R(@uid, team_id)`): the first such relation and column.  This one
   may be refuted: then the proof report shows a row some role reads outside its tenant.
@@ -40,18 +42,38 @@ def _ids(spec: Spec):
             yield f"S{n}"
 
 
-def _no_access(spec: Spec, ids, timeout_ms: int) -> list[dict]:
+_HOW = {"every": "every row", "data": "rows by their own data", "opaque": "through an opaque block"}
+
+
+def _no_access(spec: Spec, ids, timeout_ms: int, strict: bool, todo: list[tuple[int, str]]) -> list[dict]:
+    """A baseline excepting what the role reaches today, each exception a to-do line in `todo`
+    (most serious first); with `strict`, no exceptions and no baseline: refuted where it reaches."""
     out = []
     have = {r for p in spec.properties if isinstance(p, NoAccess) for r in p.roles}
     for role in contextless_roles(spec):
         if role in have:
             continue
+        if strict:
+            out.append({"id": next(ids), "template": "no_access", "roles": [role],
+                        "description": f"{role} reaches no row of any table"})
+            continue
         exc: dict[str, list[str]] = {}
+        pid = next(ids)
         for t in spec.governed():
+            found: dict[str, tuple[list[str], set[str]]] = {}
             for cmd in COMMANDS:
-                if _exposure_case(spec, t, role, cmd, timeout_ms) is not None:
+                case = _exposure_case(spec, t, role, cmd, timeout_ms)
+                if case is not None:
                     exc.setdefault(t, []).append(cmd)
-        out.append({"id": next(ids), "template": "no_access", "roles": [role], "except": exc,
+                    kind, ps, _ = case
+                    found.setdefault(kind, ([], set()))[0].append(cmd)
+                    found[kind][1].update(p.id for p in ps)
+            for kind, (cmds, rules) in found.items():
+                todo.append((list(_HOW).index(kind),
+                             f"{pid} excepts {role} on {t} ({', '.join(cmds)}): it reaches {_HOW[kind]} through "
+                             f"{', '.join(sorted(rules)) or 'an opaque block'}; tighten the rules, or keep the "
+                             f"exception if it is meant"))
+        out.append({"id": pid, "template": "no_access", "roles": [role], "except": exc, "baseline": True,
                     "description": f"{role} reaches no table beyond what it reaches today"})
     return out
 
@@ -66,7 +88,7 @@ def _least_privilege(spec: Spec, ids) -> list[dict]:
     for (role, table), g in privileges(spec).items():
         if role in allowed and g:
             allowed[role][table] = [c for c in COMMANDS if c in g]
-    return [{"id": next(ids), "template": "least_privilege", "allowed": allowed,
+    return [{"id": next(ids), "template": "least_privilege", "allowed": allowed, "baseline": True,
              "description": "no role gets a privilege beyond what it has today"}]
 
 
@@ -99,15 +121,18 @@ def _tenant_isolation(spec: Spec, ids) -> list[dict]:
     return out
 
 
-def suggest(spec: Spec, raw: dict, timeout_ms: int = 20000) -> tuple[list[dict], list[str]]:
+def suggest(spec: Spec, raw: dict, timeout_ms: int = 20000, strict: bool = False) -> tuple[list[dict], list[str]]:
     """The suggested properties (JSON) for the checked `spec` whose source is `raw`, each one
-    checked with it, and a note per suggestion left out."""
+    checked with it, and the notes: one per exception a baseline `no_access` makes (every row
+    first), then one per suggestion left out."""
     from mls.spec import check_spec
 
     ids = _ids(spec)
-    candidates = _no_access(spec, ids, timeout_ms) + _least_privilege(spec, ids) + _tenant_isolation(spec, ids)
+    todo: list[tuple[int, str]] = []
+    candidates = (_no_access(spec, ids, timeout_ms, strict, todo) + _least_privilege(spec, ids)
+                  + _tenant_isolation(spec, ids))
     kept: list[dict] = []
-    notes: list[str] = []
+    notes: list[str] = [n for _, n in sorted(todo, key=lambda x: x[0])]
     for c in candidates:
         try:
             check_spec(Spec.model_validate({**raw, "properties": [*raw.get("properties", []), *kept, c]}))

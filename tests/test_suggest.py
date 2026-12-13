@@ -34,10 +34,13 @@ def run(d: dict) -> tuple[Spec, list[dict], list[str]]:
 
 def test_the_suggestions_and_their_verdicts():
     spec, props, notes = run(fixture())
-    assert notes == []
+    # each exception the baseline makes is a to-do line
+    assert notes == ["S1 excepts anon on docs (select): it reaches rows by their own data through X1; tighten the "
+                     "rules, or keep the exception if it is meant"]
     assert [(p["id"], p["template"]) for p in props] == [
         ("S1", "no_access"), ("S2", "least_privilege"), ("S3", "tenant_isolation")]
     assert props[0]["roles"] == ["anon"] and props[0]["except"] == {"docs": ["select"]}
+    assert props[0]["baseline"] and props[1]["baseline"] and "baseline" not in props[2]
     assert props[1]["allowed"]["anon"] == {"docs": ["select"]}
     assert props[2] | {"description": None} == {
         "id": "S3", "template": "tenant_isolation", "table": "docs", "column": "tenant_id", "relation": "member_of",
@@ -76,8 +79,8 @@ def test_cli(tmp_path, capsys):
     p.write_text(json.dumps(fixture()))
     assert main(["suggest", str(p)]) == 0
     out = capsys.readouterr().out.splitlines()
-    assert out[0] == "S1 no_access anon except docs[select] description 'anon reaches no table beyond what it " \
-                     "reaches today'"
+    assert out[0] == "S1 no_access anon except docs[select] baseline description 'anon reaches no table beyond " \
+                     "what it reaches today'"
     assert out[2].startswith("S3 tenant_isolation docs: tenant_id in member_of(@uid) for select")
     q = tmp_path / "s.mls"
     assert main(["suggest", str(p), "--out", str(q)]) == 0
@@ -85,3 +88,34 @@ def test_cli(tmp_path, capsys):
     assert main(["prove", str(q)]) == 2
     report = capsys.readouterr().out
     assert "### S3 (tenant_isolation): REFUTED" in report and "counterexample:" in report
+    assert "### S1 (no_access, baseline): PROVED" in report
+    assert "**2 proved (2 of them baselines, true of the rules they were recorded from), 1 refuted" in report
+
+
+def test_status_does_not_count_a_baseline_as_proved():
+    from mls.status import table_statuses
+
+    spec, props, _ = run(fixture())
+    spec = check_spec(Spec.model_validate({**fixture(), "properties": props[:2]}))
+    st = {s.table: s for s in table_statuses(spec, run_all(spec))}
+    assert st["docs"].status == "baseline"
+    assert st["docs"].detail == "only baseline properties: S1, S2; anon excepted: it reaches this table today"
+    assert st["memberships"].status == "baseline" and "excepted" not in st["memberships"].detail
+    # a property the user wrote proves the table
+    d = fixture()
+    d["properties"] = props[:2] + [{"id": "P", "template": "tenant_isolation", "table": "memberships",
+                                    "column": "tenant_id", "relation": "member_of", "key": {"ctx": "uid"},
+                                    "commands": ["select"]}]
+    spec = check_spec(Spec.model_validate(d))
+    st = {s.table: s for s in table_statuses(spec, run_all(spec))}
+    assert st["memberships"].status in ("proved", "refuted")
+
+
+def test_strict_no_access_is_refuted_where_the_role_reaches():
+    d = fixture()
+    spec = check_spec(Spec.model_validate(d))
+    props, notes = suggest(spec, d, strict=True)
+    assert props[0] == {"id": "S1", "template": "no_access", "roles": ["anon"],
+                        "description": "anon reaches no row of any table"} and notes == []
+    spec = check_spec(Spec.model_validate({**d, "properties": props}))
+    assert {r.id: r.verdict for r in run_all(spec)}["S1"] == "REFUTED"

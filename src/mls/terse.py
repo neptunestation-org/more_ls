@@ -30,7 +30,7 @@ approval artifact (D10, D33).  The grammar:
                   `when` pred)
     selector   := 'has_column' '(' COL [TYPE] ')' | 'named' '(' names ')' | 'tagged' '(' NAME ')' | 'all'
                 | 'and' '(' selector (',' selector)* ')' | 'or' '(' selector (',' selector)* ')'
-    property   := ID TEMPLATE [table role command which]: ... ['description' STRING]
+    property   := ID TEMPLATE [table role command which]: ... ['baseline'] ['description' STRING]
     term       := column | old.column | new.column | char_length(column) | lower(column) | @context | 'text' | 123 | true | false
     atom       := term op term | term in (const, ...) | term is null | relation(key, value) | relation(key, _) | relation(value)
                 | 'label' = any(column)                          (a constant label among an array column's elements)
@@ -61,7 +61,7 @@ OR, AND, NOT, ATOM = 1, 2, 3, 4
 
 RESERVED = frozenset("""
 mls comment identity roles enum table relation hierarchy opaque rules properties
-on applies_to from requirement description using check for max min on_delete restrict cascade set_null deferred max_depth where when
+on applies_to from requirement baseline description using check for max min on_delete restrict cascade set_null deferred max_depth where when
 and or not is null true false in in_group now_between old new
 primary_key unique tags assume composite sql relations has_column named tagged all
 owned adopted observed select insert update delete permissive restrictive read write
@@ -304,6 +304,7 @@ def prop(p: Property) -> str:
         s = f"{pid} no_access {', '.join(ident(r) for r in p.roles)}" + (f" except {', '.join(exc)}" if exc else "")
     else:
         raise TypeError(p)
+    s += " baseline" if p.baseline else ""
     return s + (f" description {string(p.description)}" if p.description is not None else "")
 
 

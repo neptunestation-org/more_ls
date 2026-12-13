@@ -28,6 +28,7 @@ class PropertyResult:
     verdict: str
     obligations: list[ObligationResult]
     conditional_on: list[str]
+    baseline: bool = False  # #159: recorded from today's rules (true by construction)
 
 
 def occurring_opaques(ob: Obligation) -> list[str]:
@@ -97,7 +98,7 @@ def run_property(spec: Spec, prop: Property, timeout_ms: int = 20000, keep_smt: 
     else:
         verdict = "PROVED"
     deps = sorted({d for r in results for d in r.opaque_deps})
-    return PropertyResult(prop.id, prop.template, prop.description, verdict, results, deps)
+    return PropertyResult(prop.id, prop.template, prop.description, verdict, results, deps, prop.baseline)
 
 
 def run_all(spec: Spec, timeout_ms: int = 20000, keep_smt: bool = False) -> list[PropertyResult]:

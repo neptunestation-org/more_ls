@@ -188,6 +188,12 @@ def policy(spec: Spec, p: PolicyRule) -> str:
 
 
 def prop(spec: Spec, p: Property) -> str:
+    """The property in English; a baseline says it was recorded from the rules as they stood."""
+    text = _prop(spec, p)
+    return f"(Baseline, recorded from today's rules.) {text}" if p.baseline else text
+
+
+def _prop(spec: Spec, p: Property) -> str:
     if isinstance(p, TenantIsolation):
         cmds = _or([VERB[c] for c in p.commands])
         return (f"Any row of {p.table} a user can {cmds} has {_a(p.column)} among "
