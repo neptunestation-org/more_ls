@@ -53,13 +53,44 @@ def test_what_is_not_folded():
     d["rules"] += [rule("T1", "docs"), rule("T2", "files")]
     d["properties"].append({"id": "PI", "template": "invariant_preserved", "invariants": [{"rule": "T1"}]})
     assert fold(d)[0]["rules"] == d["rules"]
-    # an opaque block another rule also reads stays
+    # a block read by a rule on another table stays the table's own, and the rules reading it stay
     d = base()
     d["opaques"] = {f"g_{t}": {"table": t, "columns": ["tenant_id"], "sql": "tenant_id < 9"} for t in ("docs", "files")}
     d["rules"] += [rule("T1", "docs", {"opaque": "g_docs"}), rule("T2", "files", {"opaque": "g_files"}),
-                   {**rule("T3", "docs", {"opaque": "g_docs"}), "name": "other", "command": "delete"}]
+                   {**rule("T3", "admins", {"and": [{"opaque": "g_docs"}, {"opaque": "g_files"}]}), "name": "x"}]
     out, _ = fold(d)
     assert out == d
+
+
+def test_a_block_several_rules_read_folds():
+    """#162: import splits one policy into a rule per role and per command, all reading the table's
+    block, and names each table's block apart (`<table>_<policy>`, cut to 63 bytes at a different
+    point per table).  The blocks are the same by content, so they become one for each table, and
+    each (role, command) folds into one rule."""
+    d = base()
+    d["opaques"] = {}
+    long = "team_access_for_members_or_staff__fixed__using"
+    tables = ["memberships", "admins", "docs", "files"]
+    for i, t in enumerate(tables):
+        name = long if i == 0 else f"{t}_{long}"[:51]
+        d["opaques"][name] = {"table": t, "columns": ["tenant_id"], "sql": "is_member(tenant_id)"}
+        for role in ("authenticated", "anon"):
+            for cmd in ("select", "delete"):
+                d["rules"].append({**rule(f"T{i}{role[:2]}{cmd[:2]}", t, {"opaque": name}),
+                                   "name": f"team_access_{cmd}_{role}", "role": role, "command": cmd})
+    d["roles"].append("anon")
+    for cv in d["identity"]["context"].values():
+        cv["unset_for"] = ["anon"]
+    out, notes = fold(d)
+    from mls.spec.fold import _expanded
+    # the same rules, blocks compared by content
+    assert _expanded(check_spec(Spec.model_validate(out))) == _expanded(check_spec(Spec.model_validate(d)))
+    folded = [r for r in out["rules"] if "applies_to" in r]
+    assert len(folded) == 4 and all(r["applies_to"] == {"has_column": ["tenant_id", "int"]} for r in folded)
+    assert out["opaques"] == {"team_access_for_members_or_staff_fixed_using": {
+        "columns": ["tenant_id"], "sql": "is_member(tenant_id)"}}
+    assert notes[0].startswith("rule T0ause (policy team_access_select_authenticated) is the same on 4 tables")
+    assert fold(out) == (out, [])
 
 
 def tenant_tables(d: dict, n: int, deviant: int = 0) -> dict:

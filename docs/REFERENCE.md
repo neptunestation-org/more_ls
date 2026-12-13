@@ -1631,8 +1631,10 @@ tables with that column of that type are exactly those tables, else `named [..]`
 names the tables that have the column but another rule: the deviations to look at.  The rule keeps
 the first table's rule id, and the checker expands it back into the same rules, ids `<id>.<table>`;
 the fold is checked by comparing the expansions, opaque blocks by content.  A note says what each
-fold stands for.  Not folded: rules a property names by id, and rules whose opaque block another
-rule also reads.  `mls diff` ties opaque blocks by name, so diff a folded spec against a folded one.  Exit 1 with the errors when no app role is found, the
+fold stands for.  Blocks with the same content on several tables become one block `on each` table
+first, in every rule reading them, whatever their names (a policy for several roles or commands is
+several rules reading one block), unless a rule on another table reads one.  Not folded: rules a
+property names by id, and rules reading a block that stays a single table's.  `mls diff` ties opaque blocks by name, so diff a folded spec against a folded one.  Exit 1 with the errors when no app role is found, the
 schema has no tables, `--observe` names a table the schema does not have, or `--observe` is
 given without `--policies discard`.
 

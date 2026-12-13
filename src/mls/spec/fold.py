@@ -11,8 +11,10 @@ does not read would match by coincidence, and a new table with it would take the
 `named [..]`; tables that have the rule's column but another rule are named in a note, as the ones
 to look at.
 
-Not folded: a rule a property names by id, a selector or expanded rule, and a rule whose opaque
-block another rule also reads.  The fold is checked: the folded spec's expansion must equal the
+Per-table opaque blocks with the same content on several tables become one block for each table
+first, renamed in every rule reading them (#162: a policy's block is read by one rule per role or
+command), when every reader is a plain rule on the block's table.  Not folded: a rule a property
+names by id, a selector or expanded rule, and a rule reading a block of its own table.  The fold is checked: the folded spec's expansion must equal the
 input's rules, table by table (opaque blocks compared by content), or the input is returned
 unchanged with a note."""
 from __future__ import annotations
@@ -117,49 +119,71 @@ def _block_name(names: list[str], tables: list[str], taken: set[str]) -> str:
     return name
 
 
+def _generic_blocks(raw: dict) -> dict[str, str]:
+    """Per-table opaque blocks with the same content on several tables, each to the name of one block
+    for each table (#162: a policy's block is read by several rules, one per role or command, and
+    each table's block has its own name).  A block qualifies when every rule reading it is a plain rule
+    on its own table: renaming it then changes no rule's meaning, only which predicate it names."""
+    opaques = raw.get("opaques", {})
+    ok = {n for n, o in opaques.items() if "table" in o}
+    for r in raw["rules"]:
+        for n in _refs(r, []):
+            if n in ok and ("applies_to" in r or "from" in r or r.get("table") != opaques[n]["table"]):
+                ok.discard(n)
+    content: dict[str, list[str]] = {}
+    for n in ok:
+        o = opaques[n]
+        content.setdefault(json.dumps({k: o.get(k, []) for k in ("columns", "context", "relations", "sql")},
+                                      sort_keys=True), []).append(n)
+    out: dict[str, str] = {}
+    taken = set(opaques)
+    for names in content.values():
+        names = sorted(names, key=list(opaques).index)
+        tables = [opaques[n]["table"] for n in names]
+        if len(set(tables)) < 2:
+            continue
+        gen = _block_name(names, tables, (taken - set(names)) | set(out.values()))
+        taken.add(gen)
+        out.update({n: gen for n in names})
+    return out
+
+
 def fold(raw: dict) -> tuple[dict, list[str]]:
     """The spec (JSON) with repeated rules folded into selector rules, and a note per fold and per
     deviation found."""
     from mls.spec import check_spec
 
     opaques = raw.get("opaques", {})
+    rename = _generic_blocks(raw)
+    new_opaques = {}
+    for n, o in opaques.items():
+        if n not in rename:
+            new_opaques[n] = o
+        elif rename[n] not in new_opaques:
+            new_opaques[rename[n]] = {k: v for k, v in o.items() if k != "table"}
+    rules = [_rename(r, rename) for r in raw["rules"]]
     named = {ref.get("rule") for p in raw.get("properties", []) if p.get("template") == "invariant_preserved"
              for ref in p.get("invariants", [])}
-    readers = Counter(n for r in raw["rules"] for n in set(_refs(r, [])))
     groups: dict[str, list[int]] = {}
-    for i, r in enumerate(raw["rules"]):
+    for i, r in enumerate(rules):
         if "table" not in r or "applies_to" in r or "from" in r or r["id"] in named:
             continue
-        refs = _refs(r, [])
-        if any(readers[n] > 1 or n not in opaques or "table" not in opaques[n] for n in refs):
-            continue  # a block shared with another rule, or already one for each table
-        groups.setdefault(_key(r, opaques), []).append(i)
+        if any(n not in new_opaques or "table" in new_opaques[n] for n in _refs(r, [])):
+            continue  # a block of its own table: the rule is not the same on another table
+        groups.setdefault(_key(r, new_opaques), []).append(i)
     notes: list[str] = []
     drop: set[int] = set()
     replace: dict[int, dict] = {}
-    new_opaques = {n: o for n, o in opaques.items()}
-    taken = set(opaques)
     for k, idx in groups.items():
-        tables = [raw["rules"][i]["table"] for i in idx]
+        tables = [rules[i]["table"] for i in idx]
         if len(idx) < 2 or len(set(tables)) < len(tables):
             continue
-        first = raw["rules"][idx[0]]
+        first = rules[idx[0]]
         rule = {k2: v for k2, v in first.items() if k2 != "table"}
-        if any(raw["rules"][i]["name"] != first["name"] for i in idx):
+        if any(rules[i]["name"] != first["name"] for i in idx):
             rule["name"] = _sub_table(first["name"], first["table"])
-        # the opaque blocks become one for each table
-        blocks = [_refs(raw["rules"][i], []) for i in idx]
-        rename: dict[str, str] = {}
-        for pos, name in enumerate(blocks[0]):
-            names = [b[pos] for b in blocks]
-            gen = _block_name(names, tables, taken)
-            taken.add(gen)
-            new_opaques[gen] = {k2: v for k2, v in opaques[name].items() if k2 != "table"}
-            for n in names:
-                new_opaques.pop(n, None)
-            rename[name] = gen
-        rule = _rename(rule, rename)
-        sel, others = _selector(raw, tables, _cols(_deref(first, opaques), []))
+        blocks = list(dict.fromkeys(_refs(first, [])))
+        sel, others = _selector(raw, tables, _cols(_deref(first, new_opaques), []))
         rule["applies_to"] = sel
         replace[idx[0]] = rule
         drop.update(idx[1:])
@@ -167,9 +191,9 @@ def fold(raw: dict) -> tuple[dict, list[str]]:
                if "has_column" in sel else "the tables it names")
         notes.append(f"rule {first['id']} ({first.get('kind')} {rule['name']}) is the same on {len(idx)} tables "
                      f"and is written once, applying to {how}"
-                     + (f", with opaque block{'s' if len(rename) > 1 else ''} {', '.join(rename.values())} for each "
-                        f"table" if rename else "")
-                     + f"; it stands for {', '.join(raw['rules'][i]['id'] for i in idx)}")
+                     + (f", with opaque block{'s' if len(blocks) > 1 else ''} {', '.join(blocks)} for each "
+                        f"table" if blocks else "")
+                     + f"; it stands for {', '.join(rules[i]['id'] for i in idx)}")
         if others:
             shown = ", ".join(others[:10]) + (f" and {len(others) - 10} more" if len(others) > 10 else "")
             notes.append(f"rule {first['id']}: table{'s' if len(others) > 1 else ''} {shown} "
@@ -178,7 +202,7 @@ def fold(raw: dict) -> tuple[dict, list[str]]:
     if not replace:
         return raw, notes
     out = dict(raw)
-    out["rules"] = [replace.get(i, r) for i, r in enumerate(raw["rules"]) if i not in drop]
+    out["rules"] = [replace.get(i, r) for i, r in enumerate(rules) if i not in drop]
     if new_opaques or "opaques" in raw:
         out["opaques"] = new_opaques
     try:

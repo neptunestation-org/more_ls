@@ -155,6 +155,8 @@ union member the renderer does not cover.
   `{table}`), notes deviations; `explain --grouped` folds first; fixture `specs.each_opaque_spec`.
 - D152 (#164): `suggest --strict` replaces a baseline `no_access` with exceptions under its id (`cmd_suggest` replaces
   by id, "N appended, 1 replaced"); a suggestion the spec already makes is a note naming the property.
+- D153 (#162): fold first makes per-table blocks of equal content one `on each` block (`fold._generic_blocks`, unless a
+  rule on another table reads one), so rules sharing a block (one per role/command) fold.
 - D59: enum columns (`Spec.enums`, `Column.enum`; adopted tables only) compare with their labels
   by `=`/`<>`/`in`; the proofs add `obligations.enum_row_axioms` (Lean: known gap); the harness and
   drift's shadow create the types (`compile/sql.py:enum_ddl`), `sql_type(col)` is a column's SQL

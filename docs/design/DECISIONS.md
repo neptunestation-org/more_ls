@@ -3191,3 +3191,19 @@ it`), with the hint to use `--strict` when it is a baseline with exceptions.  Ke
 `no_access` beside the baseline) was the other option; it leaves two properties on one role, one
 proved and one refuted, which reads as a contradiction.
 - *Tests:* `tests/test_suggest.py::test_strict_replaces_a_baseline`, `test_nothing_is_suggested_twice`.
+
+**D153. Fold makes same-content blocks one block for each table before grouping rules (#162).**  On
+v0.4.0 the 1000-table replay still folded almost nothing: D151 left a rule alone when its opaque
+block was read by another rule as well, and import splits one policy into a rule per role (`to anon,
+authenticated`) and per command (a `for all` narrowed to the grants), all reading the table's one
+block.  The issue suspected the block names (`<table>_<policy>` cut to 63 bytes at a different point
+per table), but the fold already compared blocks by content; the shared reader was the cause.  Fold
+now first replaces per-table blocks of identical content (columns, context, relations, SQL) on two or
+more tables with one block `on each` table, renamed in every rule that reads them, then groups rules
+as before; a block stays a table's own when some rule on another table reads it (renaming it would
+change which predicate that rule names).  Identifying two identical blocks on one table is sound: the
+same SQL on the same row is the same value.  The expansion check (content, not names) still guards
+the result.  The generic block takes its name from the first table's block with the table's name
+removed.
+- *Tests:* `tests/spec/test_fold.py::test_a_block_several_rules_read_folds` (two roles × two
+  commands × four tables, names truncated per table), `test_what_is_not_folded`.
