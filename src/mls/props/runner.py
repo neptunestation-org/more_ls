@@ -18,6 +18,10 @@ class ObligationResult:
     example: Scenario | None = None   # a witness obligation's model: a row the property admits
     opaque_deps: list[str] = field(default_factory=list)
     smtlib: str = ""
+    # #163: a REFUTED obligation's level, as lint's (LEVELS): every case it speaks of is a
+    # counterexample ("unconditional"), the counterexample needs an opaque block to return true
+    # ("opaque"), or it holds for some rows by their data ("conditional")
+    level: str | None = None
 
 
 @dataclass
@@ -43,7 +47,7 @@ def occurring_opaques(ob: Obligation) -> list[str]:
             collect(t, vars, funs)
     names = set(vars) | set(funs)
     return sorted(d for d in ob.opaque_deps()
-                  if any(n.startswith((f"opaque.{d}.", f"opaque.{d}@")) for n in names))
+                  if any(n.startswith((f"opaque.{d}.", f"opaque.{d}@", f"opaque.{d}%")) for n in names))
 
 
 def run_obligation(spec: Spec, ob: Obligation, timeout_ms: int = 20000, keep_smt: bool = False) -> ObligationResult:
@@ -85,12 +89,50 @@ def needed_opaques(spec: Spec, prop: Property, name: str, deps: list[str], timeo
     return needed
 
 
+LEVELS = ("unconditional", "conditional", "opaque")
+
+
+def refutation_levels(spec: Spec, prop: Property, obs: list[Obligation], results: list[ObligationResult],
+                      timeout_ms: int) -> None:
+    """Set each REFUTED result's level (#163).  Unconditional: the assumptions imply the goal's
+    negation, or with goal FALSE the background implies the obligation's `claims`, so every case the
+    obligation speaks of is a counterexample (a propositional or witness
+    refutation is a plain fact, so unconditional too).  Opaque: the obligation is proved once no
+    opaque block may be TRUE (`tvl.unknown_opaques`), so the counterexample needs a block to admit
+    what its SQL may well refuse.  Else conditional: some rows, by their own data."""
+    from mls.logic.term import FALSE, and_, not_
+    from mls.logic.tvl import unknown_opaques
+
+    todo = [(ob, r) for ob, r in zip(obs, results) if r.verdict == "REFUTED"]
+    redo: dict[str, Obligation] = {}
+    if any(r.opaque_deps and not (ob.propositional or ob.witness) for ob, r in todo):
+        with unknown_opaques():  # once for the property: obligations are rebuilt with no block TRUE
+            redo = {o.name: o for o in obligations_for(spec, prop)}
+    def every_case(ob: Obligation) -> bool:
+        if ob.propositional or ob.witness:
+            return True
+        if ob.claims:  # goal FALSE: the background implies the access asked about
+            ids = {id(c) for c in ob.claims}
+            return solve([a for a in ob.assumptions if id(a) not in ids], and_(*ob.claims), timeout_ms).proved
+        return ob.goal is not FALSE and solve(ob.assumptions, not_(ob.goal), timeout_ms).proved
+
+    for ob, r in todo:
+        if every_case(ob):
+            r.level = "unconditional"
+        elif r.opaque_deps and ob.name in redo and solve(redo[ob.name].assumptions, redo[ob.name].goal,
+                                                          timeout_ms).proved:
+            r.level = "opaque"
+        else:
+            r.level = "conditional"
+
+
 def run_property(spec: Spec, prop: Property, timeout_ms: int = 20000, keep_smt: bool = False) -> PropertyResult:
     obs = obligations_for(spec, prop)
     results = [run_obligation(spec, ob, timeout_ms, keep_smt) for ob in obs]
     for ob, r in zip(obs, results):
         if r.verdict == "PROVED" and r.opaque_deps and not ob.witness and not ob.propositional:
             r.opaque_deps = needed_opaques(spec, prop, ob.name, r.opaque_deps, timeout_ms)
+    refutation_levels(spec, prop, obs, results, timeout_ms)
     if any(r.verdict == "REFUTED" for r in results):
         verdict = "REFUTED"
     elif any(r.verdict == "UNKNOWN" for r in results):

@@ -3207,3 +3207,27 @@ the result.  The generic block takes its name from the first table's block with 
 removed.
 - *Tests:* `tests/spec/test_fold.py::test_a_block_several_rules_read_folds` (two roles × two
   commands × four tables, names truncated per table), `test_what_is_not_folded`.
+
+**D154. Refutations have levels; the report ranks and truncates them and groups assumptions; `prove
+--fail-on` (#163).**  A strict `no_access anon` on the 1000-table replay gave 1201 refutations, 7
+real (`using true`) and the rest resting on an opaque helper the prover leaves unconstrained, all
+alike, in table order, after 3430 lines of per-table assumptions.  D148 solved the same problem for
+lint.  Each REFUTED obligation now gets a level by re-solving (`runner.refutation_levels`), with the
+lint's names: `unconditional` when every case it speaks of is a counterexample: the assumptions
+imply the goal's negation, or, for an obligation whose goal is FALSE (no_access, role_separation),
+the background implies its `Obligation.claims` (the access asked about), which the obligation now
+names; `opaque` when the obligation is proved with every opaque block UNKNOWN (`tvl.unknown_opaques`,
+as the lint's exposure: no block literal is TRUE), so the counterexample needs a block to admit;
+else `conditional`.  Propositional and witness refutations are facts, so unconditional.  The
+obligations are rebuilt under `unknown_opaques` once per property, not per obligation.  A refutation
+that needs a block to be FALSE stays conditional: UNKNOWN does not admit either, so the re-solve
+still refutes; the opaque level claims only what it checks.  The report lists refuted obligations
+first by level with a count line, shows every unconditional one (up to 50) and five in all by
+default, and `--all` shows the rest; table assumptions shared by several tables are one line
+(`english.grouped_assumption_lines`, short by default).  `--fail-on refuted[:level]` mirrors
+lint's gate; UNKNOWN still fails, since nothing was shown.
+Found on the way: `occurring_opaques` matched a block's symbols by `opaque.<name>.` or `@`, and a
+block `on each` table (D151) is `opaque.<name>%<table>`, so a proof through one did not say it
+was conditional on it; the prefix now includes `%`.
+- *Tests:* `tests/props/test_report.py` (levels, order, counts, grouped assumptions, `--fail-on`,
+  JSON, the `on each` dependency).

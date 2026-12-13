@@ -157,6 +157,9 @@ union member the renderer does not cover.
   by id, "N appended, 1 replaced"); a suggestion the spec already makes is a note naming the property.
 - D153 (#162): fold first makes per-table blocks of equal content one `on each` block (`fold._generic_blocks`, unless a
   rule on another table reads one), so rules sharing a block (one per role/command) fold.
+- D154 (#163): REFUTED obligations get `level` (`runner.refutation_levels`: negated goal or `Obligation.claims` implied =
+  unconditional, proved under `unknown_opaques` = opaque); report ranks/truncates them (`report.shown`, `--all`), groups
+  table assumptions (`english.grouped_assumption_lines`); `prove --fail-on refuted[:level]`; `on each` symbols `opaque.<n>%`.
 - D59: enum columns (`Spec.enums`, `Column.enum`; adopted tables only) compare with their labels
   by `=`/`<>`/`in`; the proofs add `obligations.enum_row_axioms` (Lean: known gap); the harness and
   drift's shadow create the types (`compile/sql.py:enum_ddl`), `sql_type(col)` is a column's SQL

@@ -996,6 +996,17 @@ refutes a later change, but it is true by construction, so the report counts it 
 of them baselines, ...)`, `### S1 (no_access, baseline): PROVED`), the English begins *(Baseline,
 recorded from today's rules.)*, and `mls status` does not count it as a proof about a table.
 
+Each REFUTED obligation has a level, as the lint's findings do: `unconditional` when every case it
+speaks of is a counterexample (`select on docs as anon` where a policy is `using true`; a refuted
+grant or a property no row can meet is unconditional too), `opaque` when it is proved once no opaque
+block may return true, so its counterexample needs a block to admit what its SQL may well refuse,
+and `conditional` otherwise (some rows, by their own data).  The report lists a property's refuted
+obligations first, by level, labelled when there are several (`- REFUTED (unconditional): ...`),
+with a line counting them per level; by default it shows every unconditional one (up to fifty) and up
+to five in all, then `- and 1194 more refuted (2 conditional, 1192 opaque; mls prove --all lists
+them)`.  A table assumption several tables share is one line, its tables a count and the first five
+(`--all` names every one).
+
 Assumptions shared by every obligation: stored rows satisfy every check, inclusion (except a
 deferred one) and hierarchy invariant; context values are not NULL; the identity adapter's assumption.
 
@@ -1367,13 +1378,18 @@ assumption to add); no app role may be able to become a role with `BYPASSRLS` or
 and no inclusion may close a cycle with the database's own foreign keys
 (§11.3).
 
-### `mls prove SPEC [--format md|json] [--out FILE] [--timeout SECONDS]`
+### `mls prove SPEC [--format md|json] [--out FILE] [--timeout SECONDS] [--all] [--fail-on refuted[:LEVEL]]...`
 
 The proof report (§12).  `--timeout` is per obligation, default 20; a timed-out obligation is
-UNKNOWN.  JSON shape: `{"assumptions": [str], "summary": {"PROVED", "REFUTED", "UNKNOWN",
-"CONDITIONAL"}, "properties": [{"id", "template", "description", "verdict", "conditional_on",
-"obligations": [{"name", "verdict", "message", "scenario", "opaque_deps"}]}]}`.  Exit 2 if
-any property is REFUTED or UNKNOWN, else 0.
+UNKNOWN.  `--all` lists every refuted obligation and every table an assumption names.  JSON shape:
+`{"assumptions": [str], "summary": {"PROVED", "REFUTED", "UNKNOWN", "CONDITIONAL"}, "properties":
+[{"id", "template", "description", "verdict", "conditional_on", "obligations": [{"name", "verdict",
+"level", "message", "scenario", "opaque_deps"}]}]}`, obligations in the report's order (`level` on
+refuted ones only; the JSON lists every obligation).  Exit 2 if any property is REFUTED or UNKNOWN,
+else 0.  With `--fail-on refuted:unconditional` (or `refuted:conditional`, `refuted:opaque`,
+`refuted`; repeatable), exit 2 only when a refutation at that level or above is found or a verdict
+is UNKNOWN, with a count on stderr, else 0: a CI gate that ignores refutations resting on opaque
+blocks.
 
 ### `mls compile SPEC [--out FILE] [--schema NAME]`
 

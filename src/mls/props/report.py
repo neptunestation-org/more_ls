@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 from mls import english
 from mls.identity import get_adapter
-from mls.props.runner import PropertyResult
+from mls.props.runner import LEVELS, PropertyResult
 from mls.spec.model import Spec
 
 PG_VERSIONS = "PostgreSQL 15, 16, 17, 18"
@@ -27,13 +27,57 @@ def opaque_lines(spec: Spec, names: list[str]) -> list[str]:
     return out
 
 
+SHOWN = 5        # refuted obligations a property shows by default, unconditional ones aside
+UNCAPPED = 50    # unconditional refutations a property shows by default, at most
+
+
+def ranked(r: PropertyResult) -> list:
+    """The obligations in report order (#163): refuted ones first, by level, then the rest as built."""
+    return sorted(r.obligations, key=lambda o: (0, LEVELS.index(o.level)) if o.verdict == "REFUTED" and o.level
+                  else (1 if o.verdict == "REFUTED" else 2, 0))
+
+
+def shown(r: PropertyResult, every: bool = False) -> tuple[list, dict[str, int]]:
+    """The obligations the report lists, and per level the refuted ones it leaves out: by default
+    every unconditional refutation (up to UNCAPPED), then the next ones up to SHOWN refutations."""
+    obs = ranked(r)
+    if every:
+        return obs, {}
+    out, hidden, n = [], {}, 0
+    for o in obs:
+        if o.verdict != "REFUTED":
+            out.append(o)
+        elif (o.level == "unconditional" and n < UNCAPPED) or n < SHOWN:
+            out.append(o)
+            n += 1
+        else:
+            hidden[o.level or "conditional"] = hidden.get(o.level or "conditional", 0) + 1
+    return out, hidden
+
+
+def fails(results: list[PropertyResult], gates: list[str]) -> list:
+    """The refuted obligations `prove --fail-on` names: `refuted` or `refuted:level` (that level
+    and the ones above it)."""
+    out = []
+    for r in results:
+        for o in r.obligations:
+            if o.verdict != "REFUTED":
+                continue
+            for g in gates:
+                _, _, level = g.partition(":")
+                if not level or LEVELS.index(o.level or "conditional") <= LEVELS.index(level):
+                    out.append(o)
+                    break
+    return out
+
+
 def summary(results: list[PropertyResult]) -> dict[str, int]:
     s = {v: sum(1 for r in results if r.verdict == v) for v in ("PROVED", "REFUTED", "UNKNOWN")}
     s["CONDITIONAL"] = sum(1 for r in results if r.verdict == "PROVED" and r.conditional_on)
     return s
 
 
-def assumptions(spec: Spec, results: list[PropertyResult]) -> list[str]:
+def assumptions(spec: Spec, results: list[PropertyResult], every: bool = True) -> list[str]:
     adapter = get_adapter(spec)
     opaque = sorted({d for r in results for d in r.conditional_on})
     internal = bool(spec.hierarchies or spec.cardinalities())
@@ -75,7 +119,7 @@ def assumptions(spec: Spec, results: list[PropertyResult]) -> list[str]:
         f"identity adapter '{adapter.name}': {adapter.assumption}",
         *filter(None, [english.optional_line(spec)]),
         trusted,
-        *english.assumption_lines(spec),
+        *english.grouped_assumption_lines(spec, short=not every),
         *brownfield,
         isolation,
         "opaque blocks relied on: " + (", ".join(opaque) if opaque else "none"),
@@ -97,9 +141,10 @@ def to_json(spec: Spec, results: list[PropertyResult]) -> dict:
                 "verdict": r.verdict, "conditional_on": r.conditional_on,
                 "obligations": [
                     {"name": o.name, "verdict": o.verdict, "message": o.message,
+                     **({"level": o.level} if o.level else {}),
                      "scenario": o.scenario.to_dict() if o.scenario else None,
                      "opaque_deps": o.opaque_deps}
-                    for o in r.obligations
+                    for o in ranked(r)
                 ],
             }
             for r in results
@@ -107,7 +152,9 @@ def to_json(spec: Spec, results: list[PropertyResult]) -> dict:
     }
 
 
-def to_markdown(spec: Spec, results: list[PropertyResult]) -> str:
+def to_markdown(spec: Spec, results: list[PropertyResult], every: bool = False) -> str:
+    """The report.  Unless `every`, each property lists its unconditional refutations and up to
+    SHOWN refutations in all, and counts the rest per level; table assumptions are one line per kind."""
     lines = ["# MLS proof report", ""]
     s = summary(results)
     cond = f" ({s['CONDITIONAL']} conditional on opaque blocks)" if s["CONDITIONAL"] else ""
@@ -115,22 +162,35 @@ def to_markdown(spec: Spec, results: list[PropertyResult]) -> str:
     base = f" ({base} of them baselines, true of the rules they were recorded from)" if base else ""
     lines.append(f"**{s['PROVED']} proved{cond}{base}, {s['REFUTED']} refuted, {s['UNKNOWN']} unknown**")
     lines += ["", "## Assumptions", ""]
-    lines += [f"- {a}" for a in assumptions(spec, results)]
+    lines += [f"- {a}" for a in assumptions(spec, results, every)]
     lines += ["", "## Properties", ""]
     for r in results:
         desc = f" — {r.description}" if r.description else ""
         lines.append(f"### {r.id} ({r.template}{', baseline' if r.baseline else ''}): {r.verdict}{desc}")
         if r.conditional_on:
             lines.append(f"conditional on opaque blocks: {', '.join(r.conditional_on)}")
+        refuted = [o for o in r.obligations if o.verdict == "REFUTED"]
+        if len({o.level for o in refuted}) > 1 or any(o.level == "opaque" for o in refuted):
+            counts = [f"{sum(1 for o in refuted if o.level == lv)} {lv}" for lv in LEVELS
+                      if any(o.level == lv for o in refuted)]
+            lines.append(f"refuted: {', '.join(counts)} (opaque: the counterexample needs an opaque block to "
+                         f"return true, which its SQL may never do)" if any(o.level == "opaque" for o in refuted)
+                         else f"refuted: {', '.join(counts)}")
         lines.append("")
-        for o in r.obligations:
-            lines.append(f"- {o.verdict}: {o.name}" + (f" — {o.message}" if o.message else ""))
+        obs, hidden = shown(r, every)
+        for o in obs:
+            level = f" ({o.level})" if o.verdict == "REFUTED" and o.level and len(refuted) > 1 else ""
+            lines.append(f"- {o.verdict}{level}: {o.name}" + (f" — {o.message}" if o.message else ""))
             if o.scenario:
                 lines.append("  counterexample:")
                 lines += ["  " + ln for ln in o.scenario.to_markdown().splitlines()]
             if o.example:
                 lines.append("  example:")
                 lines += ["  " + ln for ln in o.example.to_markdown().splitlines()]
+        if hidden:
+            n = sum(hidden.values())
+            lines.append(f"- and {n} more refuted ({', '.join(f'{hidden[lv]} {lv}' for lv in LEVELS if lv in hidden)}; "
+                         f"mls prove --all lists them)")
         lines.append("")
     return "\n".join(lines)
 

@@ -6,6 +6,8 @@ can be checked against the requirement it came from).
 """
 from __future__ import annotations
 
+import json
+
 from typing import Any
 
 from mls.spec.model import (
@@ -363,6 +365,50 @@ def delegation_parts(text: str) -> tuple[str, str, list[str]]:
 def assumption_lines(spec: Spec) -> list[str]:
     """Every table assumption of the spec, in table order (empty for a greenfield spec)."""
     return [assumption(t, a) for t, tb in spec.tables.items() for a in tb.assume]
+
+
+def _plural(a, tables: str) -> str:
+    """#163: one table assumption shared by several tables, `tables` the list already written."""
+    if isinstance(a, OwnerAssumed):
+        return (f"assumed: owner `{a.owner}` of adopted tables {tables} is trusted (an app role that owns a "
+                f"table can alter its policies)")
+    if isinstance(a, BypassAssumed):
+        return f"assumed: role `{a.bypassrls}` has BYPASSRLS, reads and writes tables {tables} unfiltered, and is trusted"
+    if isinstance(a, RlsAssumed):
+        return (f"assumed: row level security is not forced on adopted tables {tables}; their owners bypass "
+                f"every policy and are trusted")
+    if isinstance(a, PathAssumed):
+        return (f"assumed: {a.bypass} runs as its owner and reads tables {tables} without their policies; it is "
+                f"a trusted path, and what an app role reaches through it is not covered by the proofs")
+    if isinstance(a, InlinedAssumed):
+        fn, _, digest = a.inlined.rpartition(" md5 ")
+        return (f"assumed: {fn} keeps the body it had when it was imported (md5 {digest}): its calls in the "
+                f"policies on tables {tables} are read as that body")
+    if isinstance(a, DelegateAssumed):
+        view, owner, callers = delegation_parts(a.delegate)
+        who = "every role" if callers == ["public"] else ", ".join(f"`{r}`" for r in callers)
+        return (f"assumed: {who} reach tables {tables} through {view}, which runs as its owner `{owner}`; the "
+                f"policies bind `{owner}`, so what is proved for `{owner}` holds for them")
+    raise TypeError(a)
+
+
+def grouped_assumption_lines(spec: Spec, short: bool = False) -> list[str]:
+    """The table assumptions, one line per assumption shared by several tables (#163), in the order
+    first met; with `short`, a long table list is its count and the first five."""
+    groups: dict[str, tuple[object, list[str]]] = {}
+    for t, tb in spec.tables.items():
+        for a in tb.assume:
+            groups.setdefault(json.dumps(a.model_dump(mode="json", by_alias=True), sort_keys=True), (a, []))[1].append(t)
+    out = []
+    for a, ts in groups.values():
+        if len(ts) == 1:
+            out.append(assumption(ts[0], a))
+        else:
+            names = [f"`{t}`" for t in ts]
+            listed = (", ".join(names) if not short or len(ts) <= 5
+                      else f"{', '.join(names[:5])} and {len(ts) - 5} more ({len(ts)} tables)")
+            out.append(_plural(a, listed))
+    return out
 
 
 def _tables(ts: list[str], short: bool) -> str:

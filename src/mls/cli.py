@@ -93,8 +93,19 @@ def cmd_schema(a) -> int:
     return 0
 
 
+def _refuted_gate(text: str) -> str:
+    import argparse
+
+    from mls.props.runner import LEVELS
+
+    kind, _, level = text.partition(":")
+    if kind != "refuted" or (level and level not in LEVELS):
+        raise argparse.ArgumentTypeError(f"'{text}': write refuted or refuted:LEVEL, LEVEL one of {', '.join(LEVELS)}")
+    return text
+
+
 def cmd_prove(a) -> int:
-    from mls.props.report import dumps_json, to_markdown
+    from mls.props.report import dumps_json, fails, to_markdown
     from mls.props.runner import run_all
 
     try:
@@ -103,11 +114,16 @@ def cmd_prove(a) -> int:
         _print_errors(e, a.format == "json")
         return 1
     results = run_all(spec, timeout_ms=a.timeout * 1000)
-    out = dumps_json(spec, results) if a.format == "json" else to_markdown(spec, results)
+    out = dumps_json(spec, results) if a.format == "json" else to_markdown(spec, results, every=a.all)
     if a.out:
         Path(a.out).write_text(out)
     else:
         print(out)
+    if a.fail_on:  # #163: only the named refutations fail (an unknown verdict still does)
+        failing = fails(results, a.fail_on)
+        if failing:
+            print(f"{len(failing)} refutation{'s' if len(failing) != 1 else ''} match --fail-on", file=sys.stderr)
+        return 2 if failing or any(r.verdict == "UNKNOWN" for r in results) else 0
     return 0 if all(r.verdict == "PROVED" for r in results) else 2
 
 
@@ -683,6 +699,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--format", choices=["md", "json"], default="md")
     p.add_argument("--out")
     p.add_argument("--timeout", type=int, default=20, help="seconds per obligation")
+    p.add_argument("--all", action="store_true",
+                   help="every refuted obligation and every table an assumption names (by default a property "
+                        "shows its unconditional refutations and at most 5 in all, and counts the rest)")
+    p.add_argument("--fail-on", action="append", metavar="refuted[:LEVEL]", type=_refuted_gate,
+                   help="exit 2 only when a refutation of this level or above (unconditional, conditional, "
+                        "opaque) is found, or a verdict is unknown; repeatable, e.g. --fail-on refuted:unconditional")
     p.set_defaults(fn=cmd_prove)
 
     p = sub.add_parser("compile", help="compile the spec to DDL")

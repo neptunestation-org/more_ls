@@ -54,6 +54,9 @@ class Obligation:
     message: str = ""
     # a witness obligation holds when its assumptions are *satisfiable*; the model is an example
     witness: bool = False
+    # #163: with goal FALSE, the assumptions whose truth makes a counterexample (the access asked
+    # about); the rest are background.  A refutation is unconditional when the background implies them
+    claims: list[Term] = field(default_factory=list)
 
     def opaque_deps(self) -> set[str]:
         out: set[str] = set()
@@ -723,15 +726,15 @@ def role_separation(spec: Spec, p: RoleSeparation) -> list[Obligation]:
         assumptions.append(_T(enc, transition_constraints(spec, p.table), "new", p.table))
     sides = {"select": [("using", "r")], "delete": [("using", "old")], "insert": [("check", "new")],
              "update": [("using", "old"), ("check", "new")]}[p.command]
-    preds = []
+    preds, claims = [], []
     for role in (a, b):
         for which, img in sides:
             e = effective(spec, p.table, role, p.command, which)
             preds.append(e)
-            assumptions.append(_T(enc, e, img, p.table))
+            claims.append(_T(enc, e, img, p.table))
     rels = _relations_of(spec, *preds, row_constraints(spec, p.table))
     return [Obligation(p.id, f"{p.command}: no row is admitted to both {a} and {b}",
-                       assumptions, FALSE, dict(rows), rels, [enc]).finish()]
+                       assumptions + claims, FALSE, dict(rows), rels, [enc], claims=claims).finish()]
 
 
 def no_access(spec: Spec, p: NoAccess) -> list[Obligation]:
@@ -755,9 +758,11 @@ def no_access(spec: Spec, p: NoAccess) -> list[Obligation]:
                 assumptions: list[Term] = [*relation_axioms(spec, enc)]
                 for row in rows:
                     assumptions.append(_T(enc, row_constraints(spec, table), row, table))
-                assumptions.append(net_terms(spec, table, role, cmd, enc)[1])
+                net = net_terms(spec, table, role, cmd, enc)[1]
+                assumptions.append(net)
                 out.append(Obligation(p.id, f"{cmd} on {table} as {role}: no row is admitted", assumptions, FALSE,
-                                      dict(rows), _all_relations(spec, table, role, cmd), [enc]).finish())
+                                      dict(rows), _all_relations(spec, table, role, cmd), [enc],
+                                      claims=[net]).finish())
     if closed or not out:
         out.insert(0, Obligation(p.id, f"{closed} table command(s) no policy opens to {', '.join(p.roles)}", [],
                                  TRUE, {}, propositional=True, verdict="PROVED", message=""))

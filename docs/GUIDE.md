@@ -445,7 +445,7 @@ mls prove spec.mls
 # MLS proof report
 **9 proved, 0 refuted, 0 unknown**
 ...
-- assumed: row level security is not forced on adopted table `profiles`; its owner bypasses every policy and is trusted
+- assumed: row level security is not forced on adopted tables `profiles`, `projects`, `tasks`, `team_members`, `teams`; their owners bypass every policy and are trusted
 ...
 ### P2 (tenant_isolation): PROVED — a user only reads, creates and edits tasks of their own teams' projects
 ```
@@ -1362,7 +1362,10 @@ status` shows a table they alone cover as `baseline`, not `proved`.  Each except
 stderr naming the rules that force it, every-row ones first: read them as a to-do list and narrow
 the rules where today is wrong.  `--strict` drafts `no_access` without exceptions instead, refuted
 wherever the role reaches rows, each counterexample a row to look at; it replaces a baseline
-`no_access` the spec already has for the role.  A suggested
+`no_access` the spec already has for the role.  The report ranks those refutations: `unconditional`
+ones (every row) first, then `conditional`, then `opaque` ones, which need an opaque block to
+return true and may not be real; `mls prove --fail-on refuted:unconditional` fails a CI run only on
+the first kind.  A suggested
 `tenant_isolation` may be refuted, and its counterexample is the row to look at.  `mls suggest
 --out spec.mls` writes the spec with them added.
 
