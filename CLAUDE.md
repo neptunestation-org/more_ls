@@ -150,6 +150,9 @@ union member the renderer does not cover.
   level; summary shows every unconditional line (`UNCAPPED` 50) and counts hidden lines per level; `lint --fail-on`.
 - D149 (#159): `PropBase.baseline` (terse `baseline`): suggest's no_access/least_privilege; report counts apart, status
   `baseline` (not proved), suggest notes each exception (to-do), `suggest --strict` (no exceptions, refuted).
+- D151 (#160): `Opaque.table` None = `on each` (columns checked per use, predicate `opaque.<n>%<table>`,
+  `Spec.opaque_tables`); `{table}` in a selector rule's name; fold keys by content (blocks by content, name by
+  `{table}`), notes deviations; `explain --grouped` folds first; fixture `specs.each_opaque_spec`.
 - D59: enum columns (`Spec.enums`, `Column.enum`; adopted tables only) compare with their labels
   by `=`/`<>`/`in`; the proofs add `obligations.enum_row_axioms` (Lean: known gap); the harness and
   drift's shadow create the types (`compile/sql.py:enum_ddl`), `sql_type(col)` is a column's SQL

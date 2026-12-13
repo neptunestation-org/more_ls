@@ -351,6 +351,21 @@ def opaque_spec() -> Spec:
     return make(d)
 
 
+def each_opaque_spec() -> Spec:
+    """#160: one opaque block for each table a selector rule is on (as `import --fold` writes the
+    same helper call repeated per table), with the policy names per table."""
+    d = base()
+    d["opaques"] = {"low_tenant": {"columns": ["tenant_id"], "sql": "tenant_id < 2"}}
+    d["rules"].append({"id": "OE", "kind": "policy", "name": "{table}_low_tenant",
+                       "applies_to": {"named": ["docs", "admins"]}, "role": "authenticated", "command": "select",
+                       "mode": "permissive", "using": {"opaque": "low_tenant"}})
+    return make(d)
+
+
+def each_opaque_impl():
+    return {"low_tenant": lambda row, ctx: row["tenant_id"] < 2}
+
+
 def opaque_impl():
     return {"low_or_cleared": lambda row, ctx: row["level"] < 1 or ctx["clearance"] >= 3}
 

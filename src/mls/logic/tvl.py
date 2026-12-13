@@ -474,7 +474,9 @@ class Encoder:
         for r in o.relations:  # the block reads this relation: its value depends on the state copy
             args.append(int_var(f"state.{r}" + (f"@{self.rel_tags[r]}" if r in self.rel_tags else "")))
             sorts.append(Sort.INT)
-        sym = name + (f"@{self.opaque_tags[name]}" if name in self.opaque_tags else "")
+        # #160: a block for each table is one predicate per table (the arguments' sorts are its columns')
+        sym = (name if o.table is not None else f"{name}%{table}") + (
+            f"@{self.opaque_tags[name]}" if name in self.opaque_tags else "")
         tf = fun(f"opaque.{sym}.T", *sorts)
         ff = fun(f"opaque.{sym}.F", *sorts)
         t, f = tf(*args), ff(*args)

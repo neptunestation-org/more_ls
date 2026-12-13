@@ -542,14 +542,17 @@ def shared_opaques(spec: Spec, threshold: int = SHARED) -> list[Finding]:
     """Opaque blocks whose SQL is the same on `threshold` or more tables (the table's own name read
     as a placeholder): one finding for the lot, not one per table."""
     groups: dict[str, list[str]] = {}
+    on: dict[str, list[str]] = {n: spec.opaque_tables(n) for n in spec.opaques}
     for name, o in spec.opaques.items():
-        if o.table not in spec.governed():
+        if not any(t in spec.governed() for t in on[name]):
             continue
-        key = re.sub(rf"(?<![\w\"]){re.escape(o.table)}(?![\w\"])", "<table>", " ".join(o.sql.split()).lower())
-        groups.setdefault(key, []).append(name)
+        sql = " ".join(o.sql.split()).lower()
+        if o.table is not None:
+            sql = re.sub(rf"(?<![\w\"]){re.escape(o.table)}(?![\w\"])", "<table>", sql)
+        groups.setdefault(sql, []).append(name)
     out = []
     for sql, names in groups.items():
-        tables = sorted({spec.opaques[n].table for n in names})
+        tables = sorted({t for n in names for t in on[n]})
         if len(tables) < threshold:
             continue
         calls = sorted(set(re.findall(r"([a-z_][\w.]*)\s*\(", sql)) - {"exists", "coalesce", "any", "all", "array",

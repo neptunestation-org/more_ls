@@ -591,7 +591,7 @@ An opaque block is raw SQL with a declared signature, used as the predicate `{"o
 
 | Field | Meaning |
 |---|---|
-| `table` | the table whose rows the SQL is evaluated against; the block may be used only in predicates of that table |
+| `table` | the table whose rows the SQL is evaluated against; the block may be used only in predicates of that table.  Left out, the block is for each table a rule reading it is on (typically a selector rule): the same SQL, its columns that table's, which every such table must have (else an error where the rule reads it); the prover keeps one predicate per table.  Terse `opaque gate on each (team_id) ...` |
 | `columns` | the columns it reads, by bare name |
 | `context` | the context values it reads, written `{ctx:<name>}` in the SQL |
 | `relations` | relations it reads (state-dependent); affects which changes the diff treats as relevant |
@@ -760,7 +760,8 @@ governed table a selector matches:
 
 `mls check` expands the rule, before anything else, into one rule per matching `owned` or
 `adopted` table in declaration order, with id `<id>.<table>` (`R1.docs`, `R1.files`), the same
-`name`, `"table"` set and `"from": "R1"`; an `invariant_preserved` reference to `R1` becomes
+`name` (where it says `{table}`, that table's name: `{table}_team_read` gives each table its own
+policy name, `docs_team_read`), `"table"` set and `"from": "R1"`; an `invariant_preserved` reference to `R1` becomes
 one reference per expansion.  Everything downstream, the solver, the compiler, `diff`,
 `migrate`, `drift`, the English and terse renderings, sees only the concrete rules, so a
 selector rule and its hand-written expansion (the same ids, with `from`) are the same spec:
@@ -1186,7 +1187,7 @@ grammar:
     relation   := 'relation' NAME '=' TABLE '(' KEY ',' VALUE ')' ['where' pred]
                 | 'relation' NAME '=' BASE ('.' TABLE '(' KEY ',' VALUE ')')+   (composed)
     hierarchy  := 'hierarchy' NAME '=' TABLE 'id' COL 'parent' COL 'depth' COL 'max_depth' INT 'members' REL
-    opaque     := 'opaque' NAME 'on' TABLE '(' [input (',' input)*] ')' 'relations' '(' [names] ')' 'sql' DOLLAR
+    opaque     := 'opaque' NAME 'on' (TABLE | 'each') '(' [input (',' input)*] ')' 'relations' '(' [names] ')' 'sql' DOLLAR
     input      := COL | '@' CTX                                   DOLLAR := $$ sql $$ | $tag$ sql $tag$
     rule       := ID KIND [NAME] ('on' TABLE | 'applies_to' selector) ['from' ID] ':' body ['requirement' STRING]
     selector   := has_column(COL [TYPE]) | named(T, ...) | tagged(TAG) | all | and(sel, ...) | or(sel, ...)
@@ -1396,9 +1397,10 @@ Exit 1 on any mismatch or failed plan check.
 
 ### `mls explain SPEC [--terse] [--grouped]`
 
-Rules and properties in English, or one terse line each (§13).  A rule with `applies_to` is its
+Rules and properties in English, or one terse line each (§13).  `--grouped` first folds the rules
+that are the same on several tables, as `import --fold` does.  A rule with `applies_to` is its
 selector and the tables it matched, then one line per table; with `--grouped`, the rule once, as
-said of its first table.
+said of its first table, and more than five tables as a count and the first five.
 
 ### `mls lint SPEC [--dsn DSN [--schema NAME]] [--shared N] [--all] [--fail-on KIND[:LEVEL]]... [--timeout SECONDS] [--json]`
 
@@ -1617,13 +1619,17 @@ a correlated `EXISTS`).  The spec goes to stdout or `--out` (terse when the file
 `.mls`, else JSON), the notes to stderr; `--json`
 prints `{"ok", "spec", "notes"}`.  `--suggest-properties` appends the properties `mls suggest`
 would print (an imported spec has none, so `mls status` would call every table unproved), and
-its notes go with the import's.  `--fold` writes a rule that is the same on several tables (the
-same kind, name, role, command, mode and predicates) once, with `applies_to`: `has_column [c, type]`
-when the rule reads `c` and the governed tables with that column of that type are exactly those
-tables, else `named [..]`; the rule keeps the first table's rule id, and the checker expands it back
-into the same rules, ids `<id>.<table>`.  A note says what each fold stands for.  Rules that read
-opaque blocks are not folded (each block is declared for one table), nor rules a property names by
-id; a note counts the opaque ones the fold would join.  Exit 1 with the errors when no app role is found, the
+its notes go with the import's.  `--fold` writes a rule that is the same on several tables once,
+with `applies_to`.  The same means the same kind, role, command, mode and predicates, a name that
+differs only by the table's name in it (written with `{table}`, so each table keeps its policy
+name), and opaque blocks with the same columns, context, relations and SQL (written as one block
+`on each` table).  The selector is `has_column [c, type]` when the rule reads `c` and the governed
+tables with that column of that type are exactly those tables, else `named [..]`, and then a note
+names the tables that have the column but another rule: the deviations to look at.  The rule keeps
+the first table's rule id, and the checker expands it back into the same rules, ids `<id>.<table>`;
+the fold is checked by comparing the expansions, opaque blocks by content.  A note says what each
+fold stands for.  Not folded: rules a property names by id, and rules whose opaque block another
+rule also reads.  `mls diff` ties opaque blocks by name, so diff a folded spec against a folded one.  Exit 1 with the errors when no app role is found, the
 schema has no tables, `--observe` names a table the schema does not have, or `--observe` is
 given without `--policies discard`.
 

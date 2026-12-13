@@ -746,7 +746,14 @@ class Checker:
                 self.err(f"{path}.opaque", f"unknown opaque block '{p.opaque}'",
                          f"declare it under opaques; known: {', '.join(self.spec.opaques) or 'none'}")
                 return
-            if o.table != scope.table:
+            if o.table is None:  # a block for each table: its columns must be this one's
+                cols = self.spec.tables[scope.table].columns if scope.table in self.spec.tables else {}
+                for c in o.columns:
+                    if c not in cols:
+                        self.err(f"{path}.opaque", f"opaque block '{p.opaque}' reads column '{c}', which table "
+                                                   f"'{scope.table}' does not have",
+                                 "read the block only on tables with its columns, or declare one for this table")
+            elif o.table != scope.table:
                 self.err(f"{path}.opaque", f"opaque block '{p.opaque}' is declared for table "
                                            f"'{o.table}', not '{scope.table}'")
             if o.context and not scope.opaque_ctx:
@@ -1437,14 +1444,17 @@ class Checker:
             path = f"$.opaques.{oname}"
             if not IDENT.match(oname):
                 self.err(path, f"'{oname}' is not a valid identifier")
-            if o.table not in self.spec.tables:
+            if o.table is None:
+                pass  # its columns are checked where a rule reads it
+            elif o.table not in self.spec.tables:
                 self.err(path + ".table", f"unknown table '{o.table}'")
                 continue
-            if not self.governed(o.table, path + ".table", "an opaque block"):
+            elif not self.governed(o.table, path + ".table", "an opaque block"):
                 continue
-            for i, c in enumerate(o.columns):
-                if c not in self.spec.tables[o.table].columns:
-                    self.err(f"{path}.columns[{i}]", f"unknown column '{c}' of table '{o.table}'")
+            else:
+                for i, c in enumerate(o.columns):
+                    if c not in self.spec.tables[o.table].columns:
+                        self.err(f"{path}.columns[{i}]", f"unknown column '{c}' of table '{o.table}'")
             for i, c in enumerate(o.context):
                 if self.spec.context_type(c) is None:
                     self.err(f"{path}.context[{i}]", f"unknown context value '{c}'")

@@ -21,7 +21,8 @@ def opaque_lines(spec: Spec, names: list[str]) -> list[str]:
         sig = [f"columns {', '.join(o.columns)}" if o.columns else "no columns",
                f"context {', '.join(o.context)}" if o.context else "no context",
                f"relations {', '.join(o.relations)}" if o.relations else "no relations"]
-        out.append(f"opaque block '{name}' on {o.table} ({'; '.join(sig)}) is unverified SQL: "
+        on = o.table if o.table is not None else "each of " + ", ".join(spec.opaque_tables(name))
+        out.append(f"opaque block '{name}' on {on} ({'; '.join(sig)}) is unverified SQL: "
                    f"`{' '.join(o.sql.split())}`")
     return out
 

@@ -23,7 +23,7 @@ approval artifact (D10, D33).  The grammar:
                 | 'relation' NAME '=' TABLE '(' VALUE ')' ['where' pred]        (a set of values, no key)
                 | 'relation' NAME '=' RELATION ['.' 'up' HIERARCHY] ('.' TABLE '(' KEY ',' VALUE ['[' ']'] ')' ['where' pred])*   (D56, ≤ 6 hops; at least one hop or the way up)
     hierarchy  := 'hierarchy' NAME '=' TABLE 'id' COL 'parent' COL 'depth' COL 'max_depth' INT 'members' REL
-    opaque     := 'opaque' NAME 'on' TABLE '(' [input (',' input)*] ')' 'relations' '(' [names] ')' 'sql' DOLLAR
+    opaque     := 'opaque' NAME 'on' (TABLE | 'each') '(' [input (',' input)*] ')' 'relations' '(' [names] ')' 'sql' DOLLAR
     input      := COL | '@' CTX                                   DOLLAR := '$$' sql '$$' | '$tag$' sql '$tag$'
     rule       := ID KIND [NAME] ('on' TABLE | 'applies_to' selector) ['from' ID] ':' body ['requirement' STRING]
                   (an inclusion's body ends `on_delete` (`restrict` | `cascade` | `set_null`) [`deferred`]; a write column rule's may end
@@ -61,7 +61,7 @@ OR, AND, NOT, ATOM = 1, 2, 3, 4
 
 RESERVED = frozenset("""
 mls comment identity roles enum table relation hierarchy opaque rules properties
-on applies_to from requirement baseline description using check for max min on_delete restrict cascade set_null deferred max_depth where when
+on each applies_to from requirement baseline description using check for max min on_delete restrict cascade set_null deferred max_depth where when
 and or not is null true false in in_group now_between old new
 primary_key unique tags assume composite sql relations has_column named tagged all
 owned adopted observed select insert update delete permissive restrictive read write
@@ -394,7 +394,7 @@ def hierarchy(name: str, h: Hierarchy) -> str:
 
 def opaque(name: str, o: Opaque) -> str:
     inputs = [ident(c) for c in o.columns] + [f"@{ident(c)}" for c in o.context]
-    return (f"opaque {ident(name)} on {ident(o.table)} ({', '.join(inputs)}) "
+    return (f"opaque {ident(name)} on {'each' if o.table is None else ident(o.table)} ({', '.join(inputs)}) "
             f"relations ({', '.join(ident(r) for r in o.relations)}) sql {dollar(o.sql)}")
 
 

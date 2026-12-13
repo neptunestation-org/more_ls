@@ -36,6 +36,7 @@ CASES = {
     "column": (specs.column_rule_spec, Mutation.COLUMN_TABLE_GRANT, None),
     "time": (specs.time_spec, Mutation.TIME_NULL_CLOSED, None),
     "opaque": (specs.opaque_spec, Mutation.OPAQUE_INVERT, specs.opaque_impl),
+    "opaque_each": (specs.each_opaque_spec, Mutation.OPAQUE_INVERT, specs.each_opaque_impl),  # #160
     "pg_roles": (specs.pg_roles_spec, Mutation.POLICY_ALL_RESTRICTIVE, None),
     "session_setting": (specs.session_spec, Mutation.POLICY_ALL_RESTRICTIVE, None),
     "trusted_function": (specs.function_spec, Mutation.POLICY_ALL_RESTRICTIVE, None),  # #72

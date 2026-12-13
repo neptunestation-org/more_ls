@@ -1,6 +1,7 @@
 """Selectors (D48): `applies_to` is checker-time expansion, not a construct.  A rule that carries
 a selector instead of `table` becomes one rule per matching governed table (`owned` or
-`adopted`), with id `<id>.<table>` and `from` naming the selector rule; an `invariant_preserved`
+`adopted`), with id `<id>.<table>`, `from` naming the selector rule and `{table}` in its name
+replaced by the table's name; an `invariant_preserved`
 reference to the selector rule becomes one reference per expansion.  Everything downstream of
 the checker (solver, templates, diff, migrate, drift, English, terse, Lean) sees only concrete
 rules.  A selector that matches no governed table is an error: a silent empty expansion is how
@@ -78,7 +79,9 @@ def expand_selectors(spec: Spec) -> tuple[Spec, list[MlsError], list[str]]:
             continue
         expanded[r.id] = []
         for t in tables:
-            new = r.model_copy(update={"table": t, "id": f"{r.id}.{t}", "from_": r.id})
+            # #160: `{table}` in the name is the table's, so per-table policy names stay what they are
+            new = r.model_copy(update={"table": t, "id": f"{r.id}.{t}", "from_": r.id,
+                                       "name": r.name.replace("{table}", t)})
             rules.append(new)
             paths.append(path)
             expanded[r.id].append(new.id)

@@ -365,13 +365,20 @@ def assumption_lines(spec: Spec) -> list[str]:
     return [assumption(t, a) for t, tb in spec.tables.items() for a in tb.assume]
 
 
-def selector_line(spec: Spec, rule_id: str) -> str:
-    """A selector rule (D48) rendered once: what it selects and the tables it expanded into."""
+def _tables(ts: list[str], short: bool) -> str:
+    if not short or len(ts) <= 5:
+        return ", ".join(ts)
+    return f"{len(ts)} tables, {', '.join(ts[:5])} and {len(ts) - 5} more"
+
+
+def selector_line(spec: Spec, rule_id: str, short: bool = False) -> str:
+    """A selector rule (D48) rendered once: what it selects and the tables it expanded into (with
+    `short`, a count and the first five)."""
     from mls.spec.selectors import phrase
 
     exp = spec.expansions(rule_id)
     return (f"applies to every governed table that {phrase(exp[0].applies_to)}: "
-            f"{', '.join(r.table for r in exp)}")
+            f"{_tables([r.table for r in exp], short)}")
 
 
 def user_keyed(spec: Spec, name: str) -> bool:
@@ -456,7 +463,7 @@ def spec_summary(spec: Spec, grouped: bool = False) -> str:
         if r.from_ is not None and r.applies_to is not None:
             if r.from_ not in seen:  # the selector once, then its expansion as a list
                 seen.add(r.from_)
-                lines.append(f"- **{r.from_}**: {selector_line(spec, r.from_)}")
+                lines.append(f"- **{r.from_}**: {selector_line(spec, r.from_, short=grouped)}")
                 exp = spec.expansions(r.from_)
                 if grouped:
                     lines.append(f"  - on each, as on {exp[0].table}: {rule(spec, exp[0])}")
@@ -490,7 +497,8 @@ def spec_summary(spec: Spec, grouped: bool = False) -> str:
     if spec.opaques:
         lines += ["", "# Unverified SQL blocks", ""]
         for name, o in spec.opaques.items():
-            lines.append(f"- **{name}** on {o.table}: `{o.sql}` (not checked by the prover; "
+            on = o.table if o.table is not None else "each of " + _tables(spec.opaque_tables(name), grouped)
+            lines.append(f"- **{name}** on {on}: `{o.sql}` (not checked by the prover; "
                          f"proofs that use it are conditional on it)")
     lines += ["", "# Identity", "", *identity_lines(spec)]
     adopted = [t for t, tb in spec.tables.items() if tb.mode == "adopted"]

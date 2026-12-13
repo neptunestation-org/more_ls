@@ -917,8 +917,12 @@ selector such as `{"has_column": ["tenant_id", "int"]}`, `{"tagged": "tenant"}` 
 reports are always about concrete rules; `mls explain` prints the selector once with the tables
 it matched.  A selector that matches nothing is an error, not an empty rule: that is how a
 renamed column would otherwise switch a tenant policy off.  Add a table with the column later
-and the rule covers it the next time `check` runs.  `mls import --fold` writes the policies a
-database repeats table by table this way, and `mls explain --grouped` prints such a rule once.
+and the rule covers it the next time `check` runs.  A rule's name may say `{table}`
+(`{table}_team_read`), replaced by each table's name, and an opaque block may be declared `on each`
+table rather than for one, so a helper call a database repeats on three hundred tables is one rule
+and one block.  `mls import --fold` writes the policies a database repeats table by table this way,
+and names the tables that have the rule's column but another rule; `mls explain --grouped` prints
+the repeated rules once even in a spec that is not folded.
 
 **Properties** are statements the solver proves about the rules.  They come in templates (tenant
 isolation, column immutable, monotone in a relation, write ⊆ read, least privilege, invariant

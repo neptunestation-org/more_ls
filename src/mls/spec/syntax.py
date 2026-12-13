@@ -511,7 +511,11 @@ class Parser:
         self.path = f"$.opaques.{name}"
         self.mark(self.path)
         self.word("on")
-        o: dict[str, Any] = {"table": self.name("a table"), "columns": [], "context": []}
+        if self.at_word("each"):  # a block for each table a rule reading it is on
+            self.advance()
+            o: dict[str, Any] = {"columns": [], "context": []}
+        else:
+            o = {"table": self.name("a table or each"), "columns": [], "context": []}
         self.eat("(")
         while not self.at(")"):
             if self.at("@"):

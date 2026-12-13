@@ -3153,3 +3153,28 @@ command that runs it.  The finding now ends by saying MLS neither reads the sett
 service's accounts and sessions, so the checklist is checked by hand in the service's settings.
 #161 is closed as a duplicate of #155.
 - *Tests:* `tests/props/test_lint.py::test_claim_an_email_suffix_in_an_opaque_block_lists_the_auth_settings`.
+
+**D151. Opaque blocks for each table, `{table}` in a selector rule's name; fold and explain
+--grouped group by content (#160).**  Replaying the 1000-table schema, `import --fold` wrote 7
+selector rules and `explain --grouped` printed 7150 lines against 7151: the ~300 copies of one
+helper call each had their own policy name (`<table>_team_read`) and their own opaque block, so
+nothing was the same.  Two language changes, both resolved at selector expansion or per use, so the
+rest of the pipeline is unchanged.  `Opaque.table` may be left out (terse `on each`): the block is
+for each table a rule reading it is on; the checker checks its columns against that table where a
+rule reads it, and the encoder names its predicate per table (`opaque.<name>%<table>`): the argument
+sorts depend on the table's nullabilities, and per-table predicates are the weaker, always sound,
+reading (the SQL may behave differently per table only through its declared inputs, which differ).
+A selector rule's `name` may say `{table}`, replaced per expansion, so each table keeps the policy
+name the database has and drift and migrate line up.  The fold keys a rule by its body with
+opaque references replaced by the blocks' content and the table's name in its name replaced by
+`{table}` (an underscore counts as a boundary there: names join words with it); a group's blocks
+become one `on each` block named after the first with the table taken out.  It names the tables
+that have the selector's column but another rule (the deviations the issue asked for) and leaves out
+rules whose block another rule reads.  `explain --grouped` folds first, so an unfolded spec reads
+grouped too, and abbreviates long table lists.  On the corpus the fold now takes andpay 88 → 29
+rules, studio-lili 133 → 76, vision-coders 388 → 327.  Not done: `mls diff` ties opaque blocks by
+name, so a folded and an unfolded spec differ there (diff folded against folded); a block whose SQL
+names its own table (`docs.team_id`) does not fold (that would need a placeholder in SQL).  Lean
+models opaque blocks as arbitrary functions, so a predicate per table needs no transcription.
+- *Tests:* `tests/spec/test_fold.py` (300 tables, deviations, render and prove, explain);
+  differential `opaque_each` in `tests/templates/test_templates.py` with mutation `OPAQUE_INVERT`.

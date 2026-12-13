@@ -233,6 +233,13 @@ def cmd_explain(a) -> int:
 
     try:
         spec = _load(a.spec)
+        if a.grouped:  # the rules the same on several tables, folded as import --fold would
+            from mls.spec import check_spec, load_spec
+            from mls.spec.fold import fold
+            from mls.spec.model import Spec
+
+            folded, _ = fold(load_spec(a.spec).model_dump(mode="json", by_alias=True, exclude_none=True))
+            spec = check_spec(Spec.model_validate(folded))
     except SpecError as e:
         _print_errors(e, False)
         return 1
@@ -713,7 +720,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--terse", action="store_true",
                    help="the terse one-line-per-item rendering instead of English (for reading, not input)")
     p.add_argument("--grouped", action="store_true",
-                   help="a rule that applies to several tables once, not once per table")
+                   help="a rule that applies to several tables, or is the same on several tables, once")
     p.set_defaults(fn=cmd_explain)
 
     p = sub.add_parser("diff", help="access diff between two spec versions, with scenarios")

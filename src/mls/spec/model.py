@@ -468,8 +468,9 @@ class Identity(Strict):
 
 class Opaque(Strict):
     """Raw SQL with a declared signature (D3).  Modeled as an uninterpreted predicate over
-    the declared columns (of `table`) and context values."""
-    table: str
+    the declared columns (of `table`) and context values.  #160: `table` None is a block for each
+    table a rule reading it is on (the same SQL, its columns that table's; one predicate per table)."""
+    table: str | None = None
     columns: list[str] = Field(default_factory=list)
     context: list[str] = Field(default_factory=list)
     relations: list[str] = Field(default_factory=list)  # relations the SQL reads (state-dependent)
@@ -749,6 +750,19 @@ class Spec(Strict):
     properties: list[Property] = Field(default_factory=list)
 
     # convenience accessors (no validation here; see spec/check.py)
+    def opaque_tables(self, name: str) -> list[str]:
+        """The tables an opaque block is for: its `table`, or for a block for each table (#160) the
+        tables of the concrete rules that read it, in rule order."""
+        o = self.opaques[name]
+        if o.table is not None:
+            return [o.table]
+        needle = f'"opaque":"{name}"'
+        out: list[str] = []
+        for r in self.rules:
+            if r.table is not None and r.table not in out and needle in r.model_dump_json(by_alias=True):
+                out.append(r.table)
+        return out
+
     def expansions(self, rule_id: str) -> list[Rule]:
         """The rules a selector rule `rule_id` expanded into (empty when it is not a selector)."""
         return [r for r in self.rules if r.from_ == rule_id]

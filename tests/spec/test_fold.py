@@ -50,16 +50,80 @@ def test_a_group_that_is_not_a_columns_tables_is_named():
 
 def test_what_is_not_folded():
     d = base()
-    d["opaques"] = {f"g_{t}": {"table": t, "columns": ["tenant_id"], "sql": "tenant_id < 9"} for t in ("docs", "files")}
-    d["rules"] += [rule("T1", "docs", {"opaque": "g_docs"}), rule("T2", "files", {"opaque": "g_files"})]
-    out, notes = fold(d)
-    assert out == d
-    assert notes == ["2 rules are the same on several tables but read opaque blocks, each declared for one "
-                     "table, so they are not folded; once import reads the helper they call inline, they fold"]
-    d = base()
     d["rules"] += [rule("T1", "docs"), rule("T2", "files")]
     d["properties"].append({"id": "PI", "template": "invariant_preserved", "invariants": [{"rule": "T1"}]})
     assert fold(d)[0]["rules"] == d["rules"]
+    # an opaque block another rule also reads stays
+    d = base()
+    d["opaques"] = {f"g_{t}": {"table": t, "columns": ["tenant_id"], "sql": "tenant_id < 9"} for t in ("docs", "files")}
+    d["rules"] += [rule("T1", "docs", {"opaque": "g_docs"}), rule("T2", "files", {"opaque": "g_files"}),
+                   {**rule("T3", "docs", {"opaque": "g_docs"}), "name": "other", "command": "delete"}]
+    out, _ = fold(d)
+    assert out == d
+
+
+def tenant_tables(d: dict, n: int, deviant: int = 0) -> dict:
+    """`n` tables with a `team_id` gated by the same opaque helper call under a per-table policy
+    name and block name (as import writes them), and `deviant` more with the column and another rule."""
+    d["opaques"] = d.get("opaques", {})
+    for i in range(n + deviant):
+        t = f"t{i:03}"
+        d["tables"][t] = {"columns": {"id": {"type": "int", "nullable": False},
+                                      "team_id": {"type": "uuid", "nullable": i % 2 == 0}}, "primary_key": ["id"]}
+        if i < n:
+            d["opaques"][f"{t}_team_read"] = {"table": t, "columns": ["team_id"],
+                                              "sql": "allow_if_team_member(team_id)"}
+            d["rules"].append({**rule(f"X{i}", t, {"opaque": f"{t}_team_read"}), "name": f"{t}_team_read"})
+        else:
+            d["rules"].append({**rule(f"X{i}", t, {"lit": True}), "name": f"{t}_open"})
+    return d
+
+
+def test_three_hundred_tables_with_the_same_opaque_policy_are_one_rule():
+    d = tenant_tables(base(), 300)
+    out, notes = fold(d)
+    folded = [r for r in out["rules"] if "applies_to" in r]
+    assert [(r["id"], r["name"], r["applies_to"], r["using"]) for r in folded] == [
+        ("X0", "{table}_team_read", {"has_column": ["team_id", "uuid"]}, {"opaque": "team_read"})]
+    assert out["opaques"] == {"team_read": {"columns": ["team_id"], "sql": "allow_if_team_member(team_id)"}}
+    assert notes == ["rule X0 (policy {table}_team_read) is the same on 300 tables and is written once, applying to "
+                     "every governed table with column team_id of type uuid, with opaque block team_read for each "
+                     "table; it stands for " + ", ".join(f"X{i}" for i in range(300))]
+    spec = check_spec(Spec.model_validate(out))
+    exp = spec.expansions("X0")
+    assert len(exp) == 300 and (exp[7].table, exp[7].name) == ("t007", "t007_team_read")
+    assert rules(out) != [] and len(spec.rules) == len(check_spec(Spec.model_validate(d)).rules)
+
+
+def test_tables_with_the_column_and_another_rule_are_named():
+    d = tenant_tables(base(), 4, deviant=2)
+    out, notes = fold(d)
+    # the two deviant tables share a rule of their own, which folds too
+    assert [r["applies_to"] for r in out["rules"] if "applies_to" in r] == [
+        {"named": ["t000", "t001", "t002", "t003"]}, {"named": ["t004", "t005"]}]
+    assert notes[1] == "rule X0: tables t004, t005 have the column it reads but not this rule; look at them"
+
+
+def test_a_block_for_each_table_proves_and_renders():
+    from mls import terse
+    from mls.props.runner import run_all
+    from mls.spec.syntax import parse
+
+    out, _ = fold(tenant_tables(base(), 3))
+    spec = Spec.model_validate(out)
+    text = terse.render(spec)
+    assert "opaque team_read on each (team_id) relations () sql $$ allow_if_team_member(team_id) $$" in text
+    assert parse(text) == spec
+    checked = check_spec(spec)
+    assert checked.opaque_tables("team_read") == ["t000", "t001", "t002"]
+    assert {r.id: r.verdict for r in run_all(checked)}  # nullable and not-null team_id: one predicate per table
+    # a rule on a table without the block's column is refused where it reads it
+    out["rules"].append(rule("Y", "docs", {"opaque": "team_read"}))
+    try:
+        check_spec(Spec.model_validate(out))
+        raise AssertionError("refused")
+    except Exception as e:
+        assert "opaque block 'team_read' reads column 'team_id', which table 'docs' does not have" in str(e)
 
 
 def test_explain_grouped(tmp_path, capsys):
@@ -74,3 +138,14 @@ def test_explain_grouped(tmp_path, capsys):
     assert "**T1.files**" not in out
     assert main(["explain", str(p)]) == 0
     assert "  - **T1.files**: " in capsys.readouterr().out
+
+
+def test_explain_grouped_folds_an_unfolded_spec(tmp_path, capsys):
+    p = tmp_path / "s.json"
+    p.write_text(json.dumps(tenant_tables(base(), 30)))
+    assert main(["explain", str(p), "--grouped"]) == 0
+    out = capsys.readouterr().out
+    assert "- **X0**: applies to every governed table that has column team_id of type uuid: 30 tables, t000, t001, " \
+           "t002, t003, t004 and 25 more\n  - on each, as on t000:" in out
+    assert "- **team_read** on each of 30 tables, t000, t001, t002, t003, t004 and 25 more: " in out
+    assert "t007" not in out
