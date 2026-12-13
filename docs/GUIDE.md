@@ -1361,7 +1361,8 @@ refute any later change that widens access, but they do not say today's access i
 status` shows a table they alone cover as `baseline`, not `proved`.  Each exception is a note on
 stderr naming the rules that force it, every-row ones first: read them as a to-do list and narrow
 the rules where today is wrong.  `--strict` drafts `no_access` without exceptions instead, refuted
-wherever the role reaches rows, each counterexample a row to look at.  A suggested
+wherever the role reaches rows, each counterexample a row to look at; it replaces a baseline
+`no_access` the spec already has for the role.  A suggested
 `tenant_isolation` may be refuted, and its counterexample is the row to look at.  `mls suggest
 --out spec.mls` writes the spec with them added.
 

@@ -1567,7 +1567,10 @@ Every exception a baseline `no_access` makes is a `note:` on stderr, every-row o
 the rules that force it: `S1 excepts anon on docs (select): it reaches every row through R7;
 tighten the rules, or keep the exception if it is meant`.  `--strict` writes `no_access` without
 exceptions and not as a baseline, so it is refuted, with a counterexample, wherever the role reaches
-rows today.  Each suggestion is checked together with the spec; one the checker refuses is left
+rows today; on a spec that has a baseline `no_access` with exceptions for the role, the strict form
+replaces it under its id (a baseline is generated, so nothing written by hand is lost), and `--out`
+says `N suggested properties appended, 1 replaced (S1)`.  A suggestion the spec already makes is a
+`note:` naming the property that makes it (`no no_access suggested for anon: S1 already states it`).  Each suggestion is checked together with the spec; one the checker refuses is left
 out, with a `note:` on stderr saying why.  Review them like any property: the description is a draft, and
 the `no_access` exceptions are today's access, which you may want narrower.  Exit 0; 1 if the
 spec does not check.

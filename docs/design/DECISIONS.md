@@ -3178,3 +3178,16 @@ names its own table (`docs.team_id`) does not fold (that would need a placeholde
 models opaque blocks as arbitrary functions, so a predicate per table needs no transcription.
 - *Tests:* `tests/spec/test_fold.py` (300 tables, deviations, render and prove, explain);
   differential `opaque_each` in `tests/templates/test_templates.py` with mutation `OPAQUE_INVERT`.
+
+**D152. `suggest --strict` replaces a baseline `no_access`; a suggestion already made is a note
+(#164).**  On a spec imported with `--suggest-properties`, `suggest --strict` appended nothing and
+said nothing: the baseline `no_access anon except ...` already named the role, so the strict one was
+skipped.  A baseline is generated from today's rules, so replacing it loses nothing written by hand:
+with `--strict`, a baseline `no_access` with exceptions for exactly that role is replaced by the
+strict form under its id (a note says so, `--out` counts it as replaced).  A hand-written
+`no_access`, or a baseline without exceptions, stays.  Every suggestion skipped because the spec
+already makes it is a note naming the property (`no no_access suggested for anon: S1 already states
+it`), with the hint to use `--strict` when it is a baseline with exceptions.  Keeping both (a second
+`no_access` beside the baseline) was the other option; it leaves two properties on one role, one
+proved and one refuted, which reads as a contradiction.
+- *Tests:* `tests/test_suggest.py::test_strict_replaces_a_baseline`, `test_nothing_is_suggested_twice`.

@@ -153,6 +153,8 @@ union member the renderer does not cover.
 - D151 (#160): `Opaque.table` None = `on each` (columns checked per use, predicate `opaque.<n>%<table>`,
   `Spec.opaque_tables`); `{table}` in a selector rule's name; fold keys by content (blocks by content, name by
   `{table}`), notes deviations; `explain --grouped` folds first; fixture `specs.each_opaque_spec`.
+- D152 (#164): `suggest --strict` replaces a baseline `no_access` with exceptions under its id (`cmd_suggest` replaces
+  by id, "N appended, 1 replaced"); a suggestion the spec already makes is a note naming the property.
 - D59: enum columns (`Spec.enums`, `Column.enum`; adopted tables only) compare with their labels
   by `=`/`<>`/`in`; the proofs add `obligations.enum_row_axioms` (Lean: known gap); the harness and
   drift's shadow create the types (`compile/sql.py:enum_ddl`), `sql_type(col)` is a column's SQL

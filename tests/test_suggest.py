@@ -64,14 +64,20 @@ def test_nothing_is_suggested_twice():
     d = fixture()
     _, props, _ = run(d)
     d["properties"] = props
-    _, again, _ = run(d)
+    _, again, notes = run(d)
     assert again == []
+    # each suggestion the spec already makes says so (#164)
+    assert notes == ["no no_access suggested for anon: S1 already states it (a baseline with exceptions; --strict "
+                     "writes the strict form in its place)",
+                     "no least_privilege suggested: S2 already states it",
+                     "no tenant_isolation suggested for docs: the spec has one for it"]
     # a spec that has a least_privilege and no role without a context value gets only the rest
     d = fixture()
     d["properties"] = [{"id": "L", "template": "least_privilege", "allowed": {}}]
     d["identity"]["context"]["uid"].update(unset_for=[], optional_for=["anon"])  # anon may have @uid: no visitor role
     _, props, notes = run(d)
-    assert [p["template"] for p in props] == ["tenant_isolation"] and notes == []
+    assert [p["template"] for p in props] == ["tenant_isolation"]
+    assert notes == ["no least_privilege suggested: L already states it"]
 
 
 def test_cli(tmp_path, capsys):
@@ -119,3 +125,25 @@ def test_strict_no_access_is_refuted_where_the_role_reaches():
                         "description": "anon reaches no row of any table"} and notes == []
     spec = check_spec(Spec.model_validate({**d, "properties": props}))
     assert {r.id: r.verdict for r in run_all(spec)}["S1"] == "REFUTED"
+
+
+def test_strict_replaces_a_baseline(tmp_path, capsys):
+    """#164: on a spec that has the baselines, --strict writes the strict no_access under the baseline's id."""
+    d = fixture()
+    _, props, _ = run(d)
+    d["properties"] = props
+    spec = check_spec(Spec.model_validate(d))
+    strict, notes = suggest(spec, d, strict=True)
+    assert strict == [{"id": "S1", "template": "no_access", "roles": ["anon"],
+                       "description": "anon reaches no row of any table"}]
+    assert notes[0] == "S1 (baseline no_access anon, with exceptions) replaced by the strict form"
+    p, q = tmp_path / "s.json", tmp_path / "s.mls"
+    p.write_text(json.dumps(d))
+    assert main(["suggest", "--strict", str(p), "--out", str(q)]) == 0
+    assert capsys.readouterr().err.splitlines()[-1] == f"{q}: 0 suggested properties appended, 1 replaced (S1)"
+    out = load_spec(q).properties
+    assert [x.id for x in out] == ["S1", "S2", "S3"] and not out[0].except_ and not out[0].baseline
+    # once strict, nothing more
+    d["properties"] = json.loads(json.dumps([x.model_dump(mode="json", by_alias=True, exclude_none=True)
+                                             for x in out]))
+    assert suggest(check_spec(Spec.model_validate(d)), d, strict=True)[0] == []

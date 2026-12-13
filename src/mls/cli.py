@@ -436,14 +436,21 @@ def cmd_suggest(a) -> int:
         return 0
     for n in notes:
         print(f"note: {n}", file=sys.stderr)
-    full = Spec.model_validate({**raw, "properties": [*raw.get("properties", []), *props]})
+    new = {p["id"]: p for p in props}
+    mine = raw.get("properties", [])
+    replaced = [p["id"] for p in mine if p["id"] in new]
+    full = Spec.model_validate({**raw, "properties": [new.pop(p["id"], p) for p in mine] + list(new.values())})
     if a.out:
         Path(a.out).write_text(render(full) if is_terse(a.out) else json.dumps(
             full.model_dump(mode="json", by_alias=True, exclude_none=True), indent=1) + "\n")
-        print(f"{a.out}: {len(props)} suggested propert{'y' if len(props) == 1 else 'ies'} appended", file=sys.stderr)
+        n = len(props) - len(replaced)
+        print(f"{a.out}: {n} suggested propert{'y' if n == 1 else 'ies'} appended"
+              + (f", {len(replaced)} replaced ({', '.join(replaced)})" if replaced else ""), file=sys.stderr)
     else:
-        for p in full.properties[len(full.properties) - len(props):]:
-            print(prop(p))
+        ids = {p["id"] for p in props}
+        for p in full.properties:
+            if p.id in ids:
+                print(prop(p))
     return 0
 
 

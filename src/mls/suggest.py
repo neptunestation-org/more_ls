@@ -49,13 +49,20 @@ def _no_access(spec: Spec, ids, timeout_ms: int, strict: bool, todo: list[tuple[
     """A baseline excepting what the role reaches today, each exception a to-do line in `todo`
     (most serious first); with `strict`, no exceptions and no baseline: refuted where it reaches."""
     out = []
-    have = {r for p in spec.properties if isinstance(p, NoAccess) for r in p.roles}
+    have = {r: p for p in spec.properties if isinstance(p, NoAccess) for r in p.roles}
     for role in contextless_roles(spec):
-        if role in have:
+        p = have.get(role)
+        if p is not None and not (strict and p.baseline and p.roles == [role] and p.except_):
+            todo.append((len(_HOW), f"no no_access suggested for {role}: {p.id} already states it"
+                         + (" (a baseline with exceptions; --strict writes the strict form in its place)"
+                            if p.baseline and p.except_ and not strict else "")))
             continue
-        if strict:
-            out.append({"id": next(ids), "template": "no_access", "roles": [role],
+        if strict:  # a generated baseline is replaced under its own id: it holds nothing a user wrote
+            out.append({"id": p.id if p is not None else next(ids), "template": "no_access", "roles": [role],
                         "description": f"{role} reaches no row of any table"})
+            if p is not None:
+                todo.append((len(_HOW), f"{p.id} (baseline no_access {role}, with exceptions) replaced by the "
+                             f"strict form"))
             continue
         exc: dict[str, list[str]] = {}
         pid = next(ids)
@@ -83,7 +90,7 @@ def _least_privilege(spec: Spec, ids) -> list[dict]:
     from mls.identity.base import bounded_roles
 
     if any(isinstance(p, LeastPrivilege) for p in spec.properties):
-        return []
+        return []  # the caller notes it
     allowed: dict[str, dict[str, list[str]]] = {r: {} for r in bounded_roles(spec)}
     for (role, table), g in privileges(spec).items():
         if role in allowed and g:
@@ -124,18 +131,30 @@ def _tenant_isolation(spec: Spec, ids) -> list[dict]:
 def suggest(spec: Spec, raw: dict, timeout_ms: int = 20000, strict: bool = False) -> tuple[list[dict], list[str]]:
     """The suggested properties (JSON) for the checked `spec` whose source is `raw`, each one
     checked with it, and the notes: one per exception a baseline `no_access` makes (every row
-    first), then one per suggestion left out."""
+    first), one per suggestion a property of the spec already makes, then one per suggestion left
+    out.  A suggestion with the id of a property of the spec replaces it (with `strict`, a baseline
+    `no_access` with exceptions, #164)."""
     from mls.spec import check_spec
 
     ids = _ids(spec)
     todo: list[tuple[int, str]] = []
     candidates = (_no_access(spec, ids, timeout_ms, strict, todo) + _least_privilege(spec, ids)
                   + _tenant_isolation(spec, ids))
+    lp = next((p.id for p in spec.properties if isinstance(p, LeastPrivilege)), None)
+    if lp is not None:
+        todo.append((len(_HOW), f"no least_privilege suggested: {lp} already states it"))
+    ti = sorted({p.table for p in spec.properties if isinstance(p, TenantIsolation)})
+    if ti:
+        shown = ", ".join(ti[:10]) + (f" and {len(ti) - 10} more" if len(ti) > 10 else "")
+        todo.append((len(_HOW), f"no tenant_isolation suggested for {shown}: the spec has one for "
+                     f"{'it' if len(ti) == 1 else 'each'}"))
     kept: list[dict] = []
     notes: list[str] = [n for _, n in sorted(todo, key=lambda x: x[0])]
+    replaced = {c["id"] for c in candidates}
+    mine = [q for q in raw.get("properties", []) if q["id"] not in replaced]
     for c in candidates:
         try:
-            check_spec(Spec.model_validate({**raw, "properties": [*raw.get("properties", []), *kept, c]}))
+            check_spec(Spec.model_validate({**raw, "properties": [*mine, *kept, c]}))
             kept.append(c)
         except (SpecError, ValueError) as e:  # a pydantic ValidationError is a ValueError
             what = c.get("table") or ", ".join(c.get("roles", [])) or "every role"
