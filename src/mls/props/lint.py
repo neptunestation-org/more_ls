@@ -51,6 +51,9 @@ class Finding:
     message: str
     rules: list[str] = field(default_factory=list)
     conditional_on: list[str] = field(default_factory=list)
+    # #158: severity within the kind, for the kinds that have one (LEVELS); the default view never
+    # hides an unconditional line behind lower ones
+    level: str | None = None
 
     def __str__(self) -> str:
         cond = f" (conditional on opaque block{'s' if len(self.conditional_on) > 1 else ''} " \
@@ -59,7 +62,7 @@ class Finding:
 
     def to_dict(self) -> dict:
         return {"kind": self.kind, "table": self.table, "message": self.message, "rules": self.rules,
-                "conditional_on": self.conditional_on}
+                "conditional_on": self.conditional_on, **({"level": self.level} if self.level else {})}
 
 
 def _label(p: PolicyRule) -> str:
@@ -390,7 +393,8 @@ def exposure(spec: Spec, timeout_ms: int = 20000) -> list[Finding]:
                 for p in ps:
                     if (other := _misnamed(spec, p)) is not None:
                         msg += f"; the name of policy {p.id} says {other}, but the policy applies to {role}"
-                out.append(Finding("exposure", table, msg, list(ids), list(deps) if kind == "every" else []))
+                level = {"every": "unconditional", "data": "conditional"}.get(kind, "opaque")
+                out.append(Finding("exposure", table, msg, list(ids), list(deps) if kind == "every" else [], level))
     return out
 
 
@@ -527,7 +531,8 @@ def membership(spec: Spec, timeout_ms: int = 20000) -> list[Finding]:
                             f"that puts its own {' or '.join(own)} on an existing {o} of relation {name}")
                     out.append(Finding("membership", t,
                                        f"{head} {what}: a user can grant themselves what {name} grants, on "
-                                       f"{len(guarded)} table{'s' if len(guarded) > 1 else ''} ({shown})", ids))
+                                       f"{len(guarded)} table{'s' if len(guarded) > 1 else ''} ({shown})", ids,
+                                       level="unconditional" if sure else "opaque"))
                     break
     return out
 
@@ -625,7 +630,8 @@ def claims(spec: Spec) -> list[Finding]:
             msg = (f"{head}: sound only if nobody can get a session with an address they do not own, which "
                    f"the identity service's settings decide, not the database; verify: "
                    + "; ".join(checklist))
-        out.append((level != "client", Finding("claim", "" if len(tables) > 1 else next(iter(tables)), msg, ids)))
+        out.append((level != "client", Finding("claim", "" if len(tables) > 1 else next(iter(tables)), msg, ids,
+                                               level="unconditional" if level == "client" else "conditional")))
     return [f for _, f in sorted(out, key=lambda x: x[0])]
 
 
@@ -651,22 +657,51 @@ def definer_findings(spec: Spec, unpinned: list[dict]) -> list[Finding]:
 
 
 # ----------------------------------------------------------------------------- output
+LEVELS = ("unconditional", "conditional", "opaque")
+UNCAPPED = 50  # the unconditional lines of a kind the default view shows, at most
+
+
+def _level(f: Finding) -> int:
+    return LEVELS.index(f.level) if f.level else 1
+
+
 def ranked(findings: list[Finding]) -> list[Finding]:
-    """Highest severity first, in the order found within a kind."""
-    return sorted(findings, key=lambda f: KINDS.index(f.kind))
+    """Highest severity first: by kind, then within a kind by level (unconditional, conditional,
+    opaque), then in the order found."""
+    return sorted(findings, key=lambda f: (KINDS.index(f.kind), _level(f)))
+
+
+def fails(findings: list[Finding], gates: list[str]) -> list[Finding]:
+    """The findings `--fail-on` names: `kind` or `kind:level` (a level and the ones above it)."""
+    out = []
+    for f in findings:
+        for g in gates:
+            kind, _, level = g.partition(":")
+            if f.kind == kind and (not level or (f.level is not None and _level(f) <= LEVELS.index(level))):
+                out.append(f)
+                break
+    return out
 
 
 def summary(findings: list[Finding], warnings: list, every: bool = False) -> list[str]:
     """The lines `mls lint` prints: the findings by severity, then the leakproof warnings.  Unless
-    `every`, a kind with more than SHOWN lines shows the first SHOWN and a count of the rest, and
-    more than SHOWN warnings collapse to one line per column type."""
+    `every`, a kind with more than SHOWN lines shows every unconditional line (up to UNCAPPED), then
+    others up to SHOWN in all, and counts the rest per level; more than SHOWN warnings collapse to one
+    line per column type."""
     out: list[str] = []
     fs = ranked(findings)
     for kind in KINDS:
         mine = [f for f in fs if f.kind == kind]
-        out += [str(f) for f in (mine if every else mine[:SHOWN])]
-        if not every and len(mine) > SHOWN:
-            out.append(f"{kind}: ... and {len(mine) - SHOWN} more (mls lint --all lists them)")
+        if every or len(mine) <= SHOWN:
+            out += [str(f) for f in mine]
+            continue
+        top = [f for f in mine if f.level == "unconditional"][:UNCAPPED]
+        shown = top + [f for f in mine if f not in top][:max(0, SHOWN - len(top))]
+        out += [str(f) for f in shown]
+        rest = [f for f in mine if f not in shown]
+        levels = [lv for lv in LEVELS if any(f.level == lv for f in rest)]
+        per = "; ".join([", ".join(f"{sum(f.level == lv for f in rest)} {lv}" for lv in levels)] if levels else [])
+        out.append(f"{kind}: ... and {len(rest)} more ({per + '; ' if per else ''}mls lint --all lists them)")
     if every or len(warnings) <= SHOWN:
         out += [f"warning: {w}" for w in warnings]
     else:

@@ -1396,9 +1396,10 @@ Rules and properties in English, or one terse line each (§13).  A rule with `ap
 selector and the tables it matched, then one line per table; with `--grouped`, the rule once, as
 said of its first table.
 
-### `mls lint SPEC [--dsn DSN [--schema NAME]] [--shared N] [--all] [--timeout SECONDS] [--json]`
+### `mls lint SPEC [--dsn DSN [--schema NAME]] [--shared N] [--all] [--fail-on KIND[:LEVEL]]... [--timeout SECONDS] [--json]`
 
-Hygiene, never safety: nothing here enters a proof verdict, the eval grading or the exit code.
+Hygiene, never safety: nothing here enters a proof verdict or the eval grading, and the exit code
+only when `--fail-on` asks for it.
 Two parts.  The leakproof lint: for each column of a protected table, the operators of
 its type that are not leakproof and therefore cannot use an index before the row policy; with
 `--dsn` the list comes from the server's catalog.  Printed as `warning: ...`.  The policy-set
@@ -1418,12 +1419,19 @@ lint (`src/mls/props/lint.py`), printed as `<kind>: ...`, highest severity first
 | `coverage` | a column rule whose role has no permissive policy for the access it limits (the grant is dead); a governed table on which no role has a permissive policy (nobody can do anything); an `observed` table a selector (§11) would match, or that has the column a `tenant_isolation` property names |
 
 A finding whose question relied on an opaque block ends with `(conditional on opaque block x)`.
-The findings come in the order of the table, the warnings after them.  Without `--all` a kind
-shows at most five lines, then `<kind>: ... and N more (mls lint --all lists them)`, and more than
-five warnings become one line counting the columns per type.  The last line is
-`N warning(s), M finding(s)`.  `--json` prints every one, `{"warnings": [{"table",
-"column", "type", "operators", "message"}], "findings": [{"kind", "table", "message", "rules",
-"conditional_on"}]}`.  Exit 0 whatever is found; 1 only if the spec does not check.  The LLM
+The findings come in the order of the table, the warnings after them.  Within a kind, the
+`exposure`, `membership` and `claim` lines have a level, most serious first: `unconditional` (every
+row, a membership a user can surely grant themselves, a claim the user sets), `conditional` (rows by
+their own data, a claim sound under the identity service's settings) and `opaque` (it depends on an
+opaque block, so it is not checked).  Without `--all` a kind shows every unconditional line (up to
+fifty), then others up to five lines in all, then `<kind>: ... and N more (4 unconditional, 326
+opaque; mls lint --all lists them)`, counting the hidden lines per level; more than five warnings
+become one line counting the columns per type.  The last line is `N warning(s), M finding(s)`.
+`--json` prints every one, `{"warnings": [{"table", "column", "type", "operators", "message"}],
+"findings": [{"kind", "table", "message", "rules", "conditional_on", "level"}]}` (`level` where the
+kind has one).  Exit 0 whatever is found, unless `--fail-on` names a kind, or a kind and a level
+(`exposure:unconditional`; a level matches it and the levels above), and a finding matches: then
+exit 2, with the count on stderr, so CI can gate on it.  Exit 1 if the spec does not check.  The LLM
 loop quotes the findings as hints in its repair prompt (GUIDE §12).
 
 ### `mls diff OLD NEW [--format md|json] [--out FILE] [--timeout SECONDS]`

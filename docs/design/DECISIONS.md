@@ -3112,3 +3112,17 @@ value names the right person is outside them, and so is the checklist.  On the c
 (draw 51, `winners` writable by an email address).  Rejected: refusing such claims in the checker
 (the email-domain rule is a real business rule; the user decides with the settings in hand).
 - *Tests:* `tests/props/test_lint.py::test_claim_*`.
+
+**D148. Lint levels within a kind; the default view never hides an unconditional line; `--fail-on`
+(#158).**  Replaying the 1000-table schema on 0.3.0-alpha, the four "anon can select … every row"
+lines sat at positions 73–193 of 334 exposure lines and the default view showed five opaque ones.
+`Finding.level` is `unconditional` / `conditional` / `opaque` for the kinds that have one
+(`exposure`: every / data / opaque; `membership`: sure / through an opaque block; `claim`: client-set
+/ settings); `ranked` sorts by kind, then level, then the order found.  The default view shows every
+unconditional line of a kind (up to fifty: more is a different problem, and `--all` has them), fills
+to five with the rest, and counts the hidden lines per level.  `--fail-on kind[:level]` exits 2 when
+a finding matches (a level and those above it), for CI; without it lint stays exit 0 (D49: findings
+are not verdicts, a gate is the user's choice).  Exit 2 because `prove` and `diff` already use it for
+"something to look at".
+- *Tests:* `tests/props/test_lint.py::test_an_unconditional_line_is_never_hidden_behind_opaque_ones`,
+  `test_fail_on`.

@@ -1305,9 +1305,11 @@ it lists), with `--dsn` `definer` (a SECURITY DEFINER function that does not pin
 `search_path`), `opaque` (one opaque condition, usually a helper the import could not read, shared by
 twenty tables or more, reported once), then `contradiction`, `subsumption`, `redundancy` and
 `coverage`, and the warnings last.  On an
-imported schema of a thousand tables there can be thousands of lines, so each kind shows at most
-five and says how many more there are, and many warnings collapse to a count per column type;
-`mls lint --all` lists everything, and `--json` always does.
+imported schema of a thousand tables there can be thousands of lines, so each kind shows its
+unconditional lines (a role reaching every row, say) and then at most five in all, and says how
+many more there are at each level, and many warnings collapse to a count per column type;
+`mls lint --all` lists everything, and `--json` always does.  In CI, `mls lint --fail-on
+exposure:unconditional` exits 2 when a role with no current user reaches every row of a table.
 
 To see what a role can reach without reading every rule, ask `mls roles`.  It reads the rules
 (no proofs, so it answers at once) and prints a line per role, or with `--role` a line per table

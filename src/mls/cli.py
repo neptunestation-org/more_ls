@@ -132,7 +132,7 @@ def cmd_compile(a) -> int:
 
 def cmd_lint(a) -> int:
     from mls.pg.lint import lint_catalog, lint_static
-    from mls.props.lint import bypass_findings, definer_findings, lint_spec, ranked, summary
+    from mls.props.lint import bypass_findings, definer_findings, fails, lint_spec, ranked, summary
 
     try:
         spec = _load(a.spec)
@@ -156,8 +156,12 @@ def cmd_lint(a) -> int:
         print(json.dumps({"warnings": [{"table": w.table, "column": w.column, "type": w.type,
                                         "operators": w.operators, "message": str(w)} for w in warnings],
                           "findings": [f.to_dict() for f in findings]}, indent=2))
-        return 0
+        return 2 if fails(findings, a.fail_on or []) else 0
     print("\n".join(summary(findings, warnings, every=a.all)))
+    failed = fails(findings, a.fail_on or [])
+    if failed:
+        print(f"{len(failed)} finding(s) match --fail-on {', '.join(a.fail_on)}", file=sys.stderr)
+        return 2
     return 0
 
 
@@ -673,7 +677,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--schema", default="public", help="the schema the tables are in: the script runs there")
     p.set_defaults(fn=cmd_compile)
 
-    p = sub.add_parser("lint", help="findings about the policy set, by severity (exposure, bypass, membership, definer, opaque, "
+    p = sub.add_parser("lint", help="findings about the policy set, by severity (exposure, bypass, membership, claim, definer, opaque, "
                                     "contradiction, subsumption, redundancy, coverage) and leakproof warnings; "
                                     "never verdicts")
     p.add_argument("spec")
@@ -684,6 +688,9 @@ def main(argv: list[str] | None = None) -> int:
                    help="report an opaque block's SQL shared by at least N tables once (default 20)")
     p.add_argument("--all", action="store_true",
                    help="every finding and warning (by default a kind shows at most 5 lines)")
+    p.add_argument("--fail-on", action="append", metavar="KIND[:LEVEL]",
+                   help="exit 2 when a finding of this kind (at this level or above: unconditional, conditional, "
+                        "opaque) is found, for CI; repeatable, e.g. --fail-on exposure:unconditional")
     p.add_argument("--timeout", type=int, default=20, help="per-question solver timeout in seconds")
     p.add_argument("--json", action="store_true")
     p.set_defaults(fn=cmd_lint)

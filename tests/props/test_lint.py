@@ -440,3 +440,41 @@ def test_claim_user_metadata_is_client_controlled_and_comes_first():
     assert [(f.rules, f.message.split(" (through")[0].split("trusts ")[1][:22]) for f in claims(spec)] == [
         (["O1"], "the user_metadata clai")]
     assert claims(make(base())) == []  # the session_setting adapter vouches for its values
+
+
+def test_an_unconditional_line_is_never_hidden_behind_opaque_ones():
+    """#158: 300 opaque exposures in table order before one unconditional one."""
+    fs = [Finding("exposure", f"t{i:03}", f"o{i}", level="opaque") for i in range(300)]
+    fs.insert(150, Finding("exposure", "open", "every row", level="unconditional"))
+    fs += [Finding("exposure", f"d{i}", f"d{i}", level="conditional") for i in range(3)]
+    out = summary(fs, [])
+    assert out[:5] == ["exposure: every row", "exposure: d0", "exposure: d1", "exposure: d2", "exposure: o0"]
+    assert out[5] == "exposure: ... and 299 more (299 opaque; mls lint --all lists them)"
+    # every unconditional line shows, up to fifty, before the others
+    many = [Finding("exposure", f"u{i}", f"u{i}", level="unconditional") for i in range(60)] + fs[:3]
+    out = summary(many, [])
+    assert len([x for x in out if x.startswith("exposure: u")]) == 50
+    assert out[50] == "exposure: ... and 13 more (10 unconditional, 3 opaque; mls lint --all lists them)"
+
+
+def test_fail_on(tmp_path, capsys):
+    from mls.props.lint import fails
+
+    fs = [Finding("exposure", "a", "x", level="opaque"), Finding("exposure", "b", "y", level="unconditional"),
+          Finding("coverage", "c", "z")]
+    assert [f.table for f in fails(fs, ["exposure:unconditional"])] == ["b"]
+    assert [f.table for f in fails(fs, ["exposure:opaque", "coverage"])] == ["a", "b", "c"]
+    assert fails(fs, ["membership"]) == []
+    d = base()
+    d["roles"].append("anon")
+    for cv in d["identity"]["context"].values():
+        cv["unset_for"] = ["anon"]
+    d["rules"].append(policy("A1", "anon_all", "select", {"lit": True}, role="anon"))
+    p = tmp_path / "s.json"
+    p.write_text(json.dumps(d))
+    assert main(["lint", str(p), "--fail-on", "membership"]) == 0
+    capsys.readouterr()
+    assert main(["lint", str(p), "--fail-on", "exposure:unconditional"]) == 2
+    assert "1 finding(s) match --fail-on exposure:unconditional" in capsys.readouterr().err
+    assert main(["lint", str(p), "--json", "--fail-on", "exposure"]) == 2
+    assert json.loads(capsys.readouterr().out)["findings"][0]["level"] == "unconditional"
