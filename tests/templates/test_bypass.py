@@ -2,7 +2,7 @@
 `security_invoker` (directly, or over an invoker view), a materialized view, a SECURITY DEFINER
 function a superuser owns whose body names the table, and one the table's owner owns while row
 level security is not forced.  Not found: an invoker view, a view no app role may use, a function
-that is not SECURITY DEFINER, one whose body does not name the table, one whose EXECUTE is
+that is not SECURITY DEFINER, one whose body does not name the table (or names it only in a comment), one whose EXECUTE is
 revoked, one whose owner the policies bind, a view or function in a schema the app role has no
 USAGE on (unless a definer function it reaches calls that function), a trigger function.  Drift reports the found ones as `hardening` with the
 fix, `assumed` when the table assumes them (a stale assumption is a note); `mls status --dsn`
@@ -41,6 +41,9 @@ grant select on doc_titles, inner_titles, outer_titles, doc_counts, invoker_titl
 create function count_docs() returns bigint language sql security definer as $$ select count(*) from docs $$;
 create function count_docs_invoker() returns bigint language sql as $$ select count(*) from docs $$;
 create function unrelated() returns int language sql security definer as $$ select 1 $$;
+create function mentions_docs() returns int language plpgsql security definer as $$
+  begin -- replaces count_docs: reads docs
+    return 1; /* insert into docs was removed */ end $$;
 create function count_docs_revoked() returns bigint language sql security definer as $$ select count(*) from docs $$;
 revoke execute on function count_docs_revoked() from public;
 do $$ begin

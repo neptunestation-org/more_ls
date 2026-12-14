@@ -179,8 +179,48 @@ where v.relkind = 'm'
                                          where o.option_name = 'security_invoker'), false))
 order by 1, 2, 3"""
 
+def without_comments(body: str) -> str:
+    """#170: a function body with its `--` and (nested) `/* */` comments blanked, so that a table named
+    only in a comment is no reference.  Quoted strings, quoted identifiers and dollar-quoted text are
+    kept whole (a `--` inside one is no comment), and their content stays: a string may be SQL the
+    function executes (`execute 'delete from t'`)."""
+    out, i, n = [], 0, len(body)
+    while i < n:
+        ch = body[i]
+        if body.startswith("--", i):
+            j = body.find("\n", i)
+            i = n if j < 0 else j
+            out.append(" ")
+        elif body.startswith("/*", i):
+            depth, i = 1, i + 2
+            while i < n and depth:
+                if body.startswith("/*", i):
+                    depth, i = depth + 1, i + 2
+                elif body.startswith("*/", i):
+                    depth, i = depth - 1, i + 2
+                else:
+                    i += 1
+            out.append(" ")
+        elif ch in "'\"":
+            j = i + 1
+            while j < n and not (body[j] == ch and not body.startswith(ch * 2, j)):
+                j += 2 if body.startswith(ch * 2, j) else 1
+            out.append(body[i:j + 1])
+            i = j + 1
+        elif ch == "$" and (m := re.match(r"\$([A-Za-z_]\w*)?\$", body[i:])) and not (i and (body[i - 1].isalnum() or body[i - 1] == "_")):
+            tag = m.group(0)
+            j = body.find(tag, i + len(tag))
+            j = n if j < 0 else j + len(tag)
+            out.append(body[i:j])  # dynamic SQL in it keeps its own comments: conservative
+            i = j
+        else:
+            out.append(ch)
+            i += 1
+    return "".join(out)
+
+
 _BYPASS_FUNCTIONS = r"""
-select t.relname, n.nspname, p.proname, oidvectortypes(p.proargtypes), pg_get_userbyid(p.proowner),
+select t.relname, n.nspname, p.proname, oidvectortypes(p.proargtypes), pg_get_userbyid(p.proowner), p.prosrc,
        array(select ro.rolname from pg_roles ro
              where """ + _UNTRUSTED.format(owner="t.relowner") + r"""
                and has_function_privilege(ro.oid, p.oid, 'EXECUTE')
@@ -194,9 +234,7 @@ select t.relname, n.nspname, p.proname, oidvectortypes(p.proargtypes), pg_get_us
        """ + _GRANTEES.format(acl="select * from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner)))",
                               privs="'EXECUTE'", obj_owner="p.proowner",
                               untrusted=_UNTRUSTED.format(owner="t.relowner")) + r""",
-       """ + _PUBLIC_USAGE.format(nsp="n") + r""",
-       p.prosrc ~* ('\m(insert\s+into|update|delete\s+from)\s+(\w+\.)?'
-                    || regexp_replace(t.relname, '([^a-zA-Z0-9_])', '\\\1', 'g') || '\M')
+       """ + _PUBLIC_USAGE.format(nsp="n") + r"""
 from pg_proc p join pg_namespace n on n.oid = p.pronamespace join pg_roles o on o.oid = p.proowner,
      pg_class t join pg_namespace tn on tn.oid = t.relnamespace
 where p.prosecdef and n.nspname not in ('pg_catalog', 'information_schema')
@@ -223,7 +261,8 @@ def bypass_paths(conn: psycopg.Connection, schema: str, tables: list[str], roles
     schema PUBLIC may use), "owner"?}`; a name outside `schema` is qualified.  #92: a view whose
     owner is one of `roles` and is bound by the policies is no bypass path but kind "delegation":
     its users act as its owner on the table.  #152: a function's `writes` says its body inserts into,
-    updates or deletes from the table (a text match, as for the name)."""
+    updates or deletes from the table (a text match, as for the name).  #170: both matches skip the
+    body's comments (`without_comments`); a string still counts, since it may be executed."""
     out: dict[str, list[dict]] = {t: [] for t in tables}
     args = {"schema": schema, "tables": list(tables)}
 
@@ -256,8 +295,11 @@ def bypass_paths(conn: psycopg.Connection, schema: str, tables: list[str], roles
         cur.execute(_BYPASS_FUNCTIONS, args)
         rows = cur.fetchall()
         cur.execute("select set_config('search_path', %s, true)", (prev,))
-        for tbl, nsp, fn, types, owner, users, grantees, public, writes in rows:
-            if users:
+        for tbl, nsp, fn, types, owner, src, users, grantees, public in rows:
+            # #170: the query matched the name anywhere in the body; a name only in a comment is no reference
+            text, name_re = without_comments(src), r"(?<![\w$])(?:\w+\.)?\"?" + re.escape(tbl) + r"\"?(?![\w$])"
+            if users and re.search(name_re, text, re.IGNORECASE):
+                writes = re.search(r"(?<![\w$])(insert\s+into|update|delete\s+from)\s+" + name_re, text, re.IGNORECASE)
                 out[tbl].append({"path": f"function {name(nsp, fn)}({types})", **who(users, grantees, public),
                                  "kind": "function", "owner": owner, "writes": bool(writes)})
     return out

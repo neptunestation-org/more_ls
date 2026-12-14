@@ -1171,6 +1171,9 @@ identity adapter's trust assumption, which roles bypass the policies, the isolat
 construct relies on, the opaque blocks relied on (their SQL in a section after the properties), and
 the Postgres versions the templates were validated on.  On a large spec, assumptions many tables
 share are one line each, with a count and the first five tables; `mls prove --all` names them all.
+When verdicts rest on opaque blocks, the report opens with what depends on each helper function those
+blocks call: its tables, the refutations that need it to return true, and the proofs conditional on
+it, so you can see which one helper would settle the most if import could read it.
 
 Each property expands into obligations, one per command and role (and for invariant preservation
 one per table and statement kind, including deletes on referenced tables).  A `must_allow` has two
@@ -2091,7 +2094,8 @@ These are decisions, not gaps; `docs/design/DECISIONS.md` has the reasoning.
   policy is read as its body only when it is a one-statement SQL helper returning a boolean
   (`is_member(team_id)`, its arguments' defaults filled in when the call leaves them out), or
   one returning a set of values that a policy selects from (`id in (select my_team_ids())`), or a
-  plpgsql one made of declarations, assignments, `if .. then return false; end if;` (or `raise`)
+  plpgsql one made of declarations, assignments (`v := e`, or `select e into v` with no `from`),
+  `if .. then return false; end if;` (or `raise`)
   guards and one `return`, or
   Supabase's documented `authorize(permission)` (plpgsql: it counts the caller's role's rows of
   `role_permissions` and returns whether there are any, read as `role_grants(@user_role,

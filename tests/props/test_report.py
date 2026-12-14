@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 
 from mls.cli import main
-from mls.props.report import to_markdown
+from mls.props.report import to_json, to_markdown
 from mls.props.runner import run_all
 from mls.spec import check_spec
 from mls.spec.model import Spec
@@ -59,6 +59,29 @@ def test_levels_order_and_counts():
     assert ("- assumed: row level security is not forced on adopted tables `t0`, `t1`, `t2`, `t3`, `t4` and 3 "
             f"more ({N} tables); their owners bypass every policy and are trusted") in md
     assert "`t7`" in full[:full.index("## Properties")]
+
+
+def test_what_depends_on_each_opaque_helper():
+    """#168: before the assumptions, one line per helper the opaque blocks call (the adapter's own
+    `auth.uid()` is no helper): its tables, the refutations that need its blocks to return true, and
+    the proved properties conditional on them; most refutations first; also in the JSON."""
+    d = spec_dict()
+    d["tables"]["u"] = {"columns": {"id": {"type": "int", "nullable": False}}, "primary_key": ["id"]}
+    d["opaques"]["own"] = {"table": "u", "columns": ["id"], "context": ["uid"], "sql": "owns(id, auth.uid())"}
+    d["rules"].append({"id": "O1", "kind": "policy", "name": "own", "table": "u", "role": "anon",
+                       "command": "select", "mode": "permissive", "using": {"opaque": "own"}})
+    spec = check_spec(Spec.model_validate(d))
+    results = run_all(spec)
+    md = to_markdown(spec, results)
+    head = md[:md.index("## Assumptions")]
+    assert "## What depends on opaque blocks" in head
+    lines = [ln for ln in head.splitlines() if ln.startswith("- ")]
+    assert lines == [f"- helper is_member(), called by opaque blocks on {N} tables, t0, t1, t2, t3, t4 and "
+                     f"{N - 5} more: {N} refutations need it to return true",
+                     "- helper owns(), called by opaque blocks on u: 1 refutation needs it to return true"], lines
+    out = to_json(spec, results)["opaque_costs"]
+    assert out[0] == {"helpers": ["is_member"], "blocks": ["gate"], "tables": [f"t{i}" for i in range(N)],
+                      "refuted": N, "properties": []}, out
 
 
 def test_fail_on(tmp_path, capsys):

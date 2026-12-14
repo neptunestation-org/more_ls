@@ -1325,7 +1325,8 @@ def import_schema(conn: psycopg.Connection, schema: str = "public", roles: list[
             shown = ", ".join(gated[:5]) + (f" and {len(gated) - 5} more" if len(gated) > 5 else "")
             notes.append(f"function {fname}() is called by the opaque policies of {len(gated)} table(s) ({shown}) "
                          f"and is not read inline: {why}; every proof about them is conditional on it.  Import "
-                         f"reads a SQL helper that is one `select`, or a plpgsql one of declarations, assignments, "
+                         f"reads a SQL helper that is one `select`, or a plpgsql one of declarations, assignments "
+                         f"(`v := e` or `select e into v` with no `from`), "
                          f"`if .. then return|raise` guards and one `return`")
     for t, fns in sorted(inlined_by.items()):  # #52: drift checks that each helper keeps its body
         spec_tables[t].setdefault("assume", []).extend({"inlined": f} for f in sorted(fns))

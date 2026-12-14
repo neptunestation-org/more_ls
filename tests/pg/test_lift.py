@@ -997,6 +997,30 @@ def test_a_plpgsql_body_with_declarations_assignments_and_raise_guards():
         "m.uid = (auth.uid()) and 'uid' <> ''"
 
 
+def test_a_plpgsql_select_into_without_from_is_an_assignment():
+    """#168: `select e into v;` (or `select into strict v e;`) with no FROM returns one row, so it is
+    `v := e`; one with a FROM, several columns, or an undeclared variable is not read, and `why`
+    quotes the statement."""
+    from mls.pg.lift import plpgsql_body
+
+    body = """declare v boolean;
+    begin
+      select exists (select 1 from members m where m.team_id = p_team_id and m.user_id = auth.uid())
+      into v;
+      return v;
+    end"""
+    assert plpgsql_body(body) == \
+        "(exists (select 1 from members m where m.team_id = p_team_id and m.user_id = auth.uid()))"
+    assert plpgsql_body("declare v boolean; begin select into strict v exists (select 1 from t); return v; end") == \
+        "(exists (select 1 from t))"
+    for body, stop in [("declare v boolean; begin select exists (select 1) into v from t; return v; end",
+                        "select exists (select 1) into v from t"),
+                       ("declare v boolean; begin select a, b into v; return v; end", "select a, b into v"),
+                       ("begin select exists (select 1) into v; return v; end", "select exists (select 1) into v")]:
+        why: list[str] = []
+        assert plpgsql_body(body, why) is None and why == [stop], (body, why)
+
+
 def test_is_true_reads_only_over_a_test_that_is_never_unknown():
     """#95: `(x is null) is not true` is `not (x is null)` (IS NULL is never UNKNOWN); over a
     comparison, which may be UNKNOWN, IS [NOT] TRUE stays out of the fragment."""

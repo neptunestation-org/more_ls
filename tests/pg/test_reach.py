@@ -36,6 +36,20 @@ def test_a_table_of_another_schema_a_string_or_a_comment_is_not_reached():
     assert body_reach(body, GOVERNED, "public") == {}
 
 
+def test_comments_are_blanked_and_quoted_text_kept():
+    """#170: a `--` or nested `/* */` comment is blanked; a string, a quoted identifier and
+    dollar-quoted text are kept whole, a `--` inside them included (a string may be executed)."""
+    from mls.pg.catalog import without_comments
+
+    body = "select 1; -- from docs\n/* docs /* nested docs */ still docs */ select '--' || \"a--b\"; $q$ -- docs $q$"
+    out = without_comments(body)
+    assert "docs" not in out.replace("$q$ -- docs $q$", ""), out
+    assert "'--'" in out and '"a--b"' in out and "$q$ -- docs $q$" in out
+    assert without_comments("select $1 -- docs") == "select $1  "
+    assert body_reach("select 1; /* insert into admins */ select ' -- '", GOVERNED, "public") == {}
+    assert body_reach("select ' -- '; delete from docs", GOVERNED, "public") == {"docs": {"delete"}}
+
+
 def test_the_events_that_fire_a_trigger():
     assert trigger_events("CREATE TRIGGER t AFTER INSERT OR UPDATE OF status ON docs FOR EACH ROW "
                           "EXECUTE FUNCTION f()") == {"insert", "update"}

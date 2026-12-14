@@ -165,6 +165,9 @@ union member the renderer does not cover.
 - D156 (#166): `english.prop(.., short)` groups no_access exceptions and least_privilege grants per command set
   (`_by_commands`) and caps the tables; terse stays full (it is the spec).
 - D157 (#167): explain renders least_privilege as a heading + one line per role (`english.least_privilege_lines`).
+- D158 (#168): `plpgsql_body` reads `select e into v;` with no `from` as `v := e` (`lift._select_into`); with a `from` it stays unread.
+- D159 (#170): `bypass_paths` re-checks the body with comments blanked (`catalog.without_comments`, also `reach._plain`); strings still count.
+- D160 (#168): the report opens with `opaque_costs` per helper (`report.helper_calls`, adapter calls excluded): opaque-level refutations, conditional proofs; JSON `opaque_costs`.
 - D59: enum columns (`Spec.enums`, `Column.enum`; adopted tables only) compare with their labels
   by `=`/`<>`/`in`; the proofs add `obligations.enum_row_axioms` (Lean: known gap); the harness and
   drift's shadow create the types (`compile/sql.py:enum_ddl`), `sql_type(col)` is a column's SQL

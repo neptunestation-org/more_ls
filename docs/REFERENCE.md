@@ -361,8 +361,8 @@ report, for every governed table:
   by its owner);
 - a `SECURITY DEFINER` function a role may execute, whose owner bypasses the table's
   policies (a superuser, a `BYPASSRLS` role, or the table's owner while row-level security is
-  not forced) and whose body names the table (a text match, so a function that only mentions
-  the name is reported too).
+  not forced) and whose body names the table outside its comments (a text match: a name in a
+  string literal counts, since the function may execute that string as SQL).
 
 The roles asked about are every role that is not trusted with the table anyway, named in the
 spec or not: not a superuser, a `BYPASSRLS` role, a member of the table's owner, a predefined
@@ -1009,6 +1009,15 @@ and a kind of assumption with more than five lines shows five and counts the res
 observed tables are a count and the first five (`--all` names every one).  The opaque blocks relied
 on are named among the assumptions, and their SQL is a section after the properties, so the
 properties come first on a large spec.
+
+When verdicts rest on opaque blocks, the report opens with `## What depends on opaque blocks`: one
+line per helper function the blocks' SQL calls (a block that calls none is its own line; the calls
+the identity adapter compiles a context value to, such as `auth.uid()`, are no helper), with the
+tables of those blocks, the refutations of level `opaque` that need them to return true, and the
+proved properties conditional on them, most refutations first (five lines; `--all` lists every
+one): `- helper is_member(), called by opaque blocks on 300 tables, a, b, c, d, e and 295 more: 1194
+refutations need it to return true`.  The JSON report has the same as `opaque_costs`, a list of
+`{helpers, blocks, tables, refuted, properties}`.
 
 Assumptions shared by every obligation: stored rows satisfy every check, inclusion (except a
 deferred one) and hierarchy invariant; context values are not NULL; the identity adapter's assumption.
@@ -1740,10 +1749,13 @@ not true` is in the fragment only where `c` is never UNKNOWN (an `is null` test,
 the arguments are in place: `user_uuid is null` with `auth.uid()` passed).  A `declare` section
 and assignments `v := e;` to its variables are read too: each variable is NULL or its default until
 assigned, and its value is put in place wherever the body reads it afterwards, so `v_uid := (select
-auth.uid());` and a later `m.user_id = v_uid` read as the membership of `@uid`.  A guard `if c then
+auth.uid());` and a later `m.user_id = v_uid` read as the membership of `@uid`.  `select e into v;`
+(or `select into strict v e;`) with no `from` returns one row, so it reads as the assignment `v :=
+e`: `select exists (select 1 from members m where ..) into v; return v;` is that `exists`.  A guard `if c then
 raise exception '..'; end if;` reads as returning `false` where `c` holds, and a note says so: the
 compiled policy admits no row there, where the old one failed the whole statement.  `raise notice`
-(and the other levels below `exception`), `select .. into`, a loop or any other statement keeps the
+(and the other levels below `exception`), a `select .. into` with a `from` (it keeps the first of
+several rows), a loop or any other statement keeps the
 call opaque, and then one note per helper names the tables whose policies it keeps opaque and the
 statement reading stopped at.  When a helper's body holds a part the lifter cannot read, the note on
 the call quotes that part.  A call that leaves out arguments takes their

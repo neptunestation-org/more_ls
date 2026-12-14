@@ -24,6 +24,7 @@ import psycopg
 from mls.compile.column import COMMANDS, privileges
 from mls.compile.hardening import platform_table_revokes
 from mls.identity import get_adapter
+from mls.pg.catalog import without_comments
 from mls.spec.model import Spec
 
 INVOKER_TRIGGERS = """
@@ -63,7 +64,7 @@ _NAME = rf"({_IDENT})(?:\s*\.\s*({_IDENT}))?"
 
 def _plain(body: str) -> str:
     """The body without comments and string literals, lower-cased outside quoted identifiers."""
-    body = re.sub(r"--[^\n]*|/\*.*?\*/", " ", body, flags=re.S)
+    body = without_comments(body)  # #170: a `--` inside a string is no comment
     body = re.sub(r"'(?:[^']|'')*'", "''", body)
     return re.sub(r'"(?:[^"]|"")+"|[^"]+', lambda m: m.group(0) if m.group(0).startswith('"') else m.group(0).lower(),
                   body)

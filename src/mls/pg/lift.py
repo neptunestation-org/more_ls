@@ -2092,6 +2092,47 @@ def _substitute(text: str, env: dict[str, str | None]) -> str | None:
     return "".join(out)
 
 
+def _select_into(src: str, i: int) -> tuple[str, str, int] | None:
+    """#168: the statement at `i` when it is `select <e> into [strict] v;` (or `select into v <e>;`)
+    with no FROM, so exactly one row: the assignment `v := <e>`, as (v, e, end).  A select into with
+    a FROM is not read (several rows keep the first, which a scalar subquery would refuse)."""
+    if re.match(r"\s*select\b", src[i:], re.IGNORECASE) is None:
+        return None
+    depth, quote, end = 0, False, None
+    for j in range(i, len(src)):
+        ch = src[j]
+        if ch == "'":
+            quote = not quote
+        elif not quote and ch == "(":
+            depth += 1
+        elif not quote and ch == ")":
+            depth -= 1
+        elif not quote and ch == ";" and depth == 0:
+            end = j
+            break
+    if end is None:
+        return None
+    stmt = src[i:end].strip()
+    m = (re.fullmatch(r"select\s+into\s+(?:strict\s+)?(?P<v>[A-Za-z_]\w*)\s+(?P<e>.+)", stmt, re.IGNORECASE | re.DOTALL)
+         or re.fullmatch(r"select\s+(?P<e>.+?)\s+into\s+(?:strict\s+)?(?P<v>[A-Za-z_]\w*)", stmt,
+                         re.IGNORECASE | re.DOTALL))
+    if m is None:
+        return None
+    e, top, depth, quote = m.group("e"), [], 0, False
+    for ch in e:
+        if ch == "'":
+            quote = not quote
+        elif not quote and ch == "(":
+            depth += 1
+        elif not quote and ch == ")":
+            depth -= 1
+        elif not quote and depth == 0:
+            top.append(ch)
+    if re.search(r"\b(from|where|group|having|limit|union|into)\b|,", "".join(top), re.IGNORECASE):
+        return None
+    return m.group("v").lower(), e.strip(), end + 1
+
+
 def plpgsql_raises(src: str) -> bool:
     """#140: the body raises an error under a condition (`if c then raise ...; end if;`)."""
     return _PLPGSQL_RAISE.search(re.sub(r"--[^\n]*", "", src)) is not None
@@ -2105,8 +2146,9 @@ def plpgsql_body(src: str, why: list[str] | None = None) -> str | None:
     a `declare` section (each variable NULL or its default), assignments `v := e;` to declared
     variables, whose values are substituted into what follows, and guards `if c then raise ...;
     end if;`, read as returning false (the policy admits no row where it would raise; the caller says
-    so in a note, since the original fails the statement instead).  Anything else in the body (a
-    `select .. into`, a loop, another statement) is None, and `why` gets the text where reading
+    so in a note, since the original fails the statement instead).  #168: `select e into v;` with no
+    FROM is the assignment `v := e`.  Anything else in the body (a `select .. into` from a table, a
+    loop, another statement) is None, and `why` gets the text where reading
     stopped (#153: the import's note on a helper it could not inline)."""
 
     def stop(at: str) -> None:
@@ -2148,6 +2190,13 @@ def plpgsql_body(src: str, why: list[str] | None = None) -> str | None:
                 return stop(g.group(0))
             env[g.group("v").lower()] = e
             i = g.end()
+            continue
+        elif (s := _select_into(src, i)) is not None and s[0] in env:
+            e = _substitute(s[1], env)
+            if e is None or not ok(e):
+                return stop(src[i:s[2]])
+            env[s[0]] = e
+            i = s[2]
             continue
         else:
             break

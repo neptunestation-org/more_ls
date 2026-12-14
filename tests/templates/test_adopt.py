@@ -1275,6 +1275,41 @@ def test_supabases_authorize_helper_reads_as_a_role_grant(brownfield):
     check_spec(Spec.model_validate(res.spec))
 
 
+def test_a_select_into_membership_helper_is_read_inline(brownfield):
+    """#168 (customer replay): a definer plpgsql helper that selects an EXISTS into a variable and
+    returns it guarded about 300 tables.  Import reads it inline, so `no_access anon` with no
+    exceptions on its table is proved (the helper is false with no user), not refuted through an
+    opaque block."""
+    with brownfield.transaction(force_rollback=True):
+        brownfield.execute("""
+            create table squad_members (squad_id bigint not null, user_id uuid not null,
+              primary key (squad_id, user_id));
+            create table squad_docs (id bigint primary key, squad_id bigint not null);
+            alter table squad_members enable row level security;
+            alter table squad_docs enable row level security;
+            grant select on squad_docs to anon, authenticated;
+            create function is_squad_member(p_squad_id bigint) returns boolean
+              language plpgsql security definer set search_path = public as $f$
+              declare v boolean;
+              begin
+                select exists (select 1 from squad_members m
+                               where m.squad_id = p_squad_id and m.user_id = auth.uid())
+                into v;
+                return v;
+              end $f$;
+            create policy squad_read on squad_docs for select using (is_squad_member(squad_id));""")
+        res = import_schema(brownfield)
+    assert not [o for o in res.spec.get("opaques", {}).values() if o["table"] == "squad_docs"], res.spec["opaques"]
+    assert any("is_squad_member(bigint)" in a.get("inlined", "")
+               for a in res.spec["tables"]["squad_docs"].get("assume", [])), res.spec["tables"]["squad_docs"]
+    others = {t: ["select", "insert", "update", "delete"] for t, tb in res.spec["tables"].items()
+              if t != "squad_docs" and tb.get("mode") != "observed"}
+    res.spec["properties"] = [{"id": "P1", "template": "no_access", "roles": ["anon"], "except": others}]
+    spec = check_spec(Spec.model_validate(res.spec))
+    [result] = run_all(spec)
+    assert (result.verdict, result.conditional_on) == ("PROVED", []), to_markdown(spec, [result])
+
+
 def test_a_helper_in_another_schema_is_read_inline(helpers):
     """#80 (midday): `team_id in (select private.my_teams() as my_teams)`, a set-returning definer
     helper in a schema of its own.  Import reads it as the membership it selects, the table
@@ -1409,7 +1444,8 @@ def test_a_helper_import_cannot_read_is_one_note_naming_where_it_stopped(brownfi
                     "gated_2) and is not read inline: reading its body stops at `for n in select 1 from crew m "
                     "where m.team_id = t and m.user_id = auth.uid() loo...`; every proof about them is "
                     "conditional on it.  Import reads a SQL helper that is one `select`, or a plpgsql one of "
-                    "declarations, assignments, `if .. then return|raise` guards and one `return`"], res.notes
+                    "declarations, assignments (`v := e` or `select e into v` with no `from`), "
+                    "`if .. then return|raise` guards and one `return`"], res.notes
 
 
 def test_a_key_on_fields_is_the_unique_index_on_them_whatever_its_name(pg_dsn):

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 
 from mls import english
@@ -26,6 +27,61 @@ def opaque_lines(spec: Spec, names: list[str], short: bool = False) -> list[str]
         out.append(f"opaque block '{name}' on {on} ({'; '.join(sig)}) is unverified SQL: "
                    f"`{' '.join(o.sql.split())}`")
     return out
+
+
+_NOT_HELPERS = {"exists", "coalesce", "any", "all", "array", "select", "in", "not", "and", "or", "nullif", "count",
+                "lower", "upper", "current_setting", "now", "cast", "values"}
+
+
+def helper_calls(spec: Spec, sql: str) -> list[str]:
+    """The functions an opaque block's SQL calls, as written, less SQL's own forms and the calls the
+    identity adapter compiles a context value to (`auth.uid()` is @uid, no helper)."""
+    adapter = get_adapter(spec)
+    ident = {c.lower() for n in spec.identity.context for c in re.findall(r"([A-Za-z_][\w.]*)\s*\(", adapter.ctx_sql(n))}
+    return sorted({c for c in re.findall(r"([A-Za-z_][\w.]*)\s*\(", sql) if c.lower() not in _NOT_HELPERS | ident})
+
+
+@dataclass
+class OpaqueCost:
+    """#168: what a group of opaque blocks (those calling the same helpers, or one block calling none)
+    carries in a set of results: the refutations whose counterexample needs one of them to return
+    true (level opaque), and the properties whose proof is conditional on one."""
+    helpers: list[str]
+    blocks: list[str]
+    tables: list[str]
+    refuted: int
+    properties: list[str]
+
+    def line(self, spec: Spec, short: bool) -> str:
+        what = (f"helper {', '.join(h + '()' for h in self.helpers)}, called by opaque blocks on "
+                if self.helpers else f"opaque block '{self.blocks[0]}' on ")
+        it = "it" if len(self.blocks) == 1 else "them"
+        facts = [f"{self.refuted} refutation{'s' if self.refuted != 1 else ''} need{'s' if self.refuted == 1 else ''} "
+                 f"{it} to return true"] if self.refuted else []
+        if self.properties:
+            facts.append(f"the proof{'s' if len(self.properties) > 1 else ''} of {', '.join(self.properties)} "
+                         f"{'are' if len(self.properties) > 1 else 'is'} conditional on {it}")
+        return f"{what}{english._tables(self.tables, short)}: {'; '.join(facts)}"
+
+
+def opaque_costs(spec: Spec, results: list[PropertyResult]) -> list[OpaqueCost]:
+    """#168: per helper, what depends on the opaque blocks calling it, most refutations first."""
+    groups: dict[tuple, list[str]] = {}
+    for name, o in spec.opaques.items():
+        calls = helper_calls(spec, o.sql)
+        groups.setdefault(tuple(calls) if calls else ("", name), []).append(name)
+    out = []
+    for key, blocks in groups.items():
+        bs = set(blocks)
+        refuted = sum(1 for r in results for o in r.obligations
+                      if o.verdict == "REFUTED" and o.level == "opaque" and bs & set(o.opaque_deps))
+        props = [r.id for r in results if r.verdict == "PROVED" and bs & set(r.conditional_on)]
+        if not refuted and not props:
+            continue
+        tables = sorted({t for b in blocks for t in ([spec.opaques[b].table] if spec.opaques[b].table is not None
+                                                     else spec.opaque_tables(b))})
+        out.append(OpaqueCost(list(key) if key[0] else [], sorted(blocks), tables, refuted, props))
+    return sorted(out, key=lambda c: (-c.refuted, -len(c.properties), -len(c.tables), c.helpers, c.blocks))
 
 
 SHOWN = 5        # refuted obligations a property shows by default, unconditional ones aside
@@ -139,6 +195,8 @@ def to_json(spec: Spec, results: list[PropertyResult]) -> dict:
     return {
         "assumptions": assumptions(spec, results),
         "summary": summary(results),
+        "opaque_costs": [{"helpers": c.helpers, "blocks": c.blocks, "tables": c.tables, "refuted": c.refuted,
+                          "properties": c.properties} for c in opaque_costs(spec, results)],
         "properties": [
             {
                 "id": r.id, "template": r.template, "description": r.description,
@@ -165,6 +223,12 @@ def to_markdown(spec: Spec, results: list[PropertyResult], every: bool = False) 
     base = sum(1 for r in results if r.baseline and r.verdict == "PROVED")
     base = f" ({base} of them baselines, true of the rules they were recorded from)" if base else ""
     lines.append(f"**{s['PROVED']} proved{cond}{base}, {s['REFUTED']} refuted, {s['UNKNOWN']} unknown**")
+    costs = opaque_costs(spec, results)
+    if costs:  # #168: which opaque SQL the verdicts lean on most, first
+        lines += ["", "## What depends on opaque blocks", ""]
+        lines += [f"- {c.line(spec, not every)}" for c in (costs if every else costs[:SHOWN])]
+        if not every and len(costs) > SHOWN:
+            lines.append(f"- and {len(costs) - SHOWN} more (mls prove --all lists them)")
     lines += ["", "## Assumptions", ""]
     opaque = sorted({d for r in results for d in r.conditional_on})
     lines += [f"- {a}" for a in assumptions(spec, results, every, split=True)]

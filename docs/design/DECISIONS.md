@@ -3268,3 +3268,45 @@ e and 299 more); no access to f`).  `english.prop` keeps the one-sentence form f
 readers (the LLM loop's approval text, `generate`'s summary).  A `no_access` with several roles has
 one set of exceptions for all of them, so it has no per-role split.
 - *Tests:* `tests/test_long_output.py::test_baseline_lists_are_grouped_and_capped`.
+
+**D158. A plpgsql `select e into v;` with no `from` is the assignment `v := e` (#168, part 1).**  On
+the customer's schema one definer helper, `declare v boolean; begin select exists (select 1 from
+members m where ..) into v; return v; end`, guarded about 300 tables; import stopped at the `select
+.. into`, so 1194 of 1201 refutations of a strict `no_access anon` were at level `opaque`.  Without
+a `from` the select returns exactly one row, so it means what the assignment means
+(`lift._select_into`, in `plpgsql_body`'s loop).  A `select .. into` with a `from` stays unread: with
+several rows it keeps the first, which a scalar subquery would refuse, so no expression of ours is
+equivalent; so do several columns and an undeclared variable.  The issue's other parts (a declared
+meaning checked by `mls test`, a cost line per opaque helper) are separate decisions.
+- *Tests:* `tests/pg/test_lift.py::test_a_plpgsql_select_into_without_from_is_an_assignment`,
+  `tests/templates/test_adopt.py::test_a_select_into_membership_helper_is_read_inline` (the strict
+  `no_access anon` on the helper's table is proved with no opaque block).
+
+**D159. A table named only in a comment of a definer function's body is no bypass path (#170, part
+3).**  On the customer's project a `bypass` finding said a definer function reached a table its body
+named only in a comment.  `catalog.bypass_paths` still narrows candidates in SQL by a match on the
+whole body, then re-checks each in Python on the body with its comments blanked
+(`catalog.without_comments`: `--` and nested `/* */`, outside quoted strings, quoted identifiers and
+dollar-quoted text); `writes` is read the same way, and `reach._plain` uses it too (its regex took a
+`--` inside a string for a comment).  String literals keep counting: a definer function may
+`execute` a string, and dropping them would hide that path, which is the unsafe direction for a
+hardening check.  The issue's proposal of a full parser (libpg_query) is not adopted for this: the
+scan only has to tell comments from code, and a new compiled dependency is not needed for that.
+The one-level caller match (a definer function naming another) is unchanged.
+- *Tests:* `tests/pg/test_reach.py::test_comments_are_blanked_and_quoted_text_kept`,
+  `tests/templates/test_bypass.py` (`mentions_docs()` names `docs` only in comments and is not found).
+
+**D160. The proof report opens with what depends on each opaque helper (#168, part 3).**  On the
+customer's schema one helper carried 1194 of 1201 refutations, and nothing in the report said so.
+`report.opaque_costs` groups the spec's opaque blocks by the functions their SQL calls
+(`helper_calls`: less SQL's own forms and the calls `Adapter.ctx_sql` compiles context values to, so
+`auth.uid()` is no helper; a block calling none is its own group) and counts, per group, the
+refutations of level `opaque` whose `opaque_deps` meet it (the ones that need a block to return
+true; an unconditional or conditional refutation stands whatever the block returns) and the PROVED
+properties whose `conditional_on` meets it.  Markdown: a section `## What depends on opaque blocks`
+before the assumptions, most refutations first, five lines unless `--all`; JSON: `opaque_costs`.
+The lines state facts and no advice ("inline it or declare its meaning", as the issue asked, is a
+judgment the engine/content split proposed separately would move out of the engine); `lint`'s
+shared-opaque finding stays as it is.  The issue's part 2 (a declared meaning checked by `mls
+test`) is not decided here.
+- *Tests:* `tests/props/test_report.py::test_what_depends_on_each_opaque_helper`.
