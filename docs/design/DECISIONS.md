@@ -3489,3 +3489,20 @@ findings.  Not done: sensitivity hints (no engine concept of a sensitive table y
 could carry one).
 - *Tests:* `tests/test_packs.py` (the acceptance: refuted, first, counterexample from another
   tenant; no pack: only `depends`' fact).
+
+**D171. Packs derive findings; the API-functions pack (#173, closes #171).**  #173's judgments are
+not annotations of an existing finding but findings of their own ("caller-supplied identity",
+"callable writer").  A pack's `[[findings]]` makes one from each engine finding of kind `from`
+whose facts meet `when` (all true) and `unless` (all false): a new kind name (not an engine kind),
+an optional level, a text over the facts; `lint.derive` builds them after the engine's,
+`Finding.source` names the pack (JSON `source`: `engine` | `pack <name>`), and ranking,
+annotations and `fail_on` may name the new kinds (`packs._read` validates names after reading the
+parents).  The engine side is facts only: `bypass` findings carry `function`, `visitor_callers`,
+`open_callers` and, from `funcfacts`, `parameter_compares`, `session_compares`,
+`parameter_filter`, `reads_session`, `unread` (`lint.function_filter_data`).  Built-in
+`packs/api_functions.toml` (extends `default`).  Not done from #173: properties over callable
+functions (functions are not in the model, D166), and the `search_path` fix line stays in
+`default` (moving it would change the default output, which #171 keeps).  Conditions are flat
+fact names, not an expression language: enough for these judgments, and nothing to evaluate.
+- *Tests:* `tests/test_packs.py` (`test_the_api_pack_...`), `tests/templates/test_bypass.py::
+  test_the_api_pack_through_lint_on_the_database`.

@@ -1,0 +1,48 @@
+# Functions exposed through an API: whose data a callable function returns, and who can call it.
+name = "api_functions"
+extends = "default"
+goals = """
+For an application whose API exposes database functions to its callers (Supabase RPC, PostgREST,
+PostGraphile): a function a caller can run should not decide whose rows to return or change from an
+argument the caller controls, and a function that changes a table should not be open to callers
+without a user.  It reads the functions `mls lint --dsn` finds reaching a table without its
+policies (they run as an owner who bypasses them) and names what their facts mean.
+"""
+
+[ranking]
+kinds = ["caller-supplied identity", "callable writer", "exposure", "bypass", "membership", "claim",
+         "definer", "opaque", "contradiction", "subsumption", "redundancy", "coverage"]
+levels = true
+show_first = "unconditional"
+by_fact = { definer = "trigger" }
+
+[[findings]]
+kind = "caller-supplied identity"
+from = "bypass"
+when = ["parameter_filter", "visitor_callers"]
+unless = ["reads_session"]
+level = "unconditional"
+text = "{function} picks the rows of {table} by what its caller passes ({parameter_compares}) and reads no session value, and {visitor_callers}, whose sessions have no user, can call it: anyone can pass any user's or tenant's id and get their rows"
+
+[[findings]]
+kind = "caller-supplied identity"
+from = "bypass"
+when = ["parameter_filter"]
+unless = ["reads_session", "visitor_callers"]
+level = "conditional"
+text = "{function} picks the rows of {table} by what its caller passes ({parameter_compares}) and reads no session value: any of its callers ({roles}) can pass another user's or tenant's id and get their rows"
+
+[[findings]]
+kind = "callable writer"
+from = "bypass"
+when = ["writes", "visitor_callers"]
+level = "unconditional"
+text = "{function} inserts into, updates or deletes from {table} as its owner, and {visitor_callers}, whose sessions have no user, can call it: a risk to the table's integrity, and to its availability if the function locks or loops"
+
+[[annotations]]
+kind = "caller-supplied identity"
+text = "a suggestion: compare the parameter with the session's user (in Supabase, auth.uid()) instead of trusting it, or revoke execute on function {function} from the roles that should not call it"
+
+[[annotations]]
+kind = "callable writer"
+text = "a suggestion: revoke execute on function {function} from {visitor_callers}, or check the session's user in its body before it writes"

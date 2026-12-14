@@ -1307,7 +1307,11 @@ finding is a prompt to look, not an error.
 The order, the hints (such as the policy-name one above) and the fix lines come from a content
 pack, a TOML file of judgments kept apart from MLS's facts; the built-in `default` pack is used
 unless you name another with `--pack` (or `--pack none` for the facts alone; REFERENCE §15 has the
-format, so you or an LLM can write one).  The `default` pack puts the findings most serious
+format, so you or an LLM can write one).  Two more are built in: `tenant_isolation` (with `mls prove
+--pack tenant_isolation --param tenant_column=team_id --param membership=member_of`, every table
+with the column must keep its rows to their tenant's members) and `api_functions` (with `mls lint
+--dsn --pack api_functions`, a callable function that picks rows by an id its caller passes is
+named a caller-supplied identity).  The `default` pack puts the findings most serious
 first: `exposure`, then with `--dsn` `bypass` (a view or function
 that reaches a table's rows without its policies, as `mls drift` reports it), `membership` (a user
 who can add themselves to a membership, or set their own role, and so grant themselves whatever

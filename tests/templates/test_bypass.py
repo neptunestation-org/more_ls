@@ -268,6 +268,30 @@ def test_the_roles_and_depends_commands_read_the_database(bypassed, tmp_path, ca
            "do not compare tenant_id" in out, out
 
 
+def test_the_api_pack_through_lint_on_the_database(bypassed, tmp_path, capsys):
+    """#173: `mls lint --dsn --pack api_functions` derives a caller-supplied identity from the
+    engine's facts on a live definer function; `--pack none` gives the bypass line alone."""
+    spec, h, dsn = bypassed
+    h.conn.execute("""
+        create function docs_of(p_tenant int) returns setof docs language sql security definer as $f$
+          select d.* from docs d where d.tenant_id = p_tenant $f$""")
+    try:
+        p = tmp_path / "s.json"
+        p.write_text(json.dumps(spec.model_dump(mode="json", by_alias=True, exclude_none=True)))
+        assert main(["lint", str(p), "--dsn", dsn, "--pack", "api_functions", "--json"]) == 0
+        found = json.loads(capsys.readouterr().out)["findings"]
+        mine = [f for f in found if f["kind"] == "caller-supplied identity"]
+        assert [(f["level"], f["source"], f["facts"]["parameter_compares"]) for f in mine] == [
+            ("conditional", "pack api_functions", ["tenant_id = parameter p_tenant"])], mine
+        assert found[0]["kind"] == "caller-supplied identity"
+        assert main(["lint", str(p), "--dsn", dsn, "--pack", "none", "--json"]) == 0
+        found = json.loads(capsys.readouterr().out)["findings"]
+        assert all(f["source"] == "engine" and f["annotations"] == [] for f in found)
+        assert any(f["kind"] == "bypass" and f["facts"].get("parameter_filter") for f in found)
+    finally:
+        h.conn.execute("drop function docs_of(int)")
+
+
 def test_a_path_only_a_role_outside_the_spec_may_use_is_found(bypassed):
     """#91: the roles asked about are every role not trusted with the table, not only the spec's."""
     spec, h, _ = bypassed

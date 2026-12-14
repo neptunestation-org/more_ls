@@ -1509,7 +1509,7 @@ none` leaves them out:
 | Kind | Finding |
 |---|---|
 | `exposure` | a role whose sessions never have any of the spec's context values (each is `unset for` it: a visitor with no current user) is admitted rows of a governed table, all layers together (policies, column privileges, transition rules), asked with every context value NULL.  One line per table and set of commands with the same answer, naming the policies that admit: *every row* (each side of the command's effective predicate holds on every row that satisfies the table's constraints), *rows by their own data alone* (the policies read only columns, constants and relations keyed by columns), or *may be able to … depends on opaque block x … not checked* (admitted only if the block admits: MLS cannot tell).  When the name of an admitting policy mentions another of the spec's roles but not its own, the `default` pack adds `the name of policy R7 says authenticated, but the policy applies to anon`.  A platform's service roles are not asked.  Facts: `role`, `commands`, `misnamed` (items `policy`, `other`, `role`) |
-| `bypass` | with `--dsn` only: a view or function that reaches the rows of a governed table without its policies (§5) and that the table does not assume (the `default` pack adds `mls drift prints the fix`).  When a relation reads that table, the line adds that the path can change whom the policies admit, or, for a function whose body inserts into, updates or deletes from the table, that its callers get the relation's access if its own checks let them; a role among the path's users whose sessions never have a current user is named.  For a function, the line states what its statements on the table compare the table's columns with, read from its body without comments: `docs_of(integer) filters docs by tenant_id = parameter p_tenant; it reads no session value` (a parameter, a session value such as `@uid`, another table's column, a variable, a constant), what an insert writes (`inserts into memberships user_id = @uid, tenant_id = parameter t`), a statement that reaches the table with no condition on its columns, and how many statements it could not read.  Facts: `path`, `kind`, `roles`, `writes` |
+| `bypass` | with `--dsn` only: a view or function that reaches the rows of a governed table without its policies (§5) and that the table does not assume (the `default` pack adds `mls drift prints the fix`).  When a relation reads that table, the line adds that the path can change whom the policies admit, or, for a function whose body inserts into, updates or deletes from the table, that its callers get the relation's access if its own checks let them; a role among the path's users whose sessions never have a current user is named.  For a function, the line states what its statements on the table compare the table's columns with, read from its body without comments: `docs_of(integer) filters docs by tenant_id = parameter p_tenant; it reads no session value` (a parameter, a session value such as `@uid`, another table's column, a variable, a constant), what an insert writes (`inserts into memberships user_id = @uid, tenant_id = parameter t`), a statement that reaches the table with no condition on its columns, and how many statements it could not read.  Facts: `path`, `kind`, `roles`, `writes`, `function`, `visitor_callers` (callers whose sessions never have a context value), `open_callers` (callers `identity.open` names), and for a function `parameter_compares`, `session_compares`, `parameter_filter`, `reads_session`, `unread` |
 | `membership` | a role can insert or update a row of a relation's table that puts its own context value (on the side the policies key with one: `member_of(@uid, team_id)` puts `@uid` on the key) into the relation as a pair it did not hold, with the relation's condition TRUE: a user can grant themselves what the relation grants on every table whose policies read it.  Asked with the solver, all layers together, under the role's context availability.  When the other side of the pair is a key of the table on its own (`owns = docs(owner_id, id)`), an insert makes a new row and is no finding, and an update counts only if it keeps that row and puts the caller on it (taking over someone's row).  Admitted only through an opaque block reads *may be able to … not checked*.  A table's `trigger` assumption whose function runs as its owner (`definer`) and writes a relation's table is a finding too, at level `opaque`: `trigger add_owner on crews runs add_crew_owner() as its owner and writes crew_members, which relation crew_members reads: authenticated may insert rows of crews and so fire it; what it writes is not modelled, and the policies of 1 table (crew_notes) read it` |
 | `claim` | policies that rest on a claim the user influences, as the identity adapter classes the sources, read from the context values they name and the SQL of their opaque blocks: one the user sets directly (Supabase: `user_metadata`; level `unconditional`), with what it unlocks; then one sound only under the identity service's settings (Supabase: `email`, `phone`, `auth.email()`; level `conditional`).  The settings that decide it are a fact (`settings`): email confirmation required, every external provider verifying addresses, secure email change, no server code confirming addresses it has not checked.  The `default` pack adds the fix for the first (a claim only the server sets, or a table) and, for the second, `verify:` with those settings and that MLS does not read them.  `app_metadata` and the other adapters' values are vouched for.  Facts: `source`, `client`, `settings` |
 | `definer` | with `--dsn` only: a SECURITY DEFINER function of the schema (not an extension's, not MLS's) that does not pin `search_path`: a caller who can create objects in a schema on the path they bring can make it run their code as its owner.  With the spec's roles that may call it, or for a trigger function, that it fires for whoever writes the table.  The `default` pack puts the callable ones first and adds the fix, `pin it: alter function f(..) set search_path = ..`.  Facts: `function`, `owner`, `trigger`, `callers` |
@@ -1531,8 +1531,9 @@ and N more (4 unconditional, 326 opaque; mls lint --all lists them)`, counting t
 level; more than five warnings become one line counting the columns per type.  The last line is `N
 warning(s), M finding(s)`.  `--json` prints every one, `{"pack", "warnings": [{"table", "column",
 "type", "operators", "message"}], "findings": [{"kind", "table", "message", "rules",
-"conditional_on", "level", "facts", "annotations"}]}`: `message` and `facts` are the engine's,
-`annotations` the pack's (`level` where the kind has one).  Exit 0 whatever is found, unless
+"conditional_on", "level", "facts", "annotations", "source"}]}`: `message` and `facts` are the
+engine's, `annotations` the pack's, and `source` is `engine` or `pack <name>` for a finding a pack
+derived (`level` where the kind has one).  Exit 0 whatever is found, unless
 `--fail-on` (or, without it, the pack's `fail_on`) names a kind, or a kind and a level
 (`exposure:unconditional`; a level matches it and the levels above), and a finding matches: then
 exit 2, with the count on stderr, so CI can gate on it.  Exit 1 if the spec does not check or a pack
@@ -1544,7 +1545,7 @@ prompt (GUIDE §12).
 MLS's own output states facts and proof levels.  What to look at first, what a finding suggests
 doing and what CI should fail on are judgments, and they live in content packs: named TOML files a
 user, or an LLM acting for one, brings to the tool.  `--pack NAME` loads a built-in pack
-(`src/mls/packs/<name>.toml`: `default`, and `tenant_isolation`, below), `--pack FILE.toml` a file;
+(`src/mls/packs/<name>.toml`: `default`, and `tenant_isolation` and `api_functions`, below), `--pack FILE.toml` a file;
 repeatable, merged in order; without `--pack`, `default`; `--pack none`, none.  A pack:
 
 ```toml
@@ -1611,6 +1612,27 @@ refuted one first, those refuted for a role anyone can obtain (an open sign-up) 
 how to read the counterexample and a suggested fix to it, and the open sign-up when the spec states
 one; and in the lint, puts a membership finding for such a role first, saying any visitor can grant
 themselves the access.
+
+A pack can also name findings of its own, derived from the engine's:
+
+```toml
+[[findings]]
+kind = "caller-supplied identity"   # a new name (lower case, digits, spaces, - and _)
+from = "bypass"                     # the engine kind it reads
+when = ["parameter_filter", "visitor_callers"]   # facts that must all be true
+unless = ["reads_session"]          # facts that must all be false
+level = "unconditional"             # optional; else the engine finding's
+text = "{function} picks the rows of {table} by what its caller passes ({parameter_compares})"
+```
+
+Each engine finding of kind `from` whose facts match gives one, printed as `<kind>: <text>`, with
+the engine finding's table, rules and facts; the pack's ranking, annotations and `fail_on` may name
+its kind.  The built-in `api_functions` pack extends `default` for applications whose API exposes
+database functions (Supabase RPC, PostgREST, PostGraphile).  From the `bypass` facts of `mls lint
+--dsn` it derives `caller-supplied identity` (a function that picks a table's rows by a parameter
+and reads no session value: unconditional when a role whose sessions have no user can call it,
+conditional otherwise) and `callable writer` (a function that writes a table and that such a role
+can call), lists them first, and adds a suggested fix to each.
 
 A parameter's value is a name (letters, digits, `_`), so a filled template is never other syntax
 than the template's; a template whose parameter is not given is an error naming it with its

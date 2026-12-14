@@ -182,7 +182,9 @@ def cmd_compile(a) -> int:
 def cmd_lint(a) -> int:
     from mls.pg.lint import lint_catalog, lint_static
     from mls.packs import PackError, load
-    from mls.props.lint import KINDS, annotate, bypass_findings, definer_findings, fails, lint_spec, ranked, summary
+    from mls.props.lint import (
+        KINDS, annotate, bypass_findings, definer_findings, derive, fails, lint_spec, ranked, summary,
+    )
 
     try:
         spec = _load(a.spec)
@@ -208,7 +210,7 @@ def cmd_lint(a) -> int:
     else:
         warnings = lint_static(spec)
     try:
-        findings = ranked(annotate(findings, pack), pack)
+        findings = ranked(annotate(findings + derive(findings, pack), pack), pack)
     except PackError as e:
         print(f"error: {e}", file=sys.stderr)
         return 1

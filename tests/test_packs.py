@@ -60,3 +60,69 @@ def test_without_the_pack_only_the_neutral_facts(tmp_path, capsys):
     assert main(["depends", spec, "--column", "team_id", "--role", "authenticated", "--command", "select"]) == 0
     out = capsys.readouterr().out
     assert "- members, notes, admins:\n  - authenticated: independent for select" in out, out
+
+
+# ----------------------------------------------------------------------------- functions through an API (#173)
+def api_paths():
+    """What `catalog.bypass_paths` gives for two definer functions anon and authenticated can call:
+    one that picks docs by a parameter, one that picks them by the session's user."""
+    common = {"kind": "function", "roles": ["authenticated", "anon"], "outside": [], "grantees": ["public"],
+              "public": True, "writes": False, "language": "sql"}
+    return {"docs": [
+        {**common, "path": "function docs_of(uuid)", "params": ["p_user_id"],
+         "body": "select d.* from docs d where d.owner_id = p_user_id"},
+        {**common, "path": "function my_docs()", "params": [],
+         "body": "select d.* from docs d where d.owner_id = auth.uid()"}]}
+
+
+def api_spec():
+    from mls.spec import check_spec
+    from mls.spec.model import Spec
+    from tests.conftest import EXAMPLE
+
+    d = json.loads(EXAMPLE.read_text())
+    d["identity"] = {"adapter": "supabase", "context": {
+        n: {**cv, "source": "auth.uid", "unset_for": ["anon"]} if n == "uid" else {**cv, "unset_for": ["anon"]}
+        for n, cv in d["identity"]["context"].items()}}
+    d["roles"].append("anon")
+    return check_spec(Spec.model_validate(d))
+
+
+def test_the_api_pack_names_a_caller_supplied_identity():
+    from mls.packs import NONE, load
+    from mls.props.lint import KINDS, annotate, bypass_findings, derive, ranked
+
+    spec = api_spec()
+    engine = bypass_findings(spec, api_paths())
+    pack = load(["api_functions"], KINDS)
+    out = ranked(annotate(engine + derive(engine, pack), pack), pack)
+    first = out[0]
+    assert (first.kind, first.level, first.source) == ("caller-supplied identity", "unconditional", "api_functions")
+    assert str(first) == (
+        "caller-supplied identity: docs_of(uuid) picks the rows of docs by what its caller passes (owner_id = "
+        "parameter p_user_id) and reads no session value, and anon, whose sessions have no user, can call it: "
+        "anyone can pass any user's or tenant's id and get their rows; a suggestion: compare the parameter with "
+        "the session's user (in Supabase, auth.uid()) instead of trusting it, or revoke execute on function "
+        "docs_of(uuid) from the roles that should not call it")
+    assert [f.kind for f in out].count("caller-supplied identity") == 1  # my_docs() reads @uid
+    assert first.to_dict()["source"] == "pack api_functions"
+    # without the pack: the engine's fact that the filter reads the parameter, nothing more
+    bare = ranked(annotate(engine + derive(engine, NONE), NONE), NONE)
+    assert {f.kind for f in bare} == {"bypass"}
+    fact = next(str(f) for f in bare if "docs_of" in str(f))
+    assert "docs_of(uuid) filters docs by owner_id = parameter p_user_id; it reads no session value" in fact
+    assert "suggestion" not in fact and "anyone can" not in fact
+
+
+def test_the_api_pack_names_a_writer_callers_without_a_user_can_run():
+    from mls.packs import load
+    from mls.props.lint import KINDS, annotate, bypass_findings, derive
+
+    paths = api_paths()
+    paths["docs"][1] = {**paths["docs"][1], "path": "function purge()", "writes": True,
+                        "body": "delete from docs where archived"}
+    engine = bypass_findings(api_spec(), paths)
+    pack = load(["api_functions"], KINDS)
+    writers = [f for f in annotate(derive(engine, pack), pack) if f.kind == "callable writer"]
+    assert [f.message.split(" as its owner")[0] for f in writers] == ["purge() inserts into, updates or deletes from docs"]
+    assert writers[0].notes[0][1].startswith("a suggestion: revoke execute on function purge() from anon")

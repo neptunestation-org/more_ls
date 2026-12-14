@@ -59,7 +59,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 HERE = Path(__file__).parent
 LEVELS = ("unconditional", "conditional", "opaque")
@@ -98,6 +98,21 @@ class PropertyTemplate(_Strict):
     text: str
 
 
+DERIVED_NAME = re.compile(r"[a-z][a-z0-9 _-]*")
+
+
+class DerivedFinding(_Strict):
+    """A finding the pack names, made from an engine finding of kind `from` whose facts meet `when`
+    (all true) and `unless` (all false): the pack's judgment of what those facts mean."""
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    kind: str
+    from_: str = Field(alias="from")
+    when: list[str] = []
+    unless: list[str] = []
+    level: str | None = None
+    text: str
+
+
 class Annotation(_Strict):
     kind: str
     text: str
@@ -118,6 +133,7 @@ class PackFile(_Strict):
     suggest: Suggest = Suggest()
     params: dict[str, str] = {}
     properties: list[PropertyTemplate] = []
+    findings: list[DerivedFinding] = []
 
 
 @dataclass
@@ -139,6 +155,7 @@ class Pack:
     properties: list[tuple[str, str]] = field(default_factory=list)  # (pack name, terse line)
     property_order: list[str] = field(default_factory=list)
     values: dict[str, str] = field(default_factory=dict)  # the --param values given, readable by annotations
+    findings: list[tuple[str, DerivedFinding]] = field(default_factory=list)  # (pack name, derived finding)
 
     @property
     def name(self) -> str:
@@ -172,6 +189,7 @@ class Pack:
             self.exception_note = f.suggest.exception_note
         self.params.update(f.params)
         self.properties += [(f.name, t.text) for t in f.properties]
+        self.findings += [(f.name, d) for d in f.findings]
 
 
 NONE = Pack()
@@ -206,10 +224,24 @@ def _read(ref: str, kinds: tuple[str, ...], seen: tuple[str, ...]) -> list[PackF
         errs = "; ".join(f"{'.'.join(map(str, x['loc'])) or '(top)'}: {x['msg']}" for x in e.errors())
         raise PackError(f"pack {path}: {errs}\n  fix: the keys a pack may have are name, goals, extends, fail_on, "
                         f"[ranking] (kinds, levels, show_first, by_fact, properties), [[annotations]] (kind, text, "
-                        f"when, unless, each, sep), [suggest] (generators, exception_note), [params] and "
-                        f"[[properties]] (text)") from None
+                        f"when, unless, each, sep, template), [suggest] (generators, exception_note), [params], "
+                        f"[[properties]] (text) and [[findings]] (kind, from, when, unless, level, text)") from None
     if f.name in seen:
         raise PackError(f"pack {path}: '{f.name}' extends itself through {' -> '.join(seen)}\n  fix: remove the cycle")
+    parents = _read(f.extends, kinds, seen + (f.name,)) if f.extends else []
+    base = tuple(k for k in kinds if k not in REPORT_KINDS)
+    for i, d in enumerate(f.findings):
+        if not DERIVED_NAME.fullmatch(d.kind) or d.kind in kinds:
+            raise PackError(f"pack {path}: findings[{i}].kind '{d.kind}' must be a new name (lower case letters, "
+                            f"digits, spaces, - and _), not an engine kind\n  fix: name the judgment, e.g. "
+                            f"\"caller-supplied identity\"")
+        if d.from_ not in base:
+            raise PackError(f"pack {path}: findings[{i}].from '{d.from_}' is not an engine finding kind\n  fix: use "
+                            f"one of {', '.join(base)}")
+        if d.level is not None and d.level not in LEVELS:
+            raise PackError(f"pack {path}: findings[{i}].level '{d.level}' is not a level\n  fix: use one of "
+                            f"{', '.join(LEVELS)}")
+    kinds = tuple(kinds) + tuple(d.kind for p in parents + [f] for d in p.findings)
     for i, a in enumerate(f.annotations):
         if a.kind not in kinds:
             raise PackError(f"pack {path}: annotations[{i}].kind '{a.kind}' is not a finding kind\n  fix: use one "
@@ -237,7 +269,6 @@ def _read(ref: str, kinds: tuple[str, ...], seen: tuple[str, ...]) -> list[PackF
         if k not in kinds or (lv and lv not in LEVELS):
             raise PackError(f"pack {path}: fail_on '{g}' is not KIND or KIND:LEVEL\n  fix: a kind is one of "
                             f"{', '.join(kinds)}; a level one of {', '.join(LEVELS)}")
-    parents = _read(f.extends, kinds, seen + (f.name,)) if f.extends else []
     return parents + [f]
 
 
@@ -324,4 +355,16 @@ def properties(pack: Pack, given: dict[str, str]) -> list[dict]:
             raise PackError(f"pack {source}: property template '{filled}' does not parse: {e.errors[0].message}\n"
                             f"  fix: correct the template (REFERENCE section 13 has the property syntax)") from None
         out += [{**p, "_pack": source} for p in items]
+    return out
+
+
+def derived(pack: Pack, kind: str, facts: dict[str, Any]) -> list[tuple[str, DerivedFinding, str]]:
+    """The pack's derived findings an engine finding of `kind` with `facts` gives: (pack name, the
+    definition, its text)."""
+    out = []
+    for source, d in pack.findings:
+        if d.from_ != kind or not all(facts.get(w) for w in d.when) or any(facts.get(u) for u in d.unless):
+            continue
+        values = _Facts({k: _value(v) for k, v in {**pack.values, **facts}.items()})
+        out.append((source, d, d.text.format_map(values)))
     return out

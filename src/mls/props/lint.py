@@ -56,6 +56,7 @@ class Finding:
     # #171: the facts a content pack's annotations read (`{name}` in their text), and what it attached
     facts: dict = field(default_factory=dict)
     notes: list[tuple[str, str]] = field(default_factory=list)
+    source: str | None = None  # #173: the pack that derived this finding (None: the engine's)
 
     def __str__(self) -> str:
         cond = f" (conditional on opaque block{'s' if len(self.conditional_on) > 1 else ''} " \
@@ -66,7 +67,8 @@ class Finding:
         """The engine's message and facts; the pack's annotations apart (`annotations`)."""
         return {"kind": self.kind, "table": self.table, "message": self.message, "rules": self.rules,
                 "conditional_on": self.conditional_on, **({"level": self.level} if self.level else {}),
-                "facts": self.facts, "annotations": [t for _, t in self.notes]}
+                "facts": self.facts, "annotations": [t for _, t in self.notes],
+                "source": f"pack {self.source}" if self.source else "engine"}
 
 
 def _label(p: PolicyRule) -> str:
@@ -417,13 +419,33 @@ def session_calls(spec: Spec) -> dict[str, str]:
     return out
 
 
-def function_filter_facts(spec: Spec, f: dict, table: str) -> list[str]:
-    """#170: what a bypass function's statements on `table` filter by (`funcfacts.filters`)."""
-    from mls.pg.funcfacts import fact, filters
+def _filters(spec: Spec, f: dict, table: str) -> list:
+    from mls.pg.funcfacts import filters
 
     cols = {t: set(spec.tables[t].columns) for t in spec.governed()}
     found = filters(f["body"], f["language"] or "sql", f["params"], cols, "public", session_calls(spec))
-    return [fact(f["path"].removeprefix("function "), x) for x in found if x.table == table]
+    return [x for x in found if x.table == table]
+
+
+def function_filter_facts(spec: Spec, f: dict, table: str) -> list[str]:
+    """#170: what a bypass function's statements on `table` filter by (`funcfacts.filters`)."""
+    from mls.pg.funcfacts import fact
+
+    return [fact(f["path"].removeprefix("function "), x) for x in _filters(spec, f, table)]
+
+
+def function_filter_data(spec: Spec, f: dict, table: str) -> dict:
+    """#173: the same, as facts a pack reads: the comparisons with a parameter and with a session
+    value, whether it reads a session value at all (a filter or an inserted value)."""
+    def text(c, op, kind, what):
+        return f"{c} {op} {kind} {what}" if kind in ("parameter", "variable", "constant") else f"{c} {op} {what}"
+
+    xs = _filters(spec, f, table)
+    params = [text(*c) for x in xs for c in x.compares if c[2] == "parameter"]
+    session = [text(*c) for x in xs for c in x.compares if c[2] == "session"]
+    reads = bool(session) or any(k == "session" for x in xs for _, k, _ in x.inserts)
+    return {"parameter_compares": params, "session_compares": session, "parameter_filter": bool(params),
+            "reads_session": reads, "unread": sum(x.unread for x in xs)}
 
 
 def bypass_findings(spec: Spec, paths: dict[str, list[dict]]) -> list[Finding]:
@@ -447,14 +469,19 @@ def bypass_findings(spec: Spec, paths: dict[str, list[dict]]) -> list[Finding]:
                         f"policies grant through {'them' if len(rels) > 1 else 'it'} if its own checks let them")
             elif rels:
                 msg += f"; {names} this table, so the path can change whom the policies admit"
+            data = {}
             if f["kind"] == "function" and f.get("body") is not None:  # #170: what its filter on t reads
                 msg += "".join(f"; {x}" for x in function_filter_facts(spec, f, t))
+                data = function_filter_data(spec, f, t)
             visitors = [r for r in f["roles"] if r in contextless]
             if visitors:
                 msg += (f"; {', '.join(visitors)}, whose sessions never have a current user, "
                         f"{'is' if len(visitors) == 1 else 'are'} among its users")
-            out.append(Finding("bypass", t, msg, facts={"path": f["path"], "kind": f["kind"], "roles": f["roles"],
-                                                        "writes": bool(f.get("writes"))}))
+            out.append(Finding("bypass", t, msg, facts={
+                "path": f["path"], "kind": f["kind"], "roles": f["roles"], "writes": bool(f.get("writes")),
+                "function": f["path"].removeprefix("function ") if f["kind"] == "function" else "",
+                "visitor_callers": visitors, "open_callers": [r for r in f["roles"] if r in spec.identity.open],
+                **data}))
     return out
 
 
@@ -742,16 +769,29 @@ def annotate(findings: list[Finding], pack) -> list[Finding]:
     return findings
 
 
-def _kind_order(pack) -> list[str]:
+def derive(findings: list[Finding], pack) -> list[Finding]:
+    """#173: the findings the pack's `[[findings]]` make of the engine's (marked with the pack)."""
+    from mls.packs import derived
+
+    out = []
+    for f in findings:
+        facts = {"table": f.table, "level": f.level or "", "rules": f.rules, **f.facts}
+        for source, d, text in derived(pack, f.kind, facts):
+            out.append(Finding(d.kind, f.table, text, list(f.rules), list(f.conditional_on), d.level or f.level,
+                               {**f.facts, "from": f.kind}, source=source))
+    return out
+
+
+def _kind_order(pack, findings: list[Finding] = ()) -> list[str]:
     first = list(pack.kinds) if pack is not None else []
-    return first + sorted(k for k in KINDS if k not in first)
+    return first + sorted({*KINDS, *(f.kind for f in findings)} - set(first))
 
 
 def ranked(findings: list[Finding], pack=None) -> list[Finding]:
     """In the pack's order (#171): its kinds first, the rest by name; within a kind by level when the
     pack says so, then by the pack's `by_fact`, then in the order found.  No pack: by kind name, then
     in the order found."""
-    order = _kind_order(pack)
+    order = _kind_order(pack, findings)
     by = pack.by_fact if pack is not None else {}
     first = pack.first_if if pack is not None else {}
     levels = pack is not None and pack.levels
@@ -781,7 +821,7 @@ def summary(findings: list[Finding], warnings: list, every: bool = False, pack=N
     out: list[str] = []
     fs = ranked(findings, pack)
     first = pack.show_first if pack is not None else None
-    for kind in _kind_order(pack):
+    for kind in _kind_order(pack, findings):
         mine = [f for f in fs if f.kind == kind]
         if every or len(mine) <= SHOWN:
             out += [str(f) for f in mine]
