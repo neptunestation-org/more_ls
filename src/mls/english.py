@@ -617,8 +617,13 @@ def spec_summary(spec: Spec, grouped: bool = False, every: bool = False) -> str:
         lines += ["", "# Unverified SQL blocks", ""]
         for name, o in spec.opaques.items():
             on = o.table if o.table is not None else "each of " + _tables(spec.opaque_tables(name), short)
-            lines.append(f"- **{name}** on {on}: `{o.sql}` (not checked by the prover; "
-                         f"proofs that use it are conditional on it)")
+            if o.means is not None:  # #168
+                lines.append(f"- **{name}** on {on}: `{o.sql}`, declared to mean: {pred(spec, o.means)} (the "
+                             f"prover uses the meaning; proofs that use it are conditional on it, and "
+                             f"mls test --meanings compares it with the SQL)")
+            else:
+                lines.append(f"- **{name}** on {on}: `{o.sql}` (not checked by the prover; "
+                             f"proofs that use it are conditional on it)")
     lines += ["", "# Identity", "", *identity_lines(spec)]
     adopted = [t for t, tb in spec.tables.items() if tb.mode == "adopted"]
     observed = [t for t, tb in spec.tables.items() if tb.mode == "observed"]

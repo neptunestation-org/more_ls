@@ -23,6 +23,11 @@ works (CI uses `leanprover/lean-action`).
 
 What a Python change left untranscribed.  Remove an entry when the transcription catches up.
 
+- **Declared meanings of opaque blocks (#168).**  `tvl._opaque` adds `T(o) ↔ T(means)`, `F(o) ↔ F(means)`
+  for a block with `means`; the transcription's opaque predicate is unconstrained.  Transcribing it is an
+  optional `Pred` on the block whose `tf` the encoder clause uses in place of the free pair, after which
+  `tf_sound` holds under the hypothesis that the block's value is the meaning's.
+
 - **Lists in the context (#121, #123).**  A context value may be an array, tested by `has` with a
   column or a constant (`c = any(@ids)`, `'admin' = any(@roles)`): `tvl.py` encodes it with `arr.has`, `arr.has_null` and `arr.empty` over the
   context value's integer.  `Env` holds scalar context values only, and `Pred.has` takes a column array

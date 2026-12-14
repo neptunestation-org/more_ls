@@ -29,10 +29,12 @@ def const_sql(value, type_: ColType | None) -> str:
 
 
 class SqlCompiler:
-    def __init__(self, spec: Spec, adapter: Adapter, mutations: frozenset[Mutation] = frozenset()):
+    def __init__(self, spec: Spec, adapter: Adapter, mutations: frozenset[Mutation] = frozenset(),
+                 plain: bool = False):
         self.spec = spec
         self.adapter = adapter
         self.mutations = mutations
+        self.plain = plain  # #168: every lookup as its subquery (no MLS helper exists where it is read)
 
     def term_type(self, t, table: str) -> ColType | None:
         if isinstance(t, ColRef):
@@ -137,7 +139,7 @@ class SqlCompiler:
             m = p.member
             lv = levels(self.spec, m.relation)
             kt = None if lv[0].key is None else self.spec.tables[lv[0].table].columns[lv[0].key].type
-            if is_routed(self.spec, table, m.relation):
+            if not self.plain and is_routed(self.spec, table, m.relation):
                 from mls.compile.lookup import lookup_call_sql
 
                 # D67: the plain subquery would recurse; the helper reads without the policies.

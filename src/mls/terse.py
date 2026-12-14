@@ -24,6 +24,7 @@ approval artifact (D10, D33).  The grammar:
                 | 'relation' NAME '=' RELATION ['.' 'up' HIERARCHY] ('.' TABLE '(' KEY ',' VALUE ['[' ']'] ')' ['where' pred])*   (D56, ≤ 6 hops; at least one hop or the way up)
     hierarchy  := 'hierarchy' NAME '=' TABLE 'id' COL 'parent' COL 'depth' COL 'max_depth' INT 'members' REL
     opaque     := 'opaque' NAME 'on' (TABLE | 'each') '(' [input (',' input)*] ')' 'relations' '(' [names] ')' 'sql' DOLLAR
+                  ['means' pred]
     input      := COL | '@' CTX                                   DOLLAR := '$$' sql '$$' | '$tag$' sql '$tag$'
     rule       := ID KIND [NAME] ('on' TABLE | 'applies_to' selector) ['from' ID] ':' body ['requirement' STRING]
                   (an inclusion's body ends `on_delete` (`restrict` | `cascade` | `set_null`) [`deferred`]; a write column rule's may end
@@ -68,7 +69,7 @@ primary_key unique tags assume composite sql relations has_column named tagged a
 owned adopted observed select insert update delete permissive restrictive read write
 policy inclusion transition cardinality column_rule
 tenant_isolation column_immutable monotone_in write_subset_read least_privilege invariant_preserved always_on_update changes_only custom
-must_allow role_separation no_access except char_length lower
+must_allow role_separation no_access except char_length lower means
 """.split())
 
 _IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -86,7 +87,7 @@ RENDERED_FIELDS: dict[type, set[str]] = {
     Relation: {"table", "key", "value", "where"}, ComposedRelation: {"of", "up", "through"},
     Hop: {"table", "key", "value", "where", "elements"},
     Hierarchy: {"table", "id", "parent", "depth", "max_depth", "members"},
-    Opaque: {"table", "columns", "context", "relations", "sql"},
+    Opaque: {"table", "columns", "context", "relations", "sql", "means"},
     RuleBase: {"id", "name", "table", "applies_to", "from_", "requirement"},
     SelectedProp: {"id", "description", "baseline", "table", "applies_to", "from_"},  # #169
     AppliesTo: {"has_column", "named", "tagged", "all", "and_", "or_"},
@@ -404,7 +405,8 @@ def hierarchy(name: str, h: Hierarchy) -> str:
 def opaque(name: str, o: Opaque) -> str:
     inputs = [ident(c) for c in o.columns] + [f"@{ident(c)}" for c in o.context]
     return (f"opaque {ident(name)} on {'each' if o.table is None else ident(o.table)} ({', '.join(inputs)}) "
-            f"relations ({', '.join(ident(r) for r in o.relations)}) sql {dollar(o.sql)}")
+            f"relations ({', '.join(ident(r) for r in o.relations)}) sql {dollar(o.sql)}"
+            + (f" means {pred(o.means)}" if o.means is not None else ""))
 
 
 def render(spec: Spec) -> str:

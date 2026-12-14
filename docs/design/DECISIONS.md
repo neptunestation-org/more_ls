@@ -3343,3 +3343,29 @@ ranking, no advice: the engine side of the engine/content split the issue follow
 `--json`.  A command of its own, not a lint mode: it answers a question the user names, and lint
 findings are things nobody asked about.  The sign-up fact (part 3) is not decided here.
 - *Tests:* `tests/test_depends.py`.
+
+**D163. An opaque block may declare its meaning; `mls test --meanings` compares it with the SQL
+(#168, part 2).**  Some helpers will never be read inline (a loop, dynamic SQL), and the tool's
+verdicts on hundreds of tables then rest on an unknown predicate.  `Opaque.means` is a predicate
+of the fragment over the block's own columns, context values and base relations (no `in_group`,
+`now_between`, old/new, nested blocks: `check.check_meaning`, checked on each of the block's tables
+with a scope that allows column-keyed and negated memberships, since it is never compiled into a
+policy).  The encoder keeps the block's symbol and adds, per occurrence, `T ↔ T(means)` and
+`F ↔ F(means)` (in `opaque_axioms`, so not a use): occurrence, `needed_opaques` (freeing drops the
+meaning) and the report's block list work unchanged, so a proof through a meaning is still
+conditional on the block and the report states the meaning as the assumption (invariants 4, 5).
+Under `unknown_opaques` a block with a meaning stays its meaning, so a refutation through it is
+`conditional`, not `opaque`.  The compiled policies still run the SQL: the meaning never weakens
+enforcement, it only lets the proofs speak.  Checked, not trusted blindly: `mls test --meanings
+--dsn DSN` (`pg/meanings.py`) needs a database with the SQL's functions, so it runs on the user's
+schema-only copy, inside one transaction that is always rolled back, rows from the harness's
+`ValueGen`, as the connecting user (the meaning's lookups as plain subqueries,
+`SqlCompiler(plain=True)`, since MLS's helpers are not deployed there), comparing (T, F) pairs
+exactly.  Considered and not taken: recording in the spec that a meaning was checked (a hash) and
+refusing unchecked ones in proofs; the inlined-helper precedent (D73: assumed, stated, checked by
+drift) is the same trade, and a check result stored in the spec would go stale silently.  Adapters
+whose context is the session's role or a deployment function (`pg_roles`, `trusted_function`) are
+refused by the check: it cannot set their context through settings.  Lean: known gap.
+- *Tests:* `tests/templates/test_meanings.py` (round trip, checker, proofs and report without
+  Postgres; on Postgres a right meaning agrees with a plpgsql loop helper and a wrong one fails with a
+  counterexample, nothing written stays).

@@ -1469,6 +1469,56 @@ class Checker:
                              f"use '{self.spec.relations[r].of}'")
             if not o.sql.strip():
                 self.err(path + ".sql", "empty SQL")
+            if o.means is not None:
+                self.check_meaning(oname, o, path + ".means")
+
+    def check_meaning(self, oname: str, o, path: str) -> None:
+        """#168: a declared meaning is a predicate of the fragment on each of the block's tables that
+        reads only what the block declares (its columns, context values and base relations): the
+        block's value is a function of those, and the meaning must be one too."""
+        cols, ctx, rels, other = set(), set(), set(), []
+
+        def walk(x) -> None:
+            if isinstance(x, dict):
+                for k, v in x.items():
+                    if k == "col":
+                        cols.add(v)
+                    elif k == "ctx":
+                        ctx.add(v)
+                    elif k == "relation" and isinstance(v, str):
+                        rels.add(v)
+                    elif k in ("in_group", "opaque", "old", "new", "now_between"):
+                        other.append(k)
+                    walk(v)
+            elif isinstance(x, list):
+                for v in x:
+                    walk(v)
+
+        walk(o.means.model_dump(mode="json", by_alias=True, exclude_none=True))
+        if other:
+            self.err(path, f"a meaning cannot use {', '.join(sorted(set(other)))}",
+                     "state it with columns, context values, comparisons and the memberships of base relations")
+            return
+        for what, used, declared in (("column", cols, set(o.columns)), ("context value", ctx, set(o.context)),
+                                     ("relation", rels, set(o.relations))):
+            extra = sorted(used - declared)
+            if extra:
+                self.err(path, f"the meaning of opaque block '{oname}' reads {what}{'s' if len(extra) > 1 else ''} "
+                               f"{', '.join(extra)}, which the block does not declare",
+                         f"add {', '.join(extra)} to the block's {what if what != 'context value' else 'context'}"
+                         f"{'s' if what == 'relation' else ''} (the SQL must read {'them' if len(extra) > 1 else 'it'}), "
+                         f"or state the meaning without")
+                return
+        for r in sorted(rels):
+            if isinstance(self.spec.relations.get(r), ComposedRelation):
+                self.err(path, f"'{r}' is a composed relation; a meaning reads base relations",
+                         f"use '{self.spec.relations[r].of}' and its hops' relations")
+                return
+        tables = [o.table] if o.table is not None else self.spec.opaque_tables(oname)
+        for t in tables:
+            if t in self.spec.tables:
+                self.pred(o.means, Scope("meaning", t, cols=True, ctx=True, member=True, member_col_key=True,
+                                             negated_col_ok=True), path)
 
     def check_rules(self) -> None:
         ids: set[str] = set()

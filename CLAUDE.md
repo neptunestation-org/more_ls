@@ -170,6 +170,7 @@ union member the renderer does not cover.
 - D160 (#168): the report opens with `opaque_costs` per helper (`report.helper_calls`, adapter calls excluded): opaque-level refutations, conditional proofs; JSON `opaque_costs`.
 - D161 (#169): `tenant_isolation`/`column_immutable` are `SelectedProp` (`table` | `applies_to`); `selectors.expand_property_selectors` (ids `<id>.<table>`, `Spec.prop_expansions`, `Checker(.., prop_paths)`); explain states it once.
 - D162 (#169): `mls depends --column C` (`depends.py`): row pair differing only in C (`net_terms(.., images=)`), answers no access / independent / dependent / opaque / unknown; facts only.
+- D163 (#168): `Opaque.means` (terse `... sql $$..$$ means p`; `check.check_meaning`): `tvl._opaque` adds `T↔T(p)`, `F↔F(p)` as opaque axioms (not unknown under `unknown_opaques`); `mls test --meanings --dsn` (`pg/meanings.py`, rolled back, `SqlCompiler(plain=True)`); Lean gap.
 - D59: enum columns (`Spec.enums`, `Column.enum`; adopted tables only) compare with their labels
   by `=`/`<>`/`in`; the proofs add `obligations.enum_row_axioms` (Lean: known gap); the harness and
   drift's shadow create the types (`compile/sql.py:enum_ddl`), `sql_type(col)` is a column's SQL

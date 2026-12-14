@@ -22,7 +22,7 @@ from itertools import count
 from typing import Iterator
 
 from mls.logic.term import (
-    FALSE, TRUE, FunDecl, Sort, Term, Var, and_, bool_var, eq, fun, ge, int_var, le, lt, not_, or_, IntVal,
+    FALSE, TRUE, FunDecl, Sort, Term, Var, and_, bool_var, eq, fun, ge, iff, int_var, le, lt, not_, or_, IntVal,
 )
 from mls.spec.chain import base_name, cond_tag, hop_prefix, is_lookup, levels, up_name, value_type
 from mls.spec.model import (
@@ -448,7 +448,7 @@ class Encoder:
     def _opaque(self, name: str, row: str, table: str) -> tuple[Term, Term]:
         o = self.spec.opaques[name]
         self.opaque_deps.add(name)
-        if _UNKNOWN_OPAQUES.get():
+        if _UNKNOWN_OPAQUES.get() and o.means is None:  # #168: a block with a meaning is not unknown
             return FALSE, FALSE
         if name in _FREE_OPAQUES.get():
             k = next(_FREE_IDS)
@@ -482,6 +482,10 @@ class Encoder:
         t, f = tf(*args), ff(*args)
         self.side_conditions.append(not_(and_(t, f)))
         self.opaque_axioms.add(self.side_conditions[-1])
+        if o.means is not None:  # #168: the declared meaning, tied to this application of the symbol
+            mt, mf = self.tf(o.means, row, table)
+            self.side_conditions.append(and_(iff(t, mt), iff(f, mf)))
+            self.opaque_axioms.add(self.side_conditions[-1])
         return t, f
 
     def T(self, p: Pred, row: str, table: str) -> Term:

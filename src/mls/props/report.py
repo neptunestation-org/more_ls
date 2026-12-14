@@ -24,8 +24,11 @@ def opaque_lines(spec: Spec, names: list[str], short: bool = False) -> list[str]
                f"context {', '.join(o.context)}" if o.context else "no context",
                f"relations {', '.join(o.relations)}" if o.relations else "no relations"]
         on = o.table if o.table is not None else "each of " + english._tables(spec.opaque_tables(name), short)
-        out.append(f"opaque block '{name}' on {on} ({'; '.join(sig)}) is unverified SQL: "
-                   f"`{' '.join(o.sql.split())}`")
+        line = f"opaque block '{name}' on {on} ({'; '.join(sig)}) is unverified SQL: `{' '.join(o.sql.split())}`"
+        if o.means is not None:  # #168: the proofs use the meaning, so it is the assumption
+            line += (f"; assumed to mean: {english.pred(spec, o.means)} (the proofs use this meaning; "
+                     f"mls test --meanings compares it with the SQL)")
+        out.append(line)
     return out
 
 

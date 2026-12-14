@@ -193,6 +193,9 @@ def cmd_test(a) -> int:
         _print_errors(e, False)
         return 1
 
+    if a.meanings:
+        return _test_meanings(spec, a)
+
     def run(dsn: str, label: str) -> bool:
         res = run_differential(spec, script, dsn, a.dbname, seed=a.seed, rows_per_table=a.rows,
                                n_contexts=a.contexts, ops_per_context=a.ops)
@@ -212,6 +215,41 @@ def cmd_test(a) -> int:
         for v in versions:
             with postgres_container(v) as dsn:
                 ok = run(dsn, f"pg{v}") and ok
+    return 0 if ok else 1
+
+
+def _test_meanings(spec, a) -> int:
+    """#168: the declared meanings against their SQL, in the database --dsn names."""
+    import psycopg
+
+    from mls.pg.meanings import MeaningError, check_meanings
+
+    if not a.dsn:
+        print("error: --meanings needs --dsn: a database that has the functions the blocks' SQL calls\n"
+              "  fix: restore a schema-only copy of your database (pg_dump --schema-only) and name it with --dsn",
+              file=sys.stderr)
+        return 1
+    if not any(o.means is not None for o in spec.opaques.values()):
+        print("no opaque block declares a meaning")
+        return 0
+    try:
+        with psycopg.connect(a.dsn, autocommit=True) as conn:
+            checked = check_meanings(conn, spec, rows=a.rows, sessions=a.contexts, seed=a.seed)
+    except MeaningError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    ok = True
+    for c in checked:
+        if c.different:
+            ok = False
+            print(f"MISMATCH opaque block {c.block} on {c.table}: its SQL and its meaning differ on {c.different} "
+                  f"of {c.rows * c.sessions} (row, session) pairs")
+            for m in c.mismatches:
+                print(f"  {m}")
+        else:
+            print(f"opaque block {c.block} on {c.table}: the SQL and the meaning agree on {c.rows} rows "
+                  f"in {c.sessions} sessions (the SQL is true on {c.true} of the {c.rows * c.sessions} pairs)")
+    print("(the rows written were rolled back)")
     return 0 if ok else 1
 
 
@@ -769,6 +807,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--ops", type=int, default=20)
     p.add_argument("--explain", action="store_true", help="also run EXPLAIN checks at --scale rows")
     p.add_argument("--scale", type=int, default=1_000_000)
+    p.add_argument("--meanings", action="store_true",
+                   help="instead, compare each opaque block's declared meaning with its SQL in the database "
+                        "--dsn names (a schema-only copy of yours: rows are written, then rolled back)")
     p.set_defaults(fn=cmd_test)
 
     p = sub.add_parser("explain", help="render the rules and properties in plain English")

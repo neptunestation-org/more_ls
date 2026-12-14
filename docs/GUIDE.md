@@ -2106,7 +2106,11 @@ These are decisions, not gaps; `docs/design/DECISIONS.md` has the reasoning.
   `role_permissions` and returns whether there are any, read as `role_grants(@user_role,
   'channels.delete')`), in any schema (`private.my_team_ids()` keeps its schema in the spec); the
   spec then states that the helper keeps that body, and drift checks
-  it.  Any other function stays an opaque call.
+  it.  Any other function stays an opaque call.  When you know what such a helper computes, say
+  so in the block: `opaque gate on each (team_id, @uid) relations (member_of) sql $$
+  is_member(team_id) $$ means member_of(@uid, team_id)`.  The proofs then use the meaning (the
+  report states it as an assumption), and `mls test spec.mls --meanings --dsn <a schema-only copy>`
+  checks it against the function on random rows and sessions.
 - **The fragment.**  No joins, subqueries, arithmetic or functions in predicates (a chain of
   lookups through keys is a composed relation, section 7).  Comparison
   right-hand sides are context or constants; membership keys in a policy's `using` are context or

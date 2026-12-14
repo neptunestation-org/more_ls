@@ -596,6 +596,7 @@ An opaque block is raw SQL with a declared signature, used as the predicate `{"o
 | `context` | the context values it reads, written `{ctx:<name>}` in the SQL |
 | `relations` | relations it reads (state-dependent); affects which changes the diff treats as relevant |
 | `sql` | a boolean SQL expression; non-empty |
+| `means` | optional: what the SQL computes, as a predicate (below) |
 
 The prover models an opaque block as an uninterpreted predicate over its declared inputs.  A
 proof that needs the block is reported as `conditional on opaque blocks: <names>` and the
@@ -608,6 +609,18 @@ whose goal reads the same block a policy reads is.  `mls lint` findings and `mls
 the same rule (the policy-set findings).  A property that could hold only by
 constraining the block is REFUTED.  Opaque blocks are excluded from the performance guarantees
 and from the lint; the differential test executes their SQL.
+
+**A declared meaning.**  `"means"` states what the block computes, as a predicate of the language
+on the block's table (on each of its tables, for a block `on each`), reading only the block's own
+columns, context values and base relations, without `in_group`, `now_between`, old/new references or
+another block.  Terse: after the SQL, `... sql $$ is_member(team_id) $$ means member_of(@uid,
+team_id)`.  The prover then uses the meaning for the block, in both truth values (the SQL's NULL
+must be the meaning's UNKNOWN), so proofs and refutations about the block's tables become what
+they would be with the meaning written in its place; the compiled policies still run the SQL.
+The meaning is an assumption: a proof that needs it is still conditional on the block, the report
+states it next to the SQL (`assumed to mean: ...`), and `mls explain` shows it.  A refutation whose
+counterexample needs such a block is `conditional`, not `opaque`.  `mls test --meanings --dsn DSN`
+compares the meaning with the SQL where the SQL's functions exist (below).
 
 ## 9. Terms
 
@@ -1426,7 +1439,7 @@ as a trailing comment on every statement.  The script names tables unqualified; 
 (default `public`) makes it begin with `set search_path to <schema>, public`, so it runs in that
 schema, and MLS's functions keep that search path.  Exit 1 on a check or compile error.
 
-### `mls test SPEC [--dsn DSN | --versions V,V] [--dbname NAME] [--seed N] [--rows N] [--contexts N] [--ops N] [--explain] [--scale N]`
+### `mls test SPEC [--dsn DSN | --versions V,V] [--dbname NAME] [--seed N] [--rows N] [--contexts N] [--ops N] [--explain] [--scale N] [--meanings]`
 
 Differential test of the compiled script against the semantics.  Without `--dsn`, one Docker
 container per version (default `15,16,17,18`).  With `--dsn`, a superuser connection; the
@@ -1438,6 +1451,21 @@ additionally loads `--scale` rows (default 1,000,000) and checks, from `EXPLAIN 
 JSON)`, that every membership and comparison atom of every select policy is an index condition
 and the table is not sequentially scanned: `[label] explain <table> as <role>: ok | FAIL ...`.
 Exit 1 on any mismatch or failed plan check.
+
+`mls test SPEC --meanings --dsn DSN` instead compares each opaque block's declared meaning (§8)
+with its SQL, in the database `DSN` names, which must have the functions the SQL calls: a
+schema-only copy of yours (`pg_dump --schema-only`), not the live database.  Inside one
+transaction that is always rolled back, it writes `--rows` random rows (default 25; a row the
+schema's own constraints refuse is skipped) into each block's tables and the tables of the
+relations it reads, then, as the connecting user, evaluates the SQL and the meaning (its lookups
+plain subqueries) on every row of those tables in `--contexts` sessions (default 12: one with no
+context value, the others drawn per role; `--seed` as above).  Per block and table it prints
+`opaque block gate on docs: the SQL and the meaning agree on 16 rows in 12 sessions (the SQL is true
+on 23 of the 192 pairs)`, or `MISMATCH opaque block gate on docs: its SQL and its meaning differ on
+<n> of <m> (row, session) pairs` and the first three: the row's key, the session's context values,
+and what each returns (true, false or null).  The context is set through settings, so the identity
+adapters `session_setting` and `supabase` only.  Exit 1 on a mismatch, without `--dsn`, or when the
+SQL or the meaning fails to run.
 
 ### `mls explain SPEC [--terse] [--grouped] [--all]`
 

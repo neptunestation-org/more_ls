@@ -475,6 +475,10 @@ class Opaque(Strict):
     context: list[str] = Field(default_factory=list)
     relations: list[str] = Field(default_factory=list)  # relations the SQL reads (state-dependent)
     sql: str
+    # #168: what the block is declared to mean, a predicate in the fragment over its own columns,
+    # context and relations; the proofs use it, the report states it as an assumption, and
+    # `mls test --meanings` compares it with the SQL on a database that has the SQL's functions
+    means: Pred | None = None
 
 
 # ----------------------------------------------------------------------------- rules

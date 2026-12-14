@@ -536,6 +536,9 @@ class Parser:
         if self.tok.kind != "dollar":
             raise self.fail("$$ sql $$")
         o["sql"] = self.advance().text
+        if self.at_word("means"):  # #168: the declared meaning
+            self.advance()
+            o["means"] = self.pred(f"{self.path}.means")
         return name, o
 
     # ------------------------------------------------------------------ rules

@@ -94,6 +94,7 @@ Compiled as `(select now())`.
 | `cardinality` (table, group col, parent, max N, min M, where p) | LIA + UF | trigger template: lock parent row `FOR UPDATE`, count, raise; `min` at commit |
 | `hierarchy` (group table, parent col, max depth d) | unrolled to depth d | depth column + `CHECK (depth <= d)`, immutable parent (transition), recursive-CTE InitPlan in policies |
 | `opaque` (name, inputs, sql) | uninterpreted predicate | raw SQL, wrapped and named |
+| `opaque` with `means p` | the predicate, tied to the block's (T, F) per occurrence: `T(o) ↔ T(p)`, `F(o) ↔ F(p)` | the raw SQL, unchanged; `mls test --meanings` compares the two |
 
 Column rules are per Postgres role, not per row.  Row-dependent column visibility (a user sees
 their own salary, only the titles of others) is modelled by normalization: the column is its
@@ -426,7 +427,10 @@ All are "assumptions ∧ ¬goal is UNSAT"; SAT yields a counterexample rendered 
   Freeing over-approximates whatever the block's SQL does, so a proof that survives holds for
   every block and is not conditional on it; only the blocks occurring in the obligation's own
   terms are tried (the block's `¬(T ∧ F)` axiom is not a use). A property that holds only by
-  constraining an opaque block is REFUTED.
+  constraining an opaque block is REFUTED.  A block with a declared meaning is constrained by it
+  (an axiom, like `¬(T ∧ F)`, not a use); freeing it drops the meaning too, so a proof that needs
+  the meaning is conditional on the block, and the meaning is an assumption the report states.
+  A refutation's level treats such a block as known: it is `opaque` only through blocks without one.
 
 Policy-set hygiene asks the solver the same kind of question but is never a verdict: a
 contradiction is `constraints ∧ T(p)` UNSAT, a subsumption `constraints ∧ T(p2) → T(p1)` valid,
