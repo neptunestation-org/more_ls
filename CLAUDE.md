@@ -164,6 +164,7 @@ union member the renderer does not cover.
   report's opaque SQL lines follow the properties (names stay in assumptions); `main` prints file errors in one line.
 - D156 (#166): `english.prop(.., short)` groups no_access exceptions and least_privilege grants per command set
   (`_by_commands`) and caps the tables; terse stays full (it is the spec).
+- D157 (#167): explain renders least_privilege as a heading + one line per role (`english.least_privilege_lines`).
 - D59: enum columns (`Spec.enums`, `Column.enum`; adopted tables only) compare with their labels
   by `=`/`<>`/`in`; the proofs add `obligations.enum_row_axioms` (Lean: known gap); the harness and
   drift's shadow create the types (`compile/sql.py:enum_ddl`), `sql_type(col)` is a column's SQL

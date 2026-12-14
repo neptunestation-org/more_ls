@@ -3259,3 +3259,12 @@ b, c, d, e and 299 more`; `explain` passes `short` unless `--all`.  The grouping
 does not (`prop(.., short=False)` by default).  The terse rendering is not capped: it is the spec
 (`mls fmt`, round trip `parse(render(spec)) == spec`), and a shortened one would lose the data.
 - *Tests:* `tests/test_long_output.py::test_baseline_lists_are_grouped_and_capped`, `tests/test_english.py`.
+
+**D157. `explain` writes a `least_privilege` as a heading and one line per role (#167).**  D156's
+grouping left the property one sentence of every role's clauses (12 roles: about 5,400 characters).
+In `explain` it is now `No role gets more than declared:` followed by a line per role, its command
+sets each with its tables (`english.least_privilege_lines`: `anon: read on 304 tables (a, b, c, d,
+e and 299 more); no access to f`).  `english.prop` keeps the one-sentence form for the other
+readers (the LLM loop's approval text, `generate`'s summary).  A `no_access` with several roles has
+one set of exceptions for all of them, so it has no per-role split.
+- *Tests:* `tests/test_long_output.py::test_baseline_lists_are_grouped_and_capped`.

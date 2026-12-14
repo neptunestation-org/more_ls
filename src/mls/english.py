@@ -196,6 +196,25 @@ def prop(spec: Spec, p: Property, short: bool = False) -> str:
     return f"(Baseline, recorded from today's rules.) {text}" if p.baseline else text
 
 
+def _on(ts: list[str], short: bool) -> str:
+    """Tables after "on" (#167): one by name, many as a count and their names, the first five when short."""
+    if len(ts) == 1:
+        return ts[0]
+    if short and len(ts) > 5:
+        return f"{len(ts)} tables ({', '.join(ts[:5])} and {len(ts) - 5} more)"
+    return f"{len(ts)} tables ({', '.join(ts)})"
+
+
+def least_privilege_lines(p: LeastPrivilege, short: bool = False) -> list[str]:
+    """One line per role of a `least_privilege` (#167): its command sets, each with its tables."""
+    out = []
+    for role, tables in p.allowed.items():
+        parts = [(f"{', '.join(VERB[c] for c in cmds)} on {_on(ts, short)}" if cmds
+                  else f"no access to {_on(ts, short)}") for cmds, ts in _by_commands(tables)]
+        out.append(f"{role}: {'; '.join(parts) if parts else 'nothing'}")
+    return out
+
+
 def _by_commands(tables: dict[str, list[str]]) -> list[tuple[tuple[str, ...], list[str]]]:
     """(commands, the tables with exactly those) in the order first met (#166)."""
     groups: dict[tuple[str, ...], list[str]] = {}
@@ -554,7 +573,12 @@ def spec_summary(spec: Spec, grouped: bool = False, every: bool = False) -> str:
         lines.append(f"- **{r.id}**: {rule(spec, r)}")
     lines += ["", "# What is guaranteed (properties)", ""]
     for p in spec.properties:
-        lines.append(f"- **{p.id}**: {prop(spec, p, short)}")
+        if isinstance(p, LeastPrivilege) and p.allowed:  # a heading, then a line per role (#167)
+            head = "(Baseline, recorded from today's rules.) " if p.baseline else ""
+            lines.append(f"- **{p.id}**: {head}No role gets more than declared:")
+            lines += [f"  - {x}" for x in least_privilege_lines(p, short)]
+        else:
+            lines.append(f"- **{p.id}**: {prop(spec, p, short)}")
     composed = {n: r for n, r in spec.relations.items() if isinstance(r, ComposedRelation)}
     if composed:
         lines += ["", "# Relations read through other tables", ""]

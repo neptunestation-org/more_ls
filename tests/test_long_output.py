@@ -78,9 +78,10 @@ def test_baseline_lists_are_grouped_and_capped(tmp_path, capsys):
     first = ", ".join(tables[:5])
     assert ("- **S1**: (Baseline, recorded from today's rules.) anon can reach no row of any table, except: read "
             f"120 tables, {first} and 115 more; anything on docs.") in out
-    assert ("- **S2**: (Baseline, recorded from today's rules.) No role gets more than declared: anon may only read "
-            f"120 tables, {first} and 115 more; anon has no access to docs; authenticated may only read, insert, "
-            f"update, delete 121 tables, {first} and 116 more.") in out
+    i = out.index("- **S2**: (Baseline, recorded from today's rules.) No role gets more than declared:")
+    assert out[i + 1:i + 3] == [
+        f"  - anon: read on 120 tables ({first} and 115 more); no access to docs",
+        f"  - authenticated: read, insert, update, delete on 121 tables ({first} and 116 more)"]
     _, full = run(capsys, "explain", str(p), "--all")
-    s2 = next(ln for ln in full if ln.startswith("- **S2**"))
-    assert s2.count("some_long_table_name_119") == 2 and s2.count("; ") == 2  # one clause per role and set
+    i = next(j for j, ln in enumerate(full) if ln.startswith("- **S2**"))
+    assert [ln.count("some_long_table_name_119") for ln in full[i + 1:i + 3]] == [1, 1]  # one line per role
