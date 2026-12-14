@@ -29,7 +29,7 @@ from mls.spec.model import (
     CONTEXT_NOW, And, BypassAssumed, CardinalityRule, CheckRule, ColRef, ColType, ColumnRule, Cmp, Const, CtxRef,
     INT_RANGE, In, AlwaysOnUpdate, ChangesOnly, Custom, InclusionRule, InGroup, InvariantPreserved, IsNull, Lit, Member, MonotoneIn, MustAllow, NewRef, Not,
     RoleSeparation, NoAccess, ARRAY_TYPES, Has, Length, Lower,
-    NowBetween, OldRef, OpaqueRef, Or, OwnerAssumed, PathAssumed, InlinedAssumed, DelegateAssumed, DELEGATION, PolicyRule, RlsAssumed, Spec, TenantIsolation,
+    NowBetween, OldRef, OpaqueRef, Or, OwnerAssumed, PathAssumed, InlinedAssumed, DelegateAssumed, TriggerAssumed, TRIGGER, DELEGATION, PolicyRule, RlsAssumed, Spec, TenantIsolation,
     ColumnImmutable, WriteSubsetRead, LeastPrivilege, TransitionRule, comparable, fixed_columns, pair_unique,
 )
 
@@ -1145,6 +1145,21 @@ class Checker:
                                                  f"'function <name>(<argument types>) md5 <32 hex digits>'",
                              "copy it from mls import's output, e.g. \"function is_member(uuid) md5 "
                              "0cc175b9c0f1b6a831c399e269772661\"")
+            elif isinstance(a, TriggerAssumed):  # #170
+                text = " ".join(a.trigger.split())
+                key = ("trigger", text.split(" ")[0])
+                m = TRIGGER.fullmatch(text)
+                if m is None:
+                    self.err(f"{apath}.trigger", f"'{a.trigger}' is not a trigger: one is '<name> before|after "
+                                                 f"<events> for each row|statement executes <function>() [definer] "
+                                                 f"[writes <tables>]'",
+                             "copy it from mls import's output, e.g. \"add_owner after insert for each row executes "
+                             "add_team_owner() definer writes team_members\"")
+                else:
+                    for w in (m["writes"] or "").split(", "):
+                        if w and w.strip('"') not in self.spec.tables:
+                            self.err(f"{apath}.trigger", f"trigger {m['name']} writes '{w}', which is not a table of "
+                                                         f"the spec", "list only the spec's tables after writes")
             elif isinstance(a, DelegateAssumed):
                 text = " ".join(a.delegate.split())
                 key = ("delegate", text.split(" as ")[0])

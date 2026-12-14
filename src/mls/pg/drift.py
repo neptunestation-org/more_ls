@@ -38,8 +38,10 @@ from mls.compile.table import table_ddl
 from mls.identity import get_adapter
 from mls.pg.catalog import Snapshot, bypass_paths, delegation_text, snapshot
 from mls.pg.lift import mls_type
-from mls.pg.reach import invoker_triggers, lost_writes
-from mls.spec.model import BypassAssumed, DelegateAssumed, InlinedAssumed, OwnerAssumed, PathAssumed, RlsAssumed, Spec
+from mls.pg.reach import invoker_triggers, lost_writes, trigger_head
+from mls.spec.model import (
+    TRIGGER, BypassAssumed, DelegateAssumed, InlinedAssumed, OwnerAssumed, PathAssumed, RlsAssumed, Spec, TriggerAssumed,
+)
 
 FAILING = ("missing", "unexpected", "differs", "hardening")
 
@@ -303,6 +305,19 @@ def compare(spec: Spec, expected: Snapshot, actual: Snapshot) -> tuple[list[Drif
                 items.append(DriftItem(extra, f"column {t}.{c}"))
         if mode == "adopted":
             exp, act = _own_key_names(exp, act)
+        stated = {}  # #170: the triggers the table assumes, by name: compared with the live definition
+        for a in spec.tables[t].assume:
+            if isinstance(a, TriggerAssumed) and (m := TRIGGER.fullmatch(" ".join(a.trigger.split()))) is not None:
+                stated[m["name"]] = " ".join(a.trigger.split()).split(" executes ")[0] + f" executes {m['function']}"
+        for name, head in sorted(stated.items()):
+            live = act["triggers"].get(name)
+            now = trigger_head(live["def"]) if live is not None else None
+            if now == head:
+                items.append(DriftItem("assumed", f"trigger {name} on {t} is as the spec states it"))
+            else:
+                items.append(DriftItem("differs", f"trigger {name} on {t} " + ("is gone" if live is None else
+                                       f"is now `{now or live['def']}`") + f", the spec states `{head}` "
+                                       f"(fix: import again)"))
         for group, label in (("constraints", "constraint"), ("policies", "policy"),
                              ("triggers", "trigger"), ("indexes", "index")):
             for name, e in exp[group].items():
@@ -312,6 +327,8 @@ def compare(spec: Spec, expected: Snapshot, actual: Snapshot) -> tuple[list[Drif
                 elif a != e:
                     items.append(DriftItem("differs", f"{label} {name} on {t}", str(e), str(a)))
             for name in act[group]:
+                if group == "triggers" and name in stated:
+                    continue
                 if name not in exp[group]:
                     items.append(DriftItem("unexpected" if group == "policies" else extra, f"{label} {name} on {t}"))
         # a trusted platform role (D55) bypasses the policies whatever it holds: not compared

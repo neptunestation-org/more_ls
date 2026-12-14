@@ -330,6 +330,21 @@ class InlinedAssumed(Strict):
     inlined: str
 
 
+# #170: a trigger as import spells it
+TRIGGER = re.compile(r'(?P<name>[\w"$-]+) (?P<timing>before|after|instead of) (?P<events>.+?) '
+                     r'(?P<level>for each (?:row|statement)) executes (?P<function>[\w."$]+\(\))'
+                     r'(?P<definer> definer)?(?: writes (?P<writes>[\w"$-]+(?:, [\w"$-]+)*))?')
+
+
+class TriggerAssumed(Strict):
+    """#170: a trigger on the table the spec does not model: `name after insert for each row executes
+    f() [definer] [writes t1, t2]` (`writes`: the governed tables its function inserts into, updates or
+    deletes from).  The proofs do not model what it does; the report states it, drift compares its
+    definition with the catalog, and the lint's membership check reads a definer one that writes a
+    relation's table."""
+    trigger: str
+
+
 class RlsAssumed(Strict):
     """`not_forced`: row level security is not forced on the table; its owner bypasses every policy
     and is trusted.  (No other value: a table without row level security *enabled* is `observed`.)"""
@@ -344,9 +359,11 @@ Assumption = Annotated[
         Annotated[PathAssumed, Tag("bypass")],
         Annotated[InlinedAssumed, Tag("inlined")],
         Annotated[DelegateAssumed, Tag("delegate")],
+        Annotated[TriggerAssumed, Tag("trigger")],
     ],
     Discriminator(_single_key, custom_error_type="invalid_assumption",
-                  custom_error_message="an assumption is one of {owner}, {bypassrls}, {rls}, {bypass}, {inlined}"),
+                  custom_error_message="an assumption is one of {owner}, {bypassrls}, {rls}, {bypass}, {inlined}, "
+                                       "{delegate}, {trigger}"),
 ]
 
 

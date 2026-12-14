@@ -214,3 +214,28 @@ def silent_revokes(conn: psycopg.Connection, spec: Spec, schema: str) -> list[st
                              f"admits today: a statement of {r}'s that matches no row there now fails with "
                              f"permission denied instead (an application may treat the error differently)")
     return notes
+
+
+_TRIGGER_DEF = re.compile(r"create (?:constraint )?trigger (?P<name>\S+) (?P<timing>before|after|instead of) "
+                          r"(?P<events>.+?) on \S+ .*?(?P<level>for each (?:row|statement)).*? execute "
+                          r"(?:function|procedure) (?P<function>[\w.\"$]+)\(", re.IGNORECASE | re.DOTALL)
+
+
+def trigger_head(definition: str) -> str | None:
+    """#170: a trigger's definition (`pg_get_triggerdef`, schema stripped) as the assumption spells its
+    start: `name after insert or update of a for each row executes f()`."""
+    m = _TRIGGER_DEF.match(" ".join(definition.split()))
+    if m is None:
+        return None
+    events = " ".join(m["events"].lower().split())
+    return f"{m['name']} {m['timing'].lower()} {events} {m['level'].lower()} executes {m['function']}()"
+
+
+def trigger_assumption(definition: str, definer: bool, body: str, tables: set[str], schema: str) -> str | None:
+    """#170: the whole assumption: the head, ` definer` for a SECURITY DEFINER function, and `writes`
+    the governed tables its body inserts into, updates or deletes from."""
+    head = trigger_head(definition)
+    if head is None:
+        return None
+    writes = sorted(t for t, cmds in body_reach(body, tables, schema).items() if cmds & {"insert", "update", "delete"})
+    return head + (" definer" if definer else "") + (f" writes {', '.join(writes)}" if writes else "")

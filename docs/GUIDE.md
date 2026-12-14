@@ -1802,13 +1802,17 @@ default, are modelled; a `varchar` column is read as `text`; a column of one of 
 enum types is read with the type's labels), a trigger (listed, not
 imported), a grant with no policy behind it, a policy whose name is not an identifier; the ones
 prefixed `lint:` name shapes a deploy improves on.  The hardening state is recorded as
-assumptions:
+assumptions, and so is each trigger the spec does not model, with what its function writes:
 
     "tasks": {
       "columns": { ... },
       "mode": "adopted",
-      "assume": [{"rls": "not_forced"}]
+      "assume": [{"rls": "not_forced"},
+                 {"trigger": "tasks_touch before update for each row executes tasks_touch()"}]
     }
+
+A trigger whose function runs as its owner (`definer`) and writes a table a relation reads is a
+write path the proofs do not see; `mls lint` lists it with the roles that can fire it.
 
 which the proof report states as *assumed: row level security is not forced on adopted table
 `tasks`; its owner bypasses every policy and is trusted*, and which `mls drift` reports as

@@ -3385,3 +3385,23 @@ content (the API-functions pack).  A statement the parser cannot read is counted
 Not adopted: libpg_query (as in D159: a scan good enough for these facts, no new dependency); the
 facts are not proofs and the functions are not yet in the model (the issue's part 1).
 - *Tests:* `tests/pg/test_funcfacts.py`, `tests/templates/test_bypass.py::test_the_lint_states_what_a_bypass_functions_filter_reads`.
+
+**D165. Triggers are in the spec, as a table assumption (#170, part 4).**  A hand-written trigger
+was a drift `foreign` line and an import note; the spec, the reports and the lint's membership check
+never saw it, though a definer trigger is a write path.  `TriggerAssumed`, `{"trigger": "<name>
+<timing> <events> <level> executes <f>() [definer] [writes t1, t2]"}` (`model.TRIGGER`), is written
+by import for every trigger on a governed table that is not MLS's own (function `mls_*`) and that it
+does not read as a rule (`reach.trigger_assumption`: the head from `pg_get_triggerdef`, `writes` from
+`body_reach`, comments ignored).  An assumption, not a construct: the proofs still do not model
+triggers (D138's report line stays), so stating it is what the spec can honestly do, in the same
+place as the other things the proofs take on trust (`inlined`, `bypass`).  Drift compares its head
+(name, timing, events, level, function) with the live definition and replaces the `foreign` line
+with `assumed` or `differs`; it does not compare the function's body (`writes`, `definer` are what
+import read, as `inlined` records an md5; a body check can follow).  `lint.trigger_writers` adds to
+the membership findings (level `opaque`): a `definer` trigger writing a relation's table, with the
+roles whose permissive policies admit one of its events, so the definer-writer of D145 now covers
+triggers without `--dsn`.  Considered: a `triggers` section of the spec with its own syntax; the
+assumption carries the same facts and every consumer of assumptions (report, explain, grouped
+lines, terse) already handles a new kind.
+- *Tests:* `tests/templates/test_adopt.py::test_a_definer_trigger_is_in_the_spec_and_in_the_membership_check`
+  (import, drift `assumed`, lint), `::test_import_of_the_brownfield_fixture` (its `tasks_touch`).

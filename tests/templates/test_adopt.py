@@ -311,7 +311,8 @@ def test_import_of_the_brownfield_fixture(brownfield):
     # the hardening state is recorded as assumptions, so drift reports it as assumed, not as hardening;
     # what fails is only what the notes announced: renamed policies and the grants without a policy
     assert all(tb.assume == [] or tb.mode == "adopted" for tb in spec.tables.values())
-    assert [a.model_dump() for a in spec.tables["tasks"].assume] == [{"rls": "not_forced"}]
+    assert [a.model_dump() for a in spec.tables["tasks"].assume] == [  # #170: its hand-written trigger, stated
+        {"rls": "not_forced"}, {"trigger": "tasks_touch before update for each row executes tasks_touch()"}]
     assert any("table tasks: assumed row level security is not forced" in n for n in res.notes)
     dd = drift(brownfield, spec, compile_spec(spec))
     assert dd.by_kind("assumed") and not dd.by_kind("hardening"), [str(i) for i in dd.items]
@@ -1308,6 +1309,50 @@ def test_a_select_into_membership_helper_is_read_inline(brownfield):
     spec = check_spec(Spec.model_validate(res.spec))
     [result] = run_all(spec)
     assert (result.verdict, result.conditional_on) == ("PROVED", []), to_markdown(spec, [result])
+
+
+def test_a_definer_trigger_is_in_the_spec_and_in_the_membership_check(brownfield):
+    """#170: a SECURITY DEFINER `after insert` trigger that adds the creator to a membership table is
+    imported as the table's `trigger` assumption (with what it writes), drift finds it as stated, and
+    the lint's membership check names the roles that fire it."""
+    from mls.pg.drift import drift
+    from mls.props.lint import lint_spec
+
+    with brownfield.transaction(force_rollback=True):
+        brownfield.execute("""
+            create table crews (id bigint primary key, name text not null);
+            create table crew_members (crew_id bigint not null references crews (id), user_id uuid not null,
+              primary key (crew_id, user_id));
+            create table crew_notes (id bigint primary key, crew_id bigint not null);
+            alter table crews enable row level security;
+            alter table crew_members enable row level security;
+            alter table crew_notes enable row level security;
+            grant select, insert on crews to authenticated;
+            grant select on crew_members, crew_notes to authenticated;
+            create policy crew_insert on crews for insert to authenticated with check (true);
+            create policy own_rows on crew_members for select to authenticated using (user_id = auth.uid());
+            create policy note_read on crew_notes for select to authenticated using (
+              crew_id in (select m.crew_id from crew_members m where m.user_id = auth.uid()));
+            create function add_crew_owner() returns trigger language plpgsql security definer
+              set search_path = public as $f$
+              begin
+                -- the creator joins the crew
+                insert into crew_members (crew_id, user_id) values (new.id, auth.uid());
+                return new;
+              end $f$;
+            create trigger add_owner after insert on crews for each row execute function add_crew_owner();""")
+        res = import_schema(brownfield)
+        text = "add_owner after insert for each row executes add_crew_owner() definer writes crew_members"
+        assert {"trigger": text} in res.spec["tables"]["crews"]["assume"], res.spec["tables"]["crews"]
+        spec = check_spec(Spec.model_validate(res.spec))
+        items = [str(i) for i in drift(brownfield, spec, compile_spec(spec)).items]
+        assert any("trigger add_owner on crews is as the spec states it" in i for i in items), items
+        assert not any("trigger add_owner on crews" in i and "foreign" in i for i in items), items
+    found = [f.message for f in lint_spec(spec) if f.kind == "membership" and f.table == "crews"]
+    rel = next(n for n, r in res.spec["relations"].items() if r["table"] == "crew_members")
+    assert found == [f"trigger add_owner on crews runs add_crew_owner() as its owner and writes crew_members, which "
+                     f"relation {rel} reads: authenticated may insert rows of crews and so fire it; what it writes "
+                     f"is not modelled, and the policies of 1 table (crew_notes) read it"], found
 
 
 def test_a_helper_in_another_schema_is_read_inline(helpers):

@@ -44,7 +44,7 @@ from psycopg import sql as psql
 from mls.compile.internal import INTERNAL_ROLE
 from mls.errors import MlsError, SpecError
 from mls.pg.catalog import _strip_schema, bypass_paths, composite_fields_sql
-from mls.pg.reach import Trigger, body_reach, trigger_note
+from mls.pg.reach import Trigger, body_reach, trigger_assumption, trigger_note
 from mls.pg.lift import (
     CAST_TO_MLS, Env, Unreadable, hop_json, read_default, function_body, count_body, plpgsql_body, plpgsql_raises, inline_functions, split_args, inline_lookups, restore_calls, lift, lookup_calls, not_false, nullable_columns, parse, strip_check, transition_expr, guard_parts, inclusion_parts,
     mls_type, numeric_parts,
@@ -817,6 +817,7 @@ def import_schema(conn: psycopg.Connection, schema: str = "public", roles: list[
     # --- policies through the lifter (D46); what it cannot read is an opaque block
     opaques: dict[str, dict] = {}
     inlined_by: dict[str, set[str]] = {}  # #52: per table, the helpers its policies were read through
+    triggers_on: dict[str, list[str]] = {}  # #170: per table, its hand-written triggers as assumptions
     volatile_by: dict[str, set[str]] = {}  # #64: those among them that are VOLATILE
     raises_by: dict[str, set[str]] = {}  # #140: those among them that raise an error under a condition
     lifted_exprs: list[dict] = []  # #41: every policy expression lifted, with the memberships read as the caller
@@ -1145,6 +1146,10 @@ def import_schema(conn: psycopg.Connection, schema: str = "public", roles: list[
                 reach = {} if tg["definer"] else body_reach(tg["body"], set(tables), schema)
                 if reach:  # #110
                     notes.append(trigger_note(Trigger(name, tg["name"], tg["def"], tg["spelled"], tg["body"]), reach))
+                if name in governed and not tg["function"].startswith("mls_"):  # #170: stated, compared, read
+                    text = trigger_assumption(tg["def"], tg["definer"], tg["body"], governed, schema)
+                    if text is not None:
+                        triggers_on.setdefault(name, []).append(text)
                 continue
             r = lift_expr(name, expr, tg["name"], "transition", [])
             if r.kind != "lifted":
@@ -1328,6 +1333,8 @@ def import_schema(conn: psycopg.Connection, schema: str = "public", roles: list[
                          f"reads a SQL helper that is one `select`, or a plpgsql one of declarations, assignments "
                          f"(`v := e` or `select e into v` with no `from`), "
                          f"`if .. then return|raise` guards and one `return`")
+    for t, texts in sorted(triggers_on.items()):  # #170
+        spec_tables[t].setdefault("assume", []).extend({"trigger": x} for x in texts)
     for t, fns in sorted(inlined_by.items()):  # #52: drift checks that each helper keeps its body
         spec_tables[t].setdefault("assume", []).extend({"inlined": f} for f in sorted(fns))
         notes.append(f"table {t}: its policies call {', '.join(f.split(' md5 ')[0] for f in sorted(fns))}, read "

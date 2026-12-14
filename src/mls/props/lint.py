@@ -557,6 +557,40 @@ def membership(spec: Spec, timeout_ms: int = 20000) -> list[Finding]:
                                        f"{len(guarded)} table{'s' if len(guarded) > 1 else ''} ({shown})", ids,
                                        level="unconditional" if sure else "opaque"))
                     break
+    return out + trigger_writers(spec)
+
+
+def trigger_writers(spec: Spec) -> list[Finding]:
+    """#170: a trigger the spec states (a table's `trigger` assumption) whose function runs as its owner
+    and writes a table a relation reads: whoever may fire it makes it write there, which the proofs do
+    not model.  The roles named are those with a permissive policy for one of its events."""
+    from mls.spec.model import TRIGGER, TriggerAssumed
+
+    readers = relation_readers(spec)
+    out = []
+    for t in spec.governed():
+        for a in spec.tables[t].assume:
+            m = TRIGGER.fullmatch(" ".join(a.trigger.split())) if isinstance(a, TriggerAssumed) else None
+            if m is None or not m["definer"] or not m["writes"]:
+                continue
+            events = [c for c in ("insert", "update", "delete") if re.search(rf"\b{c}\b", m["events"])]
+            firing = sorted({r for c in events for r in spec.roles
+                             if any(p.mode == "permissive" for p in policies_for(spec, t, r, c))})
+            for w in m["writes"].split(", "):
+                rels, guarded = readers.get(w.strip('"'), ([], []))
+                if not rels:
+                    continue
+                names = ", ".join(rels)
+                who = (f"{', '.join(firing)} may {' or '.join(events)} rows of {t} and so fire it" if firing
+                       else f"no role of the spec may {' or '.join(events)} rows of {t}")
+                shown = ", ".join(guarded[:5]) + (f" and {len(guarded) - 5} more" if len(guarded) > 5 else "")
+                out.append(Finding("membership", t,
+                                   f"trigger {m['name']} on {t} runs {m['function']} as its owner and writes {w}, "
+                                   f"which relation{'s' if len(rels) > 1 else ''} {names} read"
+                                   f"{'' if len(rels) > 1 else 's'}: {who}; what it writes is not modelled"
+                                   + (f", and the policies of {len(guarded)} table{'s' if len(guarded) > 1 else ''} "
+                                      f"({shown}) read {'them' if len(rels) > 1 else 'it'}" if guarded else ""),
+                                   level="opaque"))
     return out
 
 

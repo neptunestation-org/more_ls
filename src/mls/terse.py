@@ -56,7 +56,7 @@ from mls.spec.model import (
     Hierarchy, Identity, In, InclusionRule, InGroup, InvariantPreserved, IsNull, Has, LeastPrivilege, Lit, Member,
     Length, Lower, MonotoneIn, MustAllow, NewRef, NoAccess, Not, NowBetween, OldRef, Opaque, OpaqueRef, Or, PolicyRule, Pred, Property,
     Relation, ComposedRelation, Hop, RoleSeparation, Rule, RuleBase, SelectedProp, Spec, Table, TenantIsolation, TransitionRule, WriteSubsetRead,
-    OwnerAssumed, BypassAssumed, RlsAssumed, PathAssumed, InlinedAssumed, DelegateAssumed, ContextVar, Column,
+    OwnerAssumed, BypassAssumed, RlsAssumed, PathAssumed, InlinedAssumed, DelegateAssumed, TriggerAssumed, ContextVar, Column,
 )
 
 OR, AND, NOT, ATOM = 1, 2, 3, 4
@@ -98,7 +98,7 @@ RENDERED_CLASSES: set[type] = {
     Custom, MustAllow, NoAccess, RoleSeparation,
     Lit, And, Or, Not, IsNull, Has, Cmp, In, Member, InGroup, NowBetween, OpaqueRef,
     ColRef, OldRef, NewRef, CtxRef, Const, Length, Lower,
-    OwnerAssumed, BypassAssumed, RlsAssumed, PathAssumed, InlinedAssumed, DelegateAssumed,
+    OwnerAssumed, BypassAssumed, RlsAssumed, PathAssumed, InlinedAssumed, DelegateAssumed, TriggerAssumed,
 }
 
 
@@ -358,6 +358,8 @@ def assumption(a) -> str:
         return string(f"inlined {a.inlined}")
     if isinstance(a, DelegateAssumed):
         return string(f"delegate {a.delegate}")
+    if isinstance(a, TriggerAssumed):
+        return string(f"trigger {a.trigger}")
     raise TypeError(a)
 
 

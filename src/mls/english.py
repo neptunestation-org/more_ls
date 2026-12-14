@@ -13,7 +13,7 @@ from typing import Any
 from mls.spec.model import (
     CONTEXT_NOW, And, BypassAssumed, CardinalityRule, CheckRule, ColRef, ComposedRelation, ColumnImmutable, ColumnRule, Cmp, Const,
     AlwaysOnUpdate, ChangesOnly, CtxRef, Custom, InclusionRule, InGroup, InvariantPreserved, IsNull, Has, LeastPrivilege, Lit, Member, MonotoneIn,
-    Length, Lower, MustAllow, NewRef, Not, NowBetween, OldRef, OpaqueRef, Or, OwnerAssumed, PathAssumed, InlinedAssumed, DelegateAssumed, DELEGATION, PolicyRule, Pred, Property,
+    Length, Lower, MustAllow, NewRef, Not, NowBetween, OldRef, OpaqueRef, Or, OwnerAssumed, PathAssumed, InlinedAssumed, DelegateAssumed, TriggerAssumed, TRIGGER, DELEGATION, PolicyRule, Pred, Property,
     RlsAssumed,
     NoAccess,
     RoleSeparation,
@@ -382,7 +382,20 @@ def assumption(table: str, a) -> str:
         who = "every role" if callers == ["public"] else ", ".join(f"`{r}`" for r in callers)
         return (f"assumed: {who} reach `{table}` through {view}, which runs as its owner `{owner}`; the policies "
                 f"bind `{owner}`, so what is proved for `{owner}` holds for them")
+    if isinstance(a, TriggerAssumed):
+        return f"assumed: on `{table}`, {trigger_phrase(a)}"
     raise TypeError(a)
+
+
+def trigger_phrase(a) -> str:
+    """#170: a trigger assumption in words, without its table."""
+    m = TRIGGER.fullmatch(" ".join(a.trigger.split()))
+    if m is None:
+        return f"trigger {a.trigger}"
+    who = "as its owner" if m["definer"] else "with the privileges of the role that fires it"
+    writes = f" and writes {', '.join(m['writes'].split(', '))}" if m["writes"] else ""
+    return (f"trigger {m['name']} runs {m['function']} {m['timing']} {m['events']} ({m['level']}) {who}{writes}; "
+            f"what it does is not modelled by the proofs")
 
 
 def delegation_parts(text: str) -> tuple[str, str, list[str]]:
@@ -418,6 +431,8 @@ def _plural(a, tables: str) -> str:
         who = "every role" if callers == ["public"] else ", ".join(f"`{r}`" for r in callers)
         return (f"assumed: {who} reach tables {tables} through {view}, which runs as its owner `{owner}`; the "
                 f"policies bind `{owner}`, so what is proved for `{owner}` holds for them")
+    if isinstance(a, TriggerAssumed):
+        return f"assumed: on tables {tables}, {trigger_phrase(a)}"
     raise TypeError(a)
 
 
@@ -425,7 +440,8 @@ _KINDS = {OwnerAssumed: "owners of adopted tables trusted", BypassAssumed: "role
           RlsAssumed: "tables without forced row level security",
           PathAssumed: "trusted paths that read tables without their policies",
           InlinedAssumed: "functions read as the bodies they had when imported",
-          DelegateAssumed: "views that lend their owner's access"}
+          DelegateAssumed: "views that lend their owner's access",
+          TriggerAssumed: "triggers the proofs do not model"}
 SHOWN_PER_KIND = 5
 
 
