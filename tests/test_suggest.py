@@ -147,3 +147,68 @@ def test_strict_replaces_a_baseline(tmp_path, capsys):
     d["properties"] = json.loads(json.dumps([x.model_dump(mode="json", by_alias=True, exclude_none=True)
                                              for x in out]))
     assert suggest(check_spec(Spec.model_validate(d)), d, strict=True)[0] == []
+
+
+# ----------------------------------------------------------------------------- content packs (#171)
+PACK = """
+name = "tenancy"
+goals = "A user reaches only rows of the tenants a membership gives them."
+extends = "default"
+
+[params]
+tenant_column = "the column that partitions rows among tenants"
+membership = "the relation from a user to the tenants they belong to"
+
+[[properties]]
+text = "TI tenant_isolation applies_to has_column({tenant_column}): {tenant_column} in {membership}(@uid) for select"
+
+[ranking]
+properties = ["tenant_isolation"]
+"""
+
+
+def test_a_pack_adds_a_property_template_to_prove_and_ranks_it(tmp_path, capsys):
+    """A user's pack, no code change: its template, filled by --param, is proved with the spec's own
+    properties, and its refuted expansion is listed first; the JSON names what the pack added."""
+    from tests.conftest import ROOT
+
+    pack = tmp_path / "tenancy.toml"
+    pack.write_text(PACK)
+    spec = str(ROOT / "examples" / "team_notes.mls")
+    args = ["prove", spec, "--pack", str(pack), "--param", "tenant_column=team_id", "--param", "membership=admin_of"]
+    assert main(args) == 2
+    out = capsys.readouterr().out
+    assert "Properties TI.members, TI.notes, TI.admins come from content pack default+tenancy, not from the spec." in out
+    heads = [ln.split(" —")[0] for ln in out.splitlines() if ln.startswith("### ")]
+    assert heads == ["### TI.members (tenant_isolation): REFUTED", "### TI.notes (tenant_isolation): REFUTED",
+                     "### P1 (tenant_isolation): PROVED", "### P2 (must_allow): PROVED",
+                     "### TI.admins (tenant_isolation): PROVED"], heads
+    assert main([*args, "--format", "json"]) == 2
+    j = json.loads(capsys.readouterr().out)
+    assert j["pack_properties"] == ["TI.members", "TI.notes", "TI.admins"] and j["properties"][0]["id"] == "TI.members"
+    assert main(["prove", spec]) == 0  # without the pack: the spec's own properties, all proved
+    capsys.readouterr()
+    assert main(["prove", spec, "--pack", str(pack)]) == 1
+    err = capsys.readouterr().err
+    assert "needs --param tenant_column=<the column that partitions rows among tenants>" in err, err
+    assert main([*args[:-2], "--param", "membership=admin_of; drop"]) == 1
+    assert "a value is a name" in capsys.readouterr().err
+
+
+def test_suggest_proposes_what_the_pack_chooses(tmp_path, capsys):
+    """`--pack none` proposes nothing; a pack's template is proposed after the default's choices."""
+    spec = check_spec(Spec.model_validate(fixture()))
+    raw = fixture()
+    from mls.packs import NONE, load
+    from mls.props.lint import KINDS
+
+    props, notes = suggest(spec, raw, pack=NONE)
+    assert props == [] and notes == ["pack none proposes no properties"]
+    pack = tmp_path / "tenancy.toml"
+    pack.write_text(PACK)
+    props, _ = suggest(spec, raw, pack=load([str(pack)], KINDS),
+                       params={"tenant_column": "tenant_id", "membership": "member_of"})
+    assert [p["template"] for p in props][-1] == "tenant_isolation" and props[-1]["id"] == "TI"
+    assert props[-1]["applies_to"] == {"has_column": ["tenant_id"]}
+    default, _ = suggest(spec, raw)
+    assert [p["template"] for p in props[:-1]] == [p["template"] for p in default]

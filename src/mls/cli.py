@@ -104,17 +104,50 @@ def _refuted_gate(text: str) -> str:
     return text
 
 
+def _pack_properties(a, spec):
+    """#171: the spec with the properties of the packs `--pack` names added (filled by `--param`),
+    the pack, and the ids it added; a PackError or SpecError propagates."""
+    from mls.packs import load, parse_params, properties
+    from mls.props.lint import KINDS
+    from mls.spec import check_spec, load_spec
+    from mls.spec.model import Spec
+
+    pack = load(a.pack, KINDS)
+    added = properties(pack, parse_params(a.param))
+    if not added:
+        return spec, pack, []
+    raw = load_spec(a.spec).model_dump(mode="json", by_alias=True, exclude_none=True)
+    taken = {p["id"] for p in raw.get("properties", [])}
+    clash = [p["id"] for p in added if p["id"] in taken]
+    if clash:
+        from mls.packs import PackError
+
+        raise PackError(f"pack {pack.name} adds properties {', '.join(clash)}, which the spec already has\n"
+                        f"  fix: rename them in the pack, or in the spec")
+    for p in added:
+        p.pop("_pack")
+    full = check_spec(Spec.model_validate({**raw, "properties": raw.get("properties", []) + added}))
+    ids = [x.id for p in added for x in (full.prop_expansions(p["id"]) or [p])]
+    return full, pack, ids
+
+
 def cmd_prove(a) -> int:
+    from mls.packs import PackError
     from mls.props.report import dumps_json, fails, to_markdown
     from mls.props.runner import run_all
 
     try:
         spec = _load(a.spec)
+        spec, pack, added = _pack_properties(a, spec)
     except SpecError as e:
         _print_errors(e, a.format == "json")
         return 1
+    except PackError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
     results = run_all(spec, timeout_ms=a.timeout * 1000)
-    out = dumps_json(spec, results) if a.format == "json" else to_markdown(spec, results, every=a.all)
+    out = (dumps_json(spec, results, pack=pack, added=added) if a.format == "json"
+           else to_markdown(spec, results, every=a.all, pack=pack, added=added))
     if a.out:
         Path(a.out).write_text(out)
     else:
@@ -535,7 +568,17 @@ def cmd_depends(a) -> int:
     return 0
 
 
+def _pack_args(p, what: str) -> None:
+    p.add_argument("--pack", action="append", metavar="NAME|FILE",
+                   help=f"a content pack: {what}; a built-in name or a .toml file; repeatable; 'none' for no pack "
+                        f"(default: default)")
+    p.add_argument("--param", action="append", metavar="NAME=VALUE",
+                   help="a value the pack's property templates need, e.g. --param tenant_column=team_id; repeatable")
+
+
 def cmd_suggest(a) -> int:
+    from mls.packs import PackError, load, parse_params
+    from mls.props.lint import KINDS
     from mls.spec import is_terse, load_spec
     from mls.spec.model import Spec
     from mls.suggest import suggest
@@ -547,7 +590,12 @@ def cmd_suggest(a) -> int:
     except SpecError as e:
         _print_errors(e, a.json)
         return 1
-    props, notes = suggest(spec, raw, timeout_ms=a.timeout * 1000, strict=a.strict)
+    try:
+        props, notes = suggest(spec, raw, timeout_ms=a.timeout * 1000, strict=a.strict, pack=load(a.pack, KINDS),
+                               params=parse_params(a.param))
+    except PackError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
     if a.json:
         print(json.dumps({"properties": props, "notes": notes}, indent=1))
         return 0
@@ -806,6 +854,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--fail-on", action="append", metavar="refuted[:LEVEL]", type=_refuted_gate,
                    help="exit 2 only when a refutation of this level or above (unconditional, conditional, "
                         "opaque) is found, or a verdict is unknown; repeatable, e.g. --fail-on refuted:unconditional")
+    _pack_args(p, "adds its property templates to the spec's and orders the report")
     p.set_defaults(fn=cmd_prove)
 
     p = sub.add_parser("compile", help="compile the spec to DDL")
@@ -941,6 +990,7 @@ def main(argv: list[str] | None = None) -> int:
                    help="no_access without exceptions (refuted where the role reaches rows today), not a baseline")
     p.add_argument("--timeout", type=int, default=20, help="per-question solver timeout in seconds")
     p.add_argument("--json", action="store_true")
+    _pack_args(p, "chooses what to propose and adds its property templates")
     p.set_defaults(fn=cmd_suggest)
 
     p = sub.add_parser("import", help="write a spec from a live schema: tables adopted, policies lifted into the "

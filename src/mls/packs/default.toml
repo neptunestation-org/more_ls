@@ -7,6 +7,12 @@ first, then paths around the policies, then the shape of the policy set; each fi
 usual next step.
 """
 
+[suggest]
+# the properties `mls suggest` proposes: baselines that guard what a visitor and each role reach
+# today, and tenant isolation where a select policy reads a membership
+generators = ["no_access", "least_privilege", "tenant_isolation"]
+exception_note = "tighten the rules, or keep the exception if it is meant"
+
 [ranking]
 # who can see data, then paths around the policies, then the shape of the policy set
 kinds = ["exposure", "bypass", "membership", "claim", "definer", "opaque",

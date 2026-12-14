@@ -1428,11 +1428,15 @@ assumption to add); no app role may be able to become a role with `BYPASSRLS` or
 and no inclusion may close a cycle with the database's own foreign keys
 (§11.3).
 
-### `mls prove SPEC [--format md|json] [--out FILE] [--timeout SECONDS] [--all] [--fail-on refuted[:LEVEL]]...`
+### `mls prove SPEC [--format md|json] [--out FILE] [--timeout SECONDS] [--all] [--fail-on refuted[:LEVEL]]... [--pack NAME|FILE]... [--param NAME=VALUE]...`
 
 The proof report (§12).  `--timeout` is per obligation, default 20; a timed-out obligation is
-UNKNOWN.  `--all` lists every refuted obligation and every table an assumption names.  JSON shape:
-`{"assumptions": [str], "summary": {"PROVED", "REFUTED", "UNKNOWN", "CONDITIONAL"}, "properties":
+UNKNOWN.  `--all` lists every refuted obligation and every table an assumption names.  A content
+pack (see `mls lint`) adds its property templates, filled by `--param`, to the spec's properties
+for this run (the spec file is not changed; the report says which properties came from the pack),
+and its `ranking.properties` lists the refuted properties of those templates first; otherwise the
+properties come in the spec's order.  JSON shape:
+`{"pack", "pack_properties": [id], "assumptions": [str], "summary": {"PROVED", "REFUTED", "UNKNOWN", "CONDITIONAL"}, "properties":
 [{"id", "template", "description", "verdict", "conditional_on", "obligations": [{"name", "verdict",
 "level", "message", "scenario", "opaque_deps"}]}]}`, obligations in the report's order (`level` on
 refuted ones only; the JSON lists every obligation).  Exit 2 if any property is REFUTED or UNKNOWN,
@@ -1564,9 +1568,31 @@ text = "pin it: alter function {function} set search_path = pg_catalog, public"
 ```
 
 A `{name}` in a text is a fact of the finding: `table`, `level`, `rules`, `conditional_on` and the
-facts the kind's row above lists (a list is written joined by `; `).  A later pack adds its
-annotations after the earlier ones and replaces what it sets of `fail_on` and `ranking`.  An unknown
-key, kind, level or fact is an error naming it.
+facts the kind's row above lists (a list is written joined by `; `).
+
+A pack can also carry properties, used by `mls suggest` and `mls prove`:
+
+```toml
+[suggest]
+generators = ["no_access", "least_privilege", "tenant_isolation"]   # what mls suggest proposes
+exception_note = "tighten the rules, or keep the exception if it is meant"
+
+[params]                          # filled by --param NAME=VALUE; the text says what to give
+tenant_column = "the column that partitions rows among tenants"
+membership = "the relation from a user to the tenants they belong to"
+
+[[properties]]                    # one terse property line (section 13), with {param} placeholders
+text = "TI tenant_isolation applies_to has_column({tenant_column}): {tenant_column} in {membership}(@uid) for select"
+
+[ranking]
+properties = ["tenant_isolation"] # the report lists refuted properties of these templates first
+```
+
+A parameter's value is a name (letters, digits, `_`), so a filled template is never other syntax
+than the template's; a template whose parameter is not given is an error naming it with its
+description.  A later pack adds its annotations, parameters and properties after the earlier ones
+and replaces what it sets of `fail_on`, `ranking` and `suggest`.  An unknown key, kind, level,
+generator, template or fact is an error naming it.
 
 ### `mls diff OLD NEW [--format md|json] [--out FILE] [--timeout SECONDS]`
 
@@ -1735,7 +1761,7 @@ filter compares tenant_id = parameter p_tenant`, or `its filters do not compare 
 adds `"functions": [{"table", "path", "roles", "compares", "unread", "reached"}]`.  Exit 0; 1 if the spec does not check, no governed table has the column, or `--role` names
 no role of the spec.
 
-### `mls suggest SPEC [--out FILE] [--strict] [--timeout SECONDS] [--json]`
+### `mls suggest SPEC [--out FILE] [--strict] [--timeout SECONDS] [--pack NAME|FILE]... [--param NAME=VALUE]... [--json]`
 
 Starter properties for a spec (`src/mls/suggest.py`), printed as terse property lines, or with
 `--out` written with the spec (the extension picks the syntax), or with `--json` as
@@ -1749,7 +1775,10 @@ Starter properties for a spec (`src/mls/suggest.py`), printed as terse property 
 
 Every exception a baseline `no_access` makes is a `note:` on stderr, every-row ones first, naming
 the rules that force it: `S1 excepts anon on docs (select): it reaches every row through R7;
-tighten the rules, or keep the exception if it is meant`.  `--strict` writes `no_access` without
+tighten the rules, or keep the exception if it is meant` (the advice after the `;` is the pack's
+`exception_note`).  Which of the three kinds are proposed is the content pack's choice (`[suggest]
+generators`: the `default` pack proposes all three, `--pack none` nothing); a pack's property
+templates, filled by `--param`, are proposed after them, under their own ids.  `--strict` writes `no_access` without
 exceptions and not as a baseline, so it is refuted, with a counterexample, wherever the role reaches
 rows today; on a spec that has a baseline `no_access` with exceptions for the role, the strict form
 replaces it under its id (a baseline is generated, so nothing written by hand is lost), and `--out`

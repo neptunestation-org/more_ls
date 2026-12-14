@@ -27,6 +27,19 @@ A pack file (every key but `name` optional):
     sep = ": "                       # joins it to the finding's text (default "; ")
     text = "pin it: alter function {function} set search_path = pg_catalog, public"
 
+    [suggest]                        # what `mls suggest` proposes
+    generators = ["no_access", "least_privilege", "tenant_isolation"]
+    exception_note = "tighten the rules, or keep the exception if it is meant"
+
+    [params]                         # what `--param name=value` fills in the property templates
+    tenant_column = "the column that partitions rows among tenants"
+
+    [[properties]]                   # a terse property line; `mls suggest` and `mls prove` add it
+    text = "TI tenant_isolation applies_to has_column({tenant_column}): ..."
+
+    [ranking]
+    properties = ["tenant_isolation"]  # the report lists refuted properties of these templates first
+
 `{name}` in a text is a fact of the finding: `table`, `level`, `rules`, `conditional_on`, and the
 facts of its kind (`Finding.facts`, listed per kind in the reference); a list is written joined by
 "; ".  The JSON output keeps the engine's message and facts apart
@@ -34,6 +47,7 @@ from the pack's annotations.
 """
 from __future__ import annotations
 
+import re
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -43,6 +57,11 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 HERE = Path(__file__).parent
 LEVELS = ("unconditional", "conditional", "opaque")
+GENERATORS = ("no_access", "least_privilege", "tenant_isolation")  # what `mls suggest` can propose
+TEMPLATES = ("tenant_isolation", "column_immutable", "monotone_in", "write_subset_read", "least_privilege",
+             "invariant_preserved", "always_on_update", "changes_only", "custom", "must_allow", "role_separation",
+             "no_access")
+PARAM_VALUE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 
 class PackError(Exception):
@@ -58,6 +77,16 @@ class Ranking(_Strict):
     levels: bool | None = None
     show_first: str | None = None
     by_fact: dict[str, str] | None = None
+    properties: list[str] | None = None
+
+
+class Suggest(_Strict):
+    generators: list[str] | None = None
+    exception_note: str | None = None
+
+
+class PropertyTemplate(_Strict):
+    text: str
 
 
 class Annotation(_Strict):
@@ -76,6 +105,9 @@ class PackFile(_Strict):
     fail_on: list[str] | None = None
     ranking: Ranking = Ranking()
     annotations: list[Annotation] = []
+    suggest: Suggest = Suggest()
+    params: dict[str, str] = {}
+    properties: list[PropertyTemplate] = []
 
 
 @dataclass
@@ -89,6 +121,11 @@ class Pack:
     show_first: str | None = None
     by_fact: dict[str, str] = field(default_factory=dict)
     annotations: list[Annotation] = field(default_factory=list)
+    generators: list[str] = field(default_factory=list)
+    exception_note: str | None = None
+    params: dict[str, str] = field(default_factory=dict)
+    properties: list[tuple[str, str]] = field(default_factory=list)  # (pack name, terse line)
+    property_order: list[str] = field(default_factory=list)
 
     @property
     def name(self) -> str:
@@ -110,6 +147,14 @@ class Pack:
         if r.by_fact is not None:
             self.by_fact.update(r.by_fact)
         self.annotations += f.annotations
+        if r.properties is not None:
+            self.property_order = list(r.properties)
+        if f.suggest.generators is not None:
+            self.generators = list(f.suggest.generators)
+        if f.suggest.exception_note is not None:
+            self.exception_note = f.suggest.exception_note
+        self.params.update(f.params)
+        self.properties += [(f.name, t.text) for t in f.properties]
 
 
 NONE = Pack()
@@ -142,8 +187,9 @@ def _read(ref: str, kinds: tuple[str, ...], seen: tuple[str, ...]) -> list[PackF
     except ValidationError as e:
         errs = "; ".join(f"{'.'.join(map(str, x['loc'])) or '(top)'}: {x['msg']}" for x in e.errors())
         raise PackError(f"pack {path}: {errs}\n  fix: the keys a pack may have are name, goals, extends, fail_on, "
-                        f"[ranking] (kinds, levels, show_first, by_fact) and [[annotations]] (kind, text, when, "
-                        f"unless, each, sep)") from None
+                        f"[ranking] (kinds, levels, show_first, by_fact, properties), [[annotations]] (kind, text, "
+                        f"when, unless, each, sep), [suggest] (generators, exception_note), [params] and "
+                        f"[[properties]] (text)") from None
     if f.name in seen:
         raise PackError(f"pack {path}: '{f.name}' extends itself through {' -> '.join(seen)}\n  fix: remove the cycle")
     for i, a in enumerate(f.annotations):
@@ -154,6 +200,13 @@ def _read(ref: str, kinds: tuple[str, ...], seen: tuple[str, ...]) -> list[PackF
         if k not in kinds:
             raise PackError(f"pack {path}: ranking names '{k}', which is not a finding kind\n  fix: use one of "
                             f"{', '.join(kinds)}")
+    for g in f.suggest.generators or []:
+        if g not in GENERATORS:
+            raise PackError(f"pack {path}: suggest.generators names '{g}'\n  fix: use one of {', '.join(GENERATORS)}")
+    for t in f.ranking.properties or []:
+        if t not in TEMPLATES:
+            raise PackError(f"pack {path}: ranking.properties names '{t}', which is not a property template\n  fix: "
+                            f"use one of {', '.join(TEMPLATES)}")
     if f.ranking.show_first is not None and f.ranking.show_first not in LEVELS:
         raise PackError(f"pack {path}: ranking.show_first '{f.ranking.show_first}' is not a level\n  fix: use one "
                         f"of {', '.join(LEVELS)}")
@@ -203,4 +256,47 @@ def annotations(pack: Pack, kind: str, facts: dict[str, Any]) -> list[tuple[str,
         for item in items:
             values = _Facts({k: _value(v) for k, v in {**facts, **item}.items()})
             out.append((a.sep, a.text.format_map(values)))
+    return out
+
+
+def parse_params(items: list[str] | None) -> dict[str, str]:
+    """`--param name=value` as a dict."""
+    out = {}
+    for it in items or []:
+        name, eq, value = it.partition("=")
+        if not eq or not name:
+            raise PackError(f"--param '{it}' is not name=value\n  fix: e.g. --param tenant_column=team_id")
+        out[name.strip()] = value.strip()
+    return out
+
+
+def properties(pack: Pack, given: dict[str, str]) -> list[dict]:
+    """The pack's property templates filled with `given` (`--param`), as property JSON, each
+    carrying the pack it came from.  A parameter value is an identifier (a column, relation or role
+    name), so a filled line is never other syntax than the template's."""
+    from mls.errors import SpecError
+    from mls.spec.syntax import parse_section
+
+    for name, value in given.items():
+        if name not in pack.params:
+            raise PackError(f"--param {name}: pack {pack.name} has no parameter '{name}'\n  fix: its parameters are "
+                            f"{', '.join(pack.params) or '(none)'}")
+        if not PARAM_VALUE.fullmatch(value):
+            raise PackError(f"--param {name}={value}: a value is a name (letters, digits, _)\n  fix: give the "
+                            f"column, relation or role name")
+    out = []
+    for source, text in pack.properties:
+        needed = re.findall(r"\{(\w+)\}", text)
+        missing = [n for n in dict.fromkeys(needed) if n not in given]
+        if missing:
+            raise PackError(f"pack {source} needs " + "; ".join(
+                f"--param {n}=<{pack.params.get(n, 'a value')}>" for n in missing)
+                + f"\n  fix: give {'it' if len(missing) == 1 else 'them'}, or leave the pack out")
+        filled = re.sub(r"\{(\w+)\}", lambda m: given[m.group(1)], text)
+        try:
+            items = parse_section(f"properties {{\n  {filled}\n}}", "properties").data["properties"]
+        except SpecError as e:
+            raise PackError(f"pack {source}: property template '{filled}' does not parse: {e.errors[0].message}\n"
+                            f"  fix: correct the template (REFERENCE section 13 has the property syntax)") from None
+        out += [{**p, "_pack": source} for p in items]
     return out

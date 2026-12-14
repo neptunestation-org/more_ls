@@ -3455,3 +3455,20 @@ Drift's `(fix: ...)` lines stay for now: they are the "allowed alternative" inva
 failing check, not a judgment about importance.
 - *Tests:* `tests/props/test_lint.py` (`dp` = the default pack; `test_without_a_pack_...`,
   `test_a_user_pack_adds_ranking_annotations_and_a_default_gate`, `test_a_pack_error_...`).
+
+**D169. Packs carry properties; `mls suggest` proposes what the pack chooses (#171, phase 2).**  The
+generators `mls suggest` had (D143: `no_access` baseline, `least_privilege` of today's grants,
+`tenant_isolation` where a select policy reads a membership) stay engine code, since each is a
+computation over the spec; which of them to propose, and the advice on a `no_access` exception, is
+the pack's (`[suggest] generators`, `exception_note`; the `default` pack keeps all three and the
+advice, `--pack none` proposes nothing).  A pack's `[[properties]]` are terse property lines with
+`{param}` placeholders, `[params]` describing each, filled by `--param NAME=VALUE`; a value must be
+an identifier, so filling cannot change the template's syntax (no injection of other clauses).
+Terse, not JSON, because it is what an LLM and a reader of the pack already read, and it is parsed
+by `syntax.parse_section` with the spec's own errors.  `mls prove --pack` proves them with the spec's
+properties without writing the spec, names them in the report (`Properties .. come from content pack
+..`) and in JSON (`pack`, `pack_properties`); `ranking.properties` orders the refuted properties of
+the named templates first (`report.ordered`); without it the spec's order.  `import
+--suggest-properties` uses the default pack.
+- *Tests:* `tests/test_suggest.py::test_a_pack_adds_a_property_template_to_prove_and_ranks_it`,
+  `::test_suggest_proposes_what_the_pack_chooses`.

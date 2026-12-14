@@ -13,7 +13,12 @@
   user by a column of the table (`R(@uid, team_id)`): the first such relation and column.  This one
   may be refuted: then the proof report shows a row some role reads outside its tenant.
 
-Each suggestion is checked with the spec; one the checker refuses is left out with a note."""
+Each suggestion is checked with the spec; one the checker refuses is left out with a note.
+
+#171: which of these to propose is a content pack's choice (`[suggest] generators`; the `default`
+pack proposes all three, `--pack none` none), as is the advice on each exception
+(`exception_note`); a pack's property templates (`[[properties]]`, filled by `--param`) are
+proposed after them."""
 from __future__ import annotations
 
 from mls.errors import SpecError
@@ -45,7 +50,8 @@ def _ids(spec: Spec):
 _HOW = {"every": "every row", "data": "rows by their own data", "opaque": "through an opaque block"}
 
 
-def _no_access(spec: Spec, ids, timeout_ms: int, strict: bool, todo: list[tuple[int, str]]) -> list[dict]:
+def _no_access(spec: Spec, ids, timeout_ms: int, strict: bool, todo: list[tuple[int, str]],
+               note: str | None = None) -> list[dict]:
     """A baseline excepting what the role reaches today, each exception a to-do line in `todo`
     (most serious first); with `strict`, no exceptions and no baseline: refuted where it reaches."""
     out = []
@@ -78,8 +84,7 @@ def _no_access(spec: Spec, ids, timeout_ms: int, strict: bool, todo: list[tuple[
             for kind, (cmds, rules) in found.items():
                 todo.append((list(_HOW).index(kind),
                              f"{pid} excepts {role} on {t} ({', '.join(cmds)}): it reaches {_HOW[kind]} through "
-                             f"{', '.join(sorted(rules)) or 'an opaque block'}; tighten the rules, or keep the "
-                             f"exception if it is meant"))
+                             f"{', '.join(sorted(rules)) or 'an opaque block'}" + (f"; {note}" if note else "")))
         out.append({"id": pid, "template": "no_access", "roles": [role], "except": exc, "baseline": True,
                     "description": f"{role} reaches no table beyond what it reaches today"})
     return out
@@ -128,23 +133,38 @@ def _tenant_isolation(spec: Spec, ids) -> list[dict]:
     return out
 
 
-def suggest(spec: Spec, raw: dict, timeout_ms: int = 20000, strict: bool = False) -> tuple[list[dict], list[str]]:
+def suggest(spec: Spec, raw: dict, timeout_ms: int = 20000, strict: bool = False, pack=None,
+            params: dict[str, str] | None = None) -> tuple[list[dict], list[str]]:
     """The suggested properties (JSON) for the checked `spec` whose source is `raw`, each one
     checked with it, and the notes: one per exception a baseline `no_access` makes (every row
     first), one per suggestion a property of the spec already makes, then one per suggestion left
     out.  A suggestion with the id of a property of the spec replaces it (with `strict`, a baseline
     `no_access` with exceptions, #164)."""
+    from mls.packs import load, properties
+    from mls.props.lint import KINDS
     from mls.spec import check_spec
 
+    pack = pack if pack is not None else load(None, KINDS)
+    gens = pack.generators
     ids = _ids(spec)
     todo: list[tuple[int, str]] = []
-    candidates = (_no_access(spec, ids, timeout_ms, strict, todo) + _least_privilege(spec, ids)
-                  + _tenant_isolation(spec, ids))
+    candidates = ((_no_access(spec, ids, timeout_ms, strict, todo, pack.exception_note) if "no_access" in gens else [])
+                  + (_least_privilege(spec, ids) if "least_privilege" in gens else [])
+                  + (_tenant_isolation(spec, ids) if "tenant_isolation" in gens else []))
+    taken = {p.id for p in spec.properties}
+    for p in properties(pack, params or {}):  # #171: the pack's own templates
+        p.pop("_pack")
+        if p["id"] in taken:
+            todo.append((len(_HOW), f"pack property {p['id']} not suggested: the spec has a property {p['id']}"))
+        else:
+            candidates.append(p)
+    if not gens and not pack.properties:
+        todo.append((len(_HOW), f"pack {pack.name} proposes no properties"))
     lp = next((p.id for p in spec.properties if isinstance(p, LeastPrivilege)), None)
-    if lp is not None:
+    if lp is not None and "least_privilege" in gens:
         todo.append((len(_HOW), f"no least_privilege suggested: {lp} already states it"))
     ti = sorted({p.table for p in spec.properties if isinstance(p, TenantIsolation)})
-    if ti:
+    if ti and "tenant_isolation" in gens:
         shown = ", ".join(ti[:10]) + (f" and {len(ti) - 10} more" if len(ti) > 10 else "")
         todo.append((len(_HOW), f"no tenant_isolation suggested for {shown}: the spec has one for "
                      f"{'it' if len(ti) == 1 else 'each'}"))

@@ -194,8 +194,9 @@ def assumptions(spec: Spec, results: list[PropertyResult], every: bool = True, s
     ]
 
 
-def to_json(spec: Spec, results: list[PropertyResult]) -> dict:
+def to_json(spec: Spec, results: list[PropertyResult], pack=None, added: list[str] = ()) -> dict:
     return {
+        **({"pack": pack.name, "pack_properties": list(added)} if pack is not None else {}),
         "assumptions": assumptions(spec, results),
         "summary": summary(results),
         "opaque_costs": [{"helpers": c.helpers, "blocks": c.blocks, "tables": c.tables, "refuted": c.refuted,
@@ -212,14 +213,24 @@ def to_json(spec: Spec, results: list[PropertyResult]) -> dict:
                     for o in ranked(r)
                 ],
             }
-            for r in results
+            for r in ordered(results, pack)
         ],
     }
 
 
-def to_markdown(spec: Spec, results: list[PropertyResult], every: bool = False) -> str:
+def ordered(results: list[PropertyResult], pack=None) -> list[PropertyResult]:
+    """#171: the spec's order, except that a pack's `ranking.properties` lists the refuted properties
+    of those templates first (in the order it names the templates)."""
+    first = list(pack.property_order) if pack is not None else []
+    return sorted(results, key=lambda r: first.index(r.template) if r.verdict == "REFUTED" and r.template in first
+                  else len(first))
+
+
+def to_markdown(spec: Spec, results: list[PropertyResult], every: bool = False, pack=None,
+                added: list[str] = ()) -> str:
     """The report.  Unless `every`, each property lists its unconditional refutations and up to
-    SHOWN refutations in all, and counts the rest per level; table assumptions are one line per kind."""
+    SHOWN refutations in all, and counts the rest per level; table assumptions are one line per kind.
+    `pack`, `added`: the content pack that ordered it and the properties it added (#171)."""
     lines = ["# MLS proof report", ""]
     s = summary(results)
     cond = f" ({s['CONDITIONAL']} conditional on opaque blocks)" if s["CONDITIONAL"] else ""
@@ -236,7 +247,9 @@ def to_markdown(spec: Spec, results: list[PropertyResult], every: bool = False) 
     opaque = sorted({d for r in results for d in r.conditional_on})
     lines += [f"- {a}" for a in assumptions(spec, results, every, split=True)]
     lines += ["", "## Properties", ""]
-    for r in results:
+    if added:
+        lines += [f"Properties {', '.join(added)} come from content pack {pack.name}, not from the spec.", ""]
+    for r in ordered(results, pack):
         desc = f" — {r.description}" if r.description else ""
         lines.append(f"### {r.id} ({r.template}{', baseline' if r.baseline else ''}): {r.verdict}{desc}")
         if r.conditional_on:
@@ -271,5 +284,5 @@ def to_markdown(spec: Spec, results: list[PropertyResult], every: bool = False) 
     return "\n".join(lines)
 
 
-def dumps_json(spec: Spec, results: list[PropertyResult]) -> str:
-    return json.dumps(to_json(spec, results), indent=2, default=str)
+def dumps_json(spec: Spec, results: list[PropertyResult], pack=None, added: list[str] = ()) -> str:
+    return json.dumps(to_json(spec, results, pack, added), indent=2, default=str)
