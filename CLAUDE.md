@@ -175,6 +175,8 @@ union member the renderer does not cover.
 - D168 (#171): content packs (`mls/packs/`, TOML; `default.toml` reproduces the old lint output): `Finding.facts` (engine)
   vs `Finding.notes` (pack annotations), `lint.annotate`/`ranked(.., pack)`/`summary(.., pack=)`; `lint --pack NAME|FILE|none`,
   pack `fail_on`; engine messages carry no hint, fix or severity order.  Tests use `dp()` in `tests/props/test_lint.py`.
+- D170 (#172): built-in `packs/tenant_isolation.toml`; annotation kind `refuted` (`report.pack_notes`/`refuted_facts`,
+  `ObligationResult.role`), `ranking.first_if`/`properties_first_if`, `--param` values readable by annotations; `tests/test_packs.py`.
 - D169 (#171): packs' `[suggest] generators`/`exception_note`, `[params]` + `[[properties]]` (terse lines, `{param}`
   filled by `--param`, identifiers only; `packs.properties`), `ranking.properties` (`report.ordered`); `prove`/`suggest --pack`.
 - D167 (#169): `Identity.open` (terse `identity A { .. } open r`): roles anyone can obtain a session of; stated

@@ -399,7 +399,8 @@ def exposure(spec: Spec, timeout_ms: int = 20000) -> list[Finding]:
                             if (other := _misnamed(spec, p)) is not None]
                 level = {"every": "unconditional", "data": "conditional"}.get(kind, "opaque")
                 out.append(Finding("exposure", table, msg, list(ids), list(deps) if kind == "every" else [], level,
-                                   {"role": role, "commands": cmds, "misnamed": misnamed}))
+                                   {"role": role, "commands": cmds, "misnamed": misnamed,
+                                    "open": role in spec.identity.open}))
     return out
 
 
@@ -561,7 +562,9 @@ def membership(spec: Spec, timeout_ms: int = 20000) -> list[Finding]:
                     out.append(Finding("membership", t,
                                        f"{head} {what}: a user can grant themselves what {name} grants, on "
                                        f"{len(guarded)} table{'s' if len(guarded) > 1 else ''} ({shown})", ids,
-                                       level="unconditional" if sure else "opaque"))
+                                       level="unconditional" if sure else "opaque",
+                                       facts={"role": role, "relation": name, "command": cmd,
+                                              "open": role in spec.identity.open}))
                     break
     return out + trigger_writers(spec)
 
@@ -750,8 +753,11 @@ def ranked(findings: list[Finding], pack=None) -> list[Finding]:
     in the order found."""
     order = _kind_order(pack)
     by = pack.by_fact if pack is not None else {}
+    first = pack.first_if if pack is not None else {}
     levels = pack is not None and pack.levels
-    return sorted(findings, key=lambda f: (order.index(f.kind), _level(f) if levels else 0,
+    return sorted(findings, key=lambda f: (order.index(f.kind),
+                                           not f.facts.get(first[f.kind]) if f.kind in first else False,
+                                           _level(f) if levels else 0,
                                            bool(f.facts.get(by[f.kind])) if f.kind in by else False))
 
 

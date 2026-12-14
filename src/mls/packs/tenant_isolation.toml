@@ -1,0 +1,42 @@
+# Multi-tenant isolation: a user reaches only rows of the tenants they belong to.
+name = "tenant_isolation"
+extends = "default"
+goals = """
+For an application whose rows belong to tenants (teams, organisations, workspaces), with a column
+such as team_id or org_id saying which: a user should reach only the rows of tenants they belong
+to.  Give the tenant column and the membership relation with --param; MLS does not guess them.
+To propose them, look for the column most membership predicates of the policies read (R(@uid, c))
+and the relation they read it through.  Every governed table with that column gets a
+tenant_isolation property for all four commands, without exceptions: a refutation is a row some
+user of another tenant reaches today.
+"""
+
+[params]
+tenant_column = "the column that says which tenant a row belongs to, e.g. team_id"
+membership = "the relation from a user (@uid) to the tenants they belong to, e.g. member_of"
+
+[[properties]]
+text = "TENANT tenant_isolation applies_to has_column({tenant_column}): {tenant_column} in {membership}(@uid) for select, insert, update, delete description 'a user reaches only rows of the tenants they belong to'"
+
+[ranking]
+# a tenant boundary that does not hold comes first, those reachable by a role anyone can obtain
+# (an open sign-up) before the rest; within a property, unconditional before conditional before opaque
+properties = ["tenant_isolation"]
+properties_first_if = "open"
+first_if = { membership = "open" }
+
+[[annotations]]
+kind = "refuted"
+template = "tenant_isolation"
+text = "how to read it: the counterexample is a user, a row of a tenant that user does not belong to, and a command the rules let them run on it.  A suggestion: scope the admitting policy by the membership ({tenant_column} in {membership}(@uid)), or, if the table's rows are meant to be shared across tenants, this property does not fit it"
+
+[[annotations]]
+kind = "refuted"
+template = "tenant_isolation"
+when = "open"
+text = "anyone can obtain a session as {open_roles} (the spec states an open sign-up), so any visitor can do this, as a role without a user could"
+
+[[annotations]]
+kind = "membership"
+when = "open"
+text = "anyone can obtain a session as {role} (the spec states an open sign-up), so any visitor can grant themselves this"

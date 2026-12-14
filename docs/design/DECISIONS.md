@@ -3472,3 +3472,20 @@ the named templates first (`report.ordered`); without it the spec's order.  `imp
 --suggest-properties` uses the default pack.
 - *Tests:* `tests/test_suggest.py::test_a_pack_adds_a_property_template_to_prove_and_ranks_it`,
   `::test_suggest_proposes_what_the_pack_chooses`.
+
+**D170. The tenant-isolation pack (#172) and the report's pack hooks.**  Built-in
+`packs/tenant_isolation.toml` (extends `default`): params `tenant_column`, `membership`, a property
+`TENANT tenant_isolation applies_to has_column(..)` for all four commands; strict only (the
+"baseline excepting today's violations" mode of the issue is not offered: `tenant_isolation` has no
+exceptions, and a pack that added a baseline would need a construct, for a mode whose point is to
+hide today's violations).  To rank and word a refuted property, packs got (1) the annotation kind
+`refuted`, attached in the proof report (`report.pack_notes`, `> <pack>: <text>`; JSON property
+`annotations`) with facts `id, template, table, roles, open_roles, open` (`report.refuted_facts`;
+`ObligationResult.role` is new, from the obligation's encoder) and an optional `template` filter;
+(2) `ranking.properties_first_if` and, for lint, `ranking.first_if` (true first; `by_fact` is false
+first); (3) `--param` values readable by any annotation.  Sign-up weighting is `identity.open`
+(D167) read only by this pack: the `open` fact on refuted properties and on `exposure`/`membership`
+findings.  Not done: sensitivity hints (no engine concept of a sensitive table yet; table `tags`
+could carry one).
+- *Tests:* `tests/test_packs.py` (the acceptance: refuted, first, counterexample from another
+  tenant; no pack: only `depends`' fact).

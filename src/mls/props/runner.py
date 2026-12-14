@@ -22,6 +22,7 @@ class ObligationResult:
     # counterexample ("unconditional"), the counterexample needs an opaque block to return true
     # ("opaque"), or it holds for some rows by their data ("conditional")
     level: str | None = None
+    role: str | None = None  # #172: the role the obligation is about, if one (a fact packs read)
 
 
 @dataclass
@@ -51,6 +52,12 @@ def occurring_opaques(ob: Obligation) -> list[str]:
 
 
 def run_obligation(spec: Spec, ob: Obligation, timeout_ms: int = 20000, keep_smt: bool = False) -> ObligationResult:
+    r = _run_obligation(spec, ob, timeout_ms, keep_smt)
+    r.role = next((e.role for e in ob.encoders if getattr(e, "role", None)), None)
+    return r
+
+
+def _run_obligation(spec: Spec, ob: Obligation, timeout_ms: int, keep_smt: bool) -> ObligationResult:
     if ob.propositional:
         return ObligationResult(ob.name, ob.verdict or "UNKNOWN", message=ob.message)
     res = solve(ob.assumptions, ob.goal, timeout_ms)

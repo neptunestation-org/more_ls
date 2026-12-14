@@ -205,25 +205,50 @@ def to_json(spec: Spec, results: list[PropertyResult], pack=None, added: list[st
             {
                 "id": r.id, "template": r.template, "description": r.description,
                 "verdict": r.verdict, "conditional_on": r.conditional_on,
+                "annotations": pack_notes(spec, r, pack),
                 "obligations": [
                     {"name": o.name, "verdict": o.verdict, "message": o.message,
-                     **({"level": o.level} if o.level else {}),
+                     **({"level": o.level} if o.level else {}), **({"role": o.role} if o.role else {}),
                      "scenario": o.scenario.to_dict() if o.scenario else None,
                      "opaque_deps": o.opaque_deps}
                     for o in ranked(r)
                 ],
             }
-            for r in ordered(results, pack)
+            for r in ordered(results, pack, spec)
         ],
     }
 
 
-def ordered(results: list[PropertyResult], pack=None) -> list[PropertyResult]:
+def refuted_facts(spec: Spec, r: PropertyResult) -> dict:
+    """#172: what a pack's `refuted` annotations and `properties_first_if` read of a refuted property."""
+    prop = next((p for p in spec.properties if p.id == r.id), None)
+    roles = sorted({o.role for o in r.obligations if o.verdict == "REFUTED" and o.role})
+    open_roles = [x for x in roles if x in spec.identity.open]
+    return {"id": r.id, "template": r.template, "table": getattr(prop, "table", None) or "", "roles": roles,
+            "open_roles": open_roles, "open": bool(open_roles)}
+
+
+def ordered(results: list[PropertyResult], pack=None, spec: Spec | None = None) -> list[PropertyResult]:
     """#171: the spec's order, except that a pack's `ranking.properties` lists the refuted properties
-    of those templates first (in the order it names the templates)."""
+    of those templates first (in the order it names the templates), and among them, with
+    `properties_first_if`, those whose fact is true first (#172)."""
     first = list(pack.property_order) if pack is not None else []
-    return sorted(results, key=lambda r: first.index(r.template) if r.verdict == "REFUTED" and r.template in first
-                  else len(first))
+    fact = pack.properties_first_if if pack is not None and spec is not None else None
+
+    def key(r: PropertyResult) -> tuple:
+        if r.verdict != "REFUTED" or r.template not in first:
+            return (len(first), False)
+        return (first.index(r.template), not refuted_facts(spec, r).get(fact) if fact else False)
+    return sorted(results, key=key)
+
+
+def pack_notes(spec: Spec, r: PropertyResult, pack) -> list[str]:
+    """The pack's `refuted` annotations on a refuted property (#172)."""
+    from mls.packs import annotations
+
+    if pack is None or r.verdict != "REFUTED":
+        return []
+    return [t for _, t in annotations(pack, "refuted", refuted_facts(spec, r))]
 
 
 def to_markdown(spec: Spec, results: list[PropertyResult], every: bool = False, pack=None,
@@ -249,9 +274,10 @@ def to_markdown(spec: Spec, results: list[PropertyResult], every: bool = False, 
     lines += ["", "## Properties", ""]
     if added:
         lines += [f"Properties {', '.join(added)} come from content pack {pack.name}, not from the spec.", ""]
-    for r in ordered(results, pack):
+    for r in ordered(results, pack, spec):
         desc = f" — {r.description}" if r.description else ""
         lines.append(f"### {r.id} ({r.template}{', baseline' if r.baseline else ''}): {r.verdict}{desc}")
+        lines += [f"> {pack.name}: {t}" for t in pack_notes(spec, r, pack)]
         if r.conditional_on:
             lines.append(f"conditional on opaque blocks: {', '.join(r.conditional_on)}")
         refuted = [o for o in r.obligations if o.verdict == "REFUTED"]

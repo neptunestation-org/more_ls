@@ -18,6 +18,7 @@ A pack file (every key but `name` optional):
     levels = true                    # within a kind: unconditional, conditional, opaque
     show_first = "unconditional"     # never hide these behind the per-kind cap
     by_fact = { definer = "trigger" }  # within a kind, by a fact of the finding (false first)
+    first_if = { membership = "open" } # within a kind, by a fact of the finding (true first)
 
     [[annotations]]
     kind = "definer"                 # the finding kind it applies to
@@ -39,8 +40,13 @@ A pack file (every key but `name` optional):
 
     [ranking]
     properties = ["tenant_isolation"]  # the report lists refuted properties of these templates first
+    properties_first_if = "open"       # and among them, those with this fact true first
 
-`{name}` in a text is a fact of the finding: `table`, `level`, `rules`, `conditional_on`, and the
+An annotation of kind `refuted` is attached to a refuted property in the proof report; its facts
+are `id`, `template`, `table`, `roles` (the roles of its refuted obligations), `open_roles` (those
+of them `identity.open` names) and `open`; `template` limits it to one property template.
+
+`{name}` in a text is a fact of the finding, or a `--param` value: `table`, `level`, `rules`, `conditional_on`, and the
 facts of its kind (`Finding.facts`, listed per kind in the reference); a list is written joined by
 "; ".  The JSON output keeps the engine's message and facts apart
 from the pack's annotations.
@@ -57,6 +63,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 HERE = Path(__file__).parent
 LEVELS = ("unconditional", "conditional", "opaque")
+REPORT_KINDS = ("refuted",)  # annotations on the proof report: a refuted property
 GENERATORS = ("no_access", "least_privilege", "tenant_isolation")  # what `mls suggest` can propose
 TEMPLATES = ("tenant_isolation", "column_immutable", "monotone_in", "write_subset_read", "least_privilege",
              "invariant_preserved", "always_on_update", "changes_only", "custom", "must_allow", "role_separation",
@@ -77,7 +84,9 @@ class Ranking(_Strict):
     levels: bool | None = None
     show_first: str | None = None
     by_fact: dict[str, str] | None = None
+    first_if: dict[str, str] | None = None
     properties: list[str] | None = None
+    properties_first_if: str | None = None
 
 
 class Suggest(_Strict):
@@ -96,6 +105,7 @@ class Annotation(_Strict):
     unless: str | None = None
     each: str | None = None
     sep: str = "; "
+    template: str | None = None   # kind "refuted": only properties of this template
 
 
 class PackFile(_Strict):
@@ -120,12 +130,15 @@ class Pack:
     levels: bool = False
     show_first: str | None = None
     by_fact: dict[str, str] = field(default_factory=dict)
+    first_if: dict[str, str] = field(default_factory=dict)
+    properties_first_if: str | None = None
     annotations: list[Annotation] = field(default_factory=list)
     generators: list[str] = field(default_factory=list)
     exception_note: str | None = None
     params: dict[str, str] = field(default_factory=dict)
     properties: list[tuple[str, str]] = field(default_factory=list)  # (pack name, terse line)
     property_order: list[str] = field(default_factory=list)
+    values: dict[str, str] = field(default_factory=dict)  # the --param values given, readable by annotations
 
     @property
     def name(self) -> str:
@@ -146,6 +159,10 @@ class Pack:
             self.show_first = r.show_first
         if r.by_fact is not None:
             self.by_fact.update(r.by_fact)
+        if r.first_if is not None:
+            self.first_if.update(r.first_if)
+        if r.properties_first_if is not None:
+            self.properties_first_if = r.properties_first_if
         self.annotations += f.annotations
         if r.properties is not None:
             self.property_order = list(r.properties)
@@ -180,6 +197,7 @@ def _file(ref: str) -> Path:
 
 def _read(ref: str, kinds: tuple[str, ...], seen: tuple[str, ...]) -> list[PackFile]:
     path = _file(ref)
+    kinds = tuple(kinds) + tuple(k for k in REPORT_KINDS if k not in kinds)
     try:
         f = PackFile.model_validate(tomllib.loads(path.read_text()))
     except tomllib.TOMLDecodeError as e:
@@ -196,7 +214,11 @@ def _read(ref: str, kinds: tuple[str, ...], seen: tuple[str, ...]) -> list[PackF
         if a.kind not in kinds:
             raise PackError(f"pack {path}: annotations[{i}].kind '{a.kind}' is not a finding kind\n  fix: use one "
                             f"of {', '.join(kinds)}")
-    for k in (f.ranking.kinds or []) + list((f.ranking.by_fact or {})):
+    for i, a in enumerate(f.annotations):
+        if a.template is not None and (a.kind not in REPORT_KINDS or a.template not in TEMPLATES):
+            raise PackError(f"pack {path}: annotations[{i}].template applies to kind 'refuted' and names a property "
+                            f"template\n  fix: set kind = \"refuted\" and one of {', '.join(TEMPLATES)}")
+    for k in (f.ranking.kinds or []) + list(f.ranking.by_fact or {}) + list(f.ranking.first_if or {}):
         if k not in kinds:
             raise PackError(f"pack {path}: ranking names '{k}', which is not a finding kind\n  fix: use one of "
                             f"{', '.join(kinds)}")
@@ -252,9 +274,11 @@ def annotations(pack: Pack, kind: str, facts: dict[str, Any]) -> list[tuple[str,
     for a in pack.annotations:
         if a.kind != kind or (a.when and not facts.get(a.when)) or (a.unless and facts.get(a.unless)):
             continue
+        if a.template is not None and facts.get("template") != a.template:
+            continue
         items = facts.get(a.each) or [] if a.each else [{}]
         for item in items:
-            values = _Facts({k: _value(v) for k, v in {**facts, **item}.items()})
+            values = _Facts({k: _value(v) for k, v in {**pack.values, **facts, **item}.items()})
             out.append((a.sep, a.text.format_map(values)))
     return out
 
@@ -284,6 +308,7 @@ def properties(pack: Pack, given: dict[str, str]) -> list[dict]:
         if not PARAM_VALUE.fullmatch(value):
             raise PackError(f"--param {name}={value}: a value is a name (letters, digits, _)\n  fix: give the "
                             f"column, relation or role name")
+    pack.values = dict(given)
     out = []
     for source, text in pack.properties:
         needed = re.findall(r"\{(\w+)\}", text)

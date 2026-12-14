@@ -1544,7 +1544,7 @@ prompt (GUIDE §12).
 MLS's own output states facts and proof levels.  What to look at first, what a finding suggests
 doing and what CI should fail on are judgments, and they live in content packs: named TOML files a
 user, or an LLM acting for one, brings to the tool.  `--pack NAME` loads a built-in pack
-(`src/mls/packs/<name>.toml`; `default` is the only one so far), `--pack FILE.toml` a file;
+(`src/mls/packs/<name>.toml`: `default`, and `tenant_isolation`, below), `--pack FILE.toml` a file;
 repeatable, merged in order; without `--pack`, `default`; `--pack none`, none.  A pack:
 
 ```toml
@@ -1558,6 +1558,7 @@ kinds = ["exposure", "bypass"]    # these kinds first, in this order; the others
 levels = true                     # within a kind: unconditional, conditional, opaque
 show_first = "unconditional"      # these lines are never hidden behind the five-line cap
 by_fact = { definer = "trigger" } # within a kind, findings whose fact is false first
+first_if = { membership = "open" } # within a kind, findings whose fact is true first
 
 [[annotations]]
 kind = "definer"                  # the finding kind it is attached to
@@ -1586,7 +1587,30 @@ text = "TI tenant_isolation applies_to has_column({tenant_column}): {tenant_colu
 
 [ranking]
 properties = ["tenant_isolation"] # the report lists refuted properties of these templates first
+properties_first_if = "open"      # and among them those whose fact is true first
+
+[[annotations]]
+kind = "refuted"                  # a note on a refuted property in the proof report
+template = "tenant_isolation"     # only on properties of this template (optional)
+text = "scope the admitting policy by {membership}"
 ```
+
+A `refuted` annotation reads the property's facts: `id`, `template`, `table`, `roles` (the roles
+of its refuted obligations), `open_roles` (those of them the spec's `identity.open` names, §3) and
+`open`; the report prints it under the property's heading as `> <pack>: <text>`, and the JSON as
+the property's `annotations` (each refuted obligation also carries its `role`).  Any annotation may
+read the `--param` values too.  `exposure` and `membership` findings have the facts `role` and
+`open` (their role is one anyone can obtain).
+
+The built-in `tenant_isolation` pack extends `default` for multi-tenant applications.  Its goal: a
+user reaches only rows of the tenants they belong to.  It needs `--param tenant_column=<c>` and
+`--param membership=<relation>` (it does not guess them: an LLM reading the schema can propose the
+column most membership predicates read).  It adds `TENANT tenant_isolation applies_to
+has_column(<c>): <c> in <relation>(@uid)` for all four commands, without exceptions; lists a
+refuted one first, those refuted for a role anyone can obtain (an open sign-up) before the rest; adds
+how to read the counterexample and a suggested fix to it, and the open sign-up when the spec states
+one; and in the lint, puts a membership finding for such a role first, saying any visitor can grant
+themselves the access.
 
 A parameter's value is a name (letters, digits, `_`), so a filled template is never other syntax
 than the template's; a template whose parameter is not given is an error naming it with its
