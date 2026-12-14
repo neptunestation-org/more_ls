@@ -1004,8 +1004,11 @@ and `conditional` otherwise (some rows, by their own data).  The report lists a 
 obligations first, by level, labelled when there are several (`- REFUTED (unconditional): ...`),
 with a line counting them per level; by default it shows every unconditional one (up to fifty) and up
 to five in all, then `- and 1194 more refuted (2 conditional, 1192 opaque; mls prove --all lists
-them)`.  A table assumption several tables share is one line, its tables a count and the first five
-(`--all` names every one).
+them)`.  A table assumption several tables share is one line, its tables a count and the first five,
+and a kind of assumption with more than five lines shows five and counts the rest; the adopted and
+observed tables are a count and the first five (`--all` names every one).  The opaque blocks relied
+on are named among the assumptions, and their SQL is a section after the properties, so the
+properties come first on a large spec.
 
 Assumptions shared by every obligation: stored rows satisfy every check, inclusion (except a
 deferred one) and hierarchy invariant; context values are not NULL; the identity adapter's assumption.
@@ -1361,7 +1364,9 @@ stops with an error when the function is gone.
 Every command reads a spec in either syntax, by extension (`.mls` is terse, anything else is
 JSON; §1, §13).  Commands that load a spec exit 1 with the checker's errors if it does not
 check (a syntax error is `syntax at <path>: <file>:<line>:<col>: expected ..., found ...`
-followed by the offending line).  Commands that need a database take `--dsn`; `mls test` can
+followed by the offending line).  A file that cannot be read or written is one line on stderr,
+`mls: missing.mls: no such file` (or `is a directory`, `permission denied`), and exit 1.  Commands
+that need a database take `--dsn`; `mls test` can
 start Docker containers instead.  `mls --version` prints the installed version.  A command that
 needs an optional dependency that is not installed (`docker` for `mls test` without `--dsn`,
 `llm` for `generate` and `eval --llm`; GUIDE §2) exits 1 and names the extra to install.
@@ -1411,12 +1416,16 @@ JSON)`, that every membership and comparison atom of every select policy is an i
 and the table is not sequentially scanned: `[label] explain <table> as <role>: ok | FAIL ...`.
 Exit 1 on any mismatch or failed plan check.
 
-### `mls explain SPEC [--terse] [--grouped]`
+### `mls explain SPEC [--terse] [--grouped] [--all]`
 
 Rules and properties in English, or one terse line each (§13).  `--grouped` first folds the rules
 that are the same on several tables, as `import --fold` does.  A rule with `applies_to` is its
-selector and the tables it matched, then one line per table; with `--grouped`, the rule once, as
-said of its first table, and more than five tables as a count and the first five.
+selector and the tables it matched (`applies to the tables it names: ...` for `named`), then one
+line per table; with `--grouped`, the rule once, as said of its first table.  A list of more than
+five tables is a count and the first five; a table assumption shared by several tables is one line,
+and a kind of assumption with more than five lines (functions read as their imported bodies,
+trusted paths, ...) shows five and counts the rest.  `--all` names every table and every
+assumption.
 
 ### `mls lint SPEC [--dsn DSN [--schema NAME]] [--shared N] [--all] [--fail-on KIND[:LEVEL]]... [--timeout SECONDS] [--json]`
 

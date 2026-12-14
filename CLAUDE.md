@@ -160,6 +160,8 @@ union member the renderer does not cover.
 - D154 (#163): REFUTED obligations get `level` (`runner.refutation_levels`: negated goal or `Obligation.claims` implied =
   unconditional, proved under `unknown_opaques` = opaque); report ranks/truncates them (`report.shown`, `--all`), groups
   table assumptions (`english.grouped_assumption_lines`); `prove --fail-on refuted[:level]`; `on each` symbols `opaque.<n>%`.
+- D155 (#165): explain/report cap table lists (`_tables`) and assumption kinds (`SHOWN_PER_KIND`) unless `--all`; the
+  report's opaque SQL lines follow the properties (names stay in assumptions); `main` prints file errors in one line.
 - D59: enum columns (`Spec.enums`, `Column.enum`; adopted tables only) compare with their labels
   by `=`/`<>`/`in`; the proofs add `obligations.enum_row_axioms` (Lean: known gap); the harness and
   drift's shadow create the types (`compile/sql.py:enum_ddl`), `sql_type(col)` is a column's SQL

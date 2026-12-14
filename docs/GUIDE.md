@@ -1168,8 +1168,9 @@ mls prove examples/tenant_docs.mls.json
 
 Read the assumptions first; they are what the proofs are *about*.  Every report states the
 identity adapter's trust assumption, which roles bypass the policies, the isolation level any
-construct relies on, the opaque blocks relied on, and the Postgres versions the templates were
-validated on.
+construct relies on, the opaque blocks relied on (their SQL in a section after the properties), and
+the Postgres versions the templates were validated on.  On a large spec, assumptions many tables
+share are one line each, with a count and the first five tables; `mls prove --all` names them all.
 
 Each property expands into obligations, one per command and role (and for invariant preservation
 one per table and statement kind, including deletes on referenced tables).  A `must_allow` has two

@@ -164,7 +164,7 @@ def test_explain_grouped(tmp_path, capsys):
     p.write_text(json.dumps(fold(d)[0]))
     assert main(["explain", str(p), "--grouped"]) == 0
     out = capsys.readouterr().out
-    assert "- **T1**: applies to every governed table that is docs or files: docs, files\n" \
+    assert "- **T1**: applies to the tables it names: docs, files\n" \
            "  - on each, as on docs: authenticated may read rows of docs where" in out
     assert "**T1.files**" not in out
     assert main(["explain", str(p)]) == 0

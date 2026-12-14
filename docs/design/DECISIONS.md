@@ -3231,3 +3231,20 @@ block `on each` table (D151) is `opaque.<name>%<table>`, so a proof through one 
 was conditional on it; the prefix now includes `%`.
 - *Tests:* `tests/props/test_report.py` (levels, order, counts, grouped assumptions, `--fail-on`,
   JSON, the `on each` dependency).
+
+**D155. Long output is capped by default; a file error is one line (#165).**  On v0.4.1 the
+1000-table replay still had a 192,000-character line in `explain` (a folded `named` selector
+phrased as "is A or B or ..." and then listed again), 3090 lines of per-table assumptions in
+explain's "Tables MLS did not create", a 24,700-character adopted-tables line in the proof report,
+346 report lines before the first property, and a traceback for a missing spec.  Now every list of
+tables in `explain` and the report is a count and the first five unless `--all`
+(`english._tables`); a `named` selector reads "applies to the tables it names: ..."; explain uses the
+grouped assumption lines (D154), and in both a kind of assumption with more than five lines
+(`english.SHOWN_PER_KIND`) shows five and counts the rest per kind.  The opaque blocks relied on
+stay named in full among the assumptions (invariant 4: every report lists them), but their SQL
+lines move to a section after the properties, so the properties start near the top.  Moving all
+assumptions after the properties was the other option; the report's first section stays what the
+proofs are about.  `main` turns an `OSError` with a file name into `mls: <path>: no such file`
+(exit 1); one without a file name is still raised.
+- *Tests:* `tests/test_long_output.py` (120 adopted tables, three assumption kinds, a named
+  selector: line length, first property within 50 lines, `--all`, missing spec for four commands).

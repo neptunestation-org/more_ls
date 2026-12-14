@@ -12,16 +12,17 @@ from mls.spec.model import Spec
 PG_VERSIONS = "PostgreSQL 15, 16, 17, 18"
 
 
-def opaque_lines(spec: Spec, names: list[str]) -> list[str]:
+def opaque_lines(spec: Spec, names: list[str], short: bool = False) -> list[str]:
     """One line per opaque block a report depends on: its signature and its SQL, so a reviewer sees
-    exactly which unverified SQL the verdicts rest on (D3)."""
+    exactly which unverified SQL the verdicts rest on (D3); with `short`, a block on each of many
+    tables names the first five (#165)."""
     out = []
     for name in names:
         o = spec.opaques[name]
         sig = [f"columns {', '.join(o.columns)}" if o.columns else "no columns",
                f"context {', '.join(o.context)}" if o.context else "no context",
                f"relations {', '.join(o.relations)}" if o.relations else "no relations"]
-        on = o.table if o.table is not None else "each of " + ", ".join(spec.opaque_tables(name))
+        on = o.table if o.table is not None else "each of " + english._tables(spec.opaque_tables(name), short)
         out.append(f"opaque block '{name}' on {on} ({'; '.join(sig)}) is unverified SQL: "
                    f"`{' '.join(o.sql.split())}`")
     return out
@@ -77,7 +78,9 @@ def summary(results: list[PropertyResult]) -> dict[str, int]:
     return s
 
 
-def assumptions(spec: Spec, results: list[PropertyResult], every: bool = True) -> list[str]:
+def assumptions(spec: Spec, results: list[PropertyResult], every: bool = True, split: bool = False) -> list[str]:
+    """The report's assumptions.  With `split`, the opaque blocks' SQL lines are left for a section
+    after the properties (the Markdown report, #165); their names are always here."""
     adapter = get_adapter(spec)
     opaque = sorted({d for r in results for d in r.conditional_on})
     internal = bool(spec.hierarchies or spec.cardinalities())
@@ -107,14 +110,14 @@ def assumptions(spec: Spec, results: list[PropertyResult], every: bool = True) -
     brownfield = []
     if adopted:
         brownfield.append(f"adopted tables (not created by MLS; their columns, keys and foreign objects are "
-                          f"what the catalog says, and drift compares them): {', '.join(adopted)}")
+                          f"what the catalog says, and drift compares them): {english._tables(adopted, not every)}")
         brownfield.append("triggers and functions the spec does not declare are not modelled: they run with the "
                           "privileges of the role that fires them, which the deploy narrows to what the rules use, "
                           "so a statement that fires one can fail with permission denied where a proof says it "
                           "is allowed (preflight and drift name each such trigger)")
     if observed:
         brownfield.append(f"observed tables (not governed; no verdict says anything about them): "
-                          f"{', '.join(observed)}")
+                          f"{english._tables(observed, not every)}")
     return [
         f"identity adapter '{adapter.name}': {adapter.assumption}",
         *filter(None, [english.optional_line(spec)]),
@@ -122,8 +125,9 @@ def assumptions(spec: Spec, results: list[PropertyResult], every: bool = True) -
         *english.grouped_assumption_lines(spec, short=not every),
         *brownfield,
         isolation,
-        "opaque blocks relied on: " + (", ".join(opaque) if opaque else "none"),
-        *opaque_lines(spec, opaque),
+        "opaque blocks relied on: " + (", ".join(opaque) + (" (their SQL follows the properties)" if split
+                                                             else "") if opaque else "none"),
+        *([] if split else opaque_lines(spec, opaque)),
         f"Postgres versions validated by the differential tests: {PG_VERSIONS}",
         "stored rows satisfy every CHECK and foreign key (constraints are created validated)",
         "invariant preservation uses only CHECKs, FKs and triggers as guards (policies are not "
@@ -162,7 +166,8 @@ def to_markdown(spec: Spec, results: list[PropertyResult], every: bool = False) 
     base = f" ({base} of them baselines, true of the rules they were recorded from)" if base else ""
     lines.append(f"**{s['PROVED']} proved{cond}{base}, {s['REFUTED']} refuted, {s['UNKNOWN']} unknown**")
     lines += ["", "## Assumptions", ""]
-    lines += [f"- {a}" for a in assumptions(spec, results, every)]
+    opaque = sorted({d for r in results for d in r.conditional_on})
+    lines += [f"- {a}" for a in assumptions(spec, results, every, split=True)]
     lines += ["", "## Properties", ""]
     for r in results:
         desc = f" — {r.description}" if r.description else ""
@@ -191,6 +196,10 @@ def to_markdown(spec: Spec, results: list[PropertyResult], every: bool = False) 
             n = sum(hidden.values())
             lines.append(f"- and {n} more refuted ({', '.join(f'{hidden[lv]} {lv}' for lv in LEVELS if lv in hidden)}; "
                          f"mls prove --all lists them)")
+        lines.append("")
+    if opaque:  # the unverified SQL the verdicts rest on, after the properties so they come first (#165)
+        lines += ["## Opaque blocks relied on", ""]
+        lines += [f"- {x}" for x in opaque_lines(spec, opaque, short=not every)]
         lines.append("")
     return "\n".join(lines)
 

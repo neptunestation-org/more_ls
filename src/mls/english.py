@@ -392,9 +392,18 @@ def _plural(a, tables: str) -> str:
     raise TypeError(a)
 
 
+_KINDS = {OwnerAssumed: "owners of adopted tables trusted", BypassAssumed: "roles with BYPASSRLS",
+          RlsAssumed: "tables without forced row level security",
+          PathAssumed: "trusted paths that read tables without their policies",
+          InlinedAssumed: "functions read as the bodies they had when imported",
+          DelegateAssumed: "views that lend their owner's access"}
+SHOWN_PER_KIND = 5
+
+
 def grouped_assumption_lines(spec: Spec, short: bool = False) -> list[str]:
     """The table assumptions, one line per assumption shared by several tables (#163), in the order
-    first met; with `short`, a long table list is its count and the first five."""
+    first met; with `short`, a long table list is its count and the first five, and a kind with more
+    than SHOWN_PER_KIND lines shows that many and counts the rest (#165)."""
     groups: dict[str, tuple[object, list[str]]] = {}
     for t, tb in spec.tables.items():
         for a in tb.assume:
@@ -408,7 +417,19 @@ def grouped_assumption_lines(spec: Spec, short: bool = False) -> list[str]:
             listed = (", ".join(names) if not short or len(ts) <= 5
                       else f"{', '.join(names[:5])} and {len(ts) - 5} more ({len(ts)} tables)")
             out.append(_plural(a, listed))
-    return out
+    if not short:
+        return out
+    kinds = [type(a) for a, _ in groups.values()]
+    capped, seen = [], {}
+    for k, line in zip(kinds, out):
+        seen[k] = seen.get(k, 0) + 1
+        if seen[k] <= SHOWN_PER_KIND:
+            capped.append(line)
+        elif seen[k] == SHOWN_PER_KIND + 1:
+            n = kinds.count(k) - SHOWN_PER_KIND
+            tables = len({t for a, ts in groups.values() if type(a) is k for t in ts})
+            capped.append(f"assumed: {n} more {_KINDS[k]} (on {tables} tables in all; --all lists them)")
+    return capped
 
 
 def _tables(ts: list[str], short: bool) -> str:
@@ -423,6 +444,8 @@ def selector_line(spec: Spec, rule_id: str, short: bool = False) -> str:
     from mls.spec.selectors import phrase
 
     exp = spec.expansions(rule_id)
+    if exp[0].applies_to.named is not None:  # #165: the phrase would be the list again
+        return f"applies to the tables it names: {_tables([r.table for r in exp], short)}"
     return (f"applies to every governed table that {phrase(exp[0].applies_to)}: "
             f"{_tables([r.table for r in exp], short)}")
 
@@ -500,16 +523,18 @@ def relation_line(spec: Spec, name: str) -> str:
             f"{r.table} row with that {r.key}{cond}.")
 
 
-def spec_summary(spec: Spec, grouped: bool = False) -> str:
+def spec_summary(spec: Spec, grouped: bool = False, every: bool = False) -> str:
     """The spec in English.  A selector rule is its selector line, then one line per table it
-    expands into, or with `grouped` the rule once (said of its first table)."""
+    expands into, or with `grouped` the rule once (said of its first table).  Unless `every`, a list
+    of tables is a count and the first five, and table assumptions are capped per kind (#165)."""
+    short = not every
     lines = ["# What the rules say", ""]
     seen: set[str] = set()
     for r in spec.rules:
         if r.from_ is not None and r.applies_to is not None:
             if r.from_ not in seen:  # the selector once, then its expansion as a list
                 seen.add(r.from_)
-                lines.append(f"- **{r.from_}**: {selector_line(spec, r.from_, short=grouped)}")
+                lines.append(f"- **{r.from_}**: {selector_line(spec, r.from_, short=short)}")
                 exp = spec.expansions(r.from_)
                 if grouped:
                     lines.append(f"  - on each, as on {exp[0].table}: {rule(spec, exp[0])}")
@@ -543,7 +568,7 @@ def spec_summary(spec: Spec, grouped: bool = False) -> str:
     if spec.opaques:
         lines += ["", "# Unverified SQL blocks", ""]
         for name, o in spec.opaques.items():
-            on = o.table if o.table is not None else "each of " + _tables(spec.opaque_tables(name), grouped)
+            on = o.table if o.table is not None else "each of " + _tables(spec.opaque_tables(name), short)
             lines.append(f"- **{name}** on {on}: `{o.sql}` (not checked by the prover; "
                          f"proofs that use it are conditional on it)")
     lines += ["", "# Identity", "", *identity_lines(spec)]
@@ -552,8 +577,8 @@ def spec_summary(spec: Spec, grouped: bool = False) -> str:
     if adopted or observed:
         lines += ["", "# Tables MLS did not create", ""]
         if adopted:
-            lines.append(f"- adopted (exist already; MLS adds rules to them): {', '.join(adopted)}")
+            lines.append(f"- adopted (exist already; MLS adds rules to them): {_tables(adopted, short)}")
         if observed:
-            lines.append(f"- observed (in the schema, not governed by any rule): {', '.join(observed)}")
-        lines += [f"- {a}" for a in assumption_lines(spec)]
+            lines.append(f"- observed (in the schema, not governed by any rule): {_tables(observed, short)}")
+        lines += [f"- {a}" for a in grouped_assumption_lines(spec, short)]
     return "\n".join(lines) + "\n"

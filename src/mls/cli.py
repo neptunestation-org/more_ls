@@ -259,7 +259,7 @@ def cmd_explain(a) -> int:
     except SpecError as e:
         _print_errors(e, False)
         return 1
-    print(spec_listing(spec) if a.terse else spec_summary(spec, grouped=a.grouped), end="")
+    print(spec_listing(spec) if a.terse else spec_summary(spec, grouped=a.grouped, every=a.all), end="")
     return 0
 
 
@@ -750,6 +750,9 @@ def main(argv: list[str] | None = None) -> int:
                    help="the terse one-line-per-item rendering instead of English (for reading, not input)")
     p.add_argument("--grouped", action="store_true",
                    help="a rule that applies to several tables, or is the same on several tables, once")
+    p.add_argument("--all", action="store_true",
+                   help="name every table in every list and every table assumption (by default a long list "
+                        "is a count and the first five, and each kind of assumption shows five lines)")
     p.set_defaults(fn=cmd_explain)
 
     p = sub.add_parser("diff", help="access diff between two spec versions, with scenarios")
@@ -872,6 +875,13 @@ def main(argv: list[str] | None = None) -> int:
               f"  fix: install mls with the '{extra}' extra: uv tool install --force "
               f"'mls[{extra}] @ git+https://github.com/neptunestation-org/more_ls@<release tag>' "
               f"(from a clone: uv sync --extra {extra}){other}", file=sys.stderr)
+        return 1
+    except OSError as e:  # #165: a spec or file that cannot be read or written is one line, not a traceback
+        if e.filename is None:
+            raise
+        why = {FileNotFoundError: "no such file", IsADirectoryError: "is a directory",
+               PermissionError: "permission denied"}.get(type(e), (e.strerror or str(e)).lower())
+        print(f"mls: {e.filename}: {why}", file=sys.stderr)
         return 1
 
 
