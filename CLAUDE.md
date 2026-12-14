@@ -162,6 +162,8 @@ union member the renderer does not cover.
   table assumptions (`english.grouped_assumption_lines`); `prove --fail-on refuted[:level]`; `on each` symbols `opaque.<n>%`.
 - D155 (#165): explain/report cap table lists (`_tables`) and assumption kinds (`SHOWN_PER_KIND`) unless `--all`; the
   report's opaque SQL lines follow the properties (names stay in assumptions); `main` prints file errors in one line.
+- D156 (#166): `english.prop(.., short)` groups no_access exceptions and least_privilege grants per command set
+  (`_by_commands`) and caps the tables; terse stays full (it is the spec).
 - D59: enum columns (`Spec.enums`, `Column.enum`; adopted tables only) compare with their labels
   by `=`/`<>`/`in`; the proofs add `obligations.enum_row_axioms` (Lean: known gap); the harness and
   drift's shadow create the types (`compile/sql.py:enum_ddl`), `sql_type(col)` is a column's SQL

@@ -59,3 +59,28 @@ def test_a_missing_spec_is_one_line(tmp_path, capsys):
         assert main([cmd, str(tmp_path / "nonexistent.mls")]) == 1
         err = capsys.readouterr().err
         assert err == f"mls: {tmp_path / 'nonexistent.mls'}: no such file\n", err
+
+
+def test_baseline_lists_are_grouped_and_capped(tmp_path, capsys):
+    """#166: the baselines `--suggest-properties` writes list tables per command set, capped."""
+    tables = [f"some_long_table_name_{i:03}" for i in range(N)]
+    d = spec_dict()
+    d["properties"] = [
+        {"id": "S1", "template": "no_access", "roles": ["anon"], "baseline": True,
+         "except": {**{t: ["select"] for t in tables}, "docs": ["select", "insert", "update", "delete"]}},
+        {"id": "S2", "template": "least_privilege", "baseline": True, "allowed": {
+            "anon": {**{t: ["select"] for t in tables}, "docs": []},
+            "authenticated": {t: ["select", "insert", "update", "delete"] for t in [*tables, "docs"]}}}]
+    p = tmp_path / "s.json"
+    p.write_text(json.dumps(d))
+    _, out = run(capsys, "explain", str(p), "--grouped")
+    assert max(map(len, out)) < 600, max(out, key=len)[:300]
+    first = ", ".join(tables[:5])
+    assert ("- **S1**: (Baseline, recorded from today's rules.) anon can reach no row of any table, except: read "
+            f"120 tables, {first} and 115 more; anything on docs.") in out
+    assert ("- **S2**: (Baseline, recorded from today's rules.) No role gets more than declared: anon may only read "
+            f"120 tables, {first} and 115 more; anon has no access to docs; authenticated may only read, insert, "
+            f"update, delete 121 tables, {first} and 116 more.") in out
+    _, full = run(capsys, "explain", str(p), "--all")
+    s2 = next(ln for ln in full if ln.startswith("- **S2**"))
+    assert s2.count("some_long_table_name_119") == 2 and s2.count("; ") == 2  # one clause per role and set

@@ -189,13 +189,22 @@ def policy(spec: Spec, p: PolicyRule) -> str:
     return s + "."
 
 
-def prop(spec: Spec, p: Property) -> str:
-    """The property in English; a baseline says it was recorded from the rules as they stood."""
-    text = _prop(spec, p)
+def prop(spec: Spec, p: Property, short: bool = False) -> str:
+    """The property in English; a baseline says it was recorded from the rules as they stood.  With
+    `short`, a list of tables in it is a count and the first five (#166)."""
+    text = _prop(spec, p, short)
     return f"(Baseline, recorded from today's rules.) {text}" if p.baseline else text
 
 
-def _prop(spec: Spec, p: Property) -> str:
+def _by_commands(tables: dict[str, list[str]]) -> list[tuple[tuple[str, ...], list[str]]]:
+    """(commands, the tables with exactly those) in the order first met (#166)."""
+    groups: dict[tuple[str, ...], list[str]] = {}
+    for t, cmds in tables.items():
+        groups.setdefault(tuple(cmds), []).append(t)
+    return list(groups.items())
+
+
+def _prop(spec: Spec, p: Property, short: bool = False) -> str:
     if isinstance(p, TenantIsolation):
         cmds = _or([VERB[c] for c in p.commands])
         return (f"Any row of {p.table} a user can {cmds} has {_a(p.column)} among "
@@ -207,9 +216,9 @@ def _prop(spec: Spec, p: Property) -> str:
     if isinstance(p, WriteSubsetRead):
         return f"Whatever a user can insert into or update in {p.table}, that user can also read."
     if isinstance(p, LeastPrivilege):
-        parts = [(f"{role} may only {', '.join(VERB[c] for c in cmds)} {table}" if cmds
-                  else f"{role} has no access to {table}")
-                 for role, tables in p.allowed.items() for table, cmds in tables.items()]
+        parts = [(f"{role} may only {', '.join(VERB[c] for c in cmds)} {_tables(ts, short)}" if cmds
+                  else f"{role} has no access to {_tables(ts, short)}")
+                 for role, tables in p.allowed.items() for cmds, ts in _by_commands(tables)]
         return "No role gets more than declared: " + "; ".join(parts) + "."
     if isinstance(p, InvariantPreserved):
         labels = []
@@ -238,8 +247,9 @@ def _prop(spec: Spec, p: Property) -> str:
         who = p.roles[0] if len(p.roles) == 1 else ", ".join(p.roles[:-1]) + " and " + p.roles[-1]
         if not p.except_:
             return f"{who} can reach no row of any table."
-        parts = [f"anything on {t}" if len(cmds) == 4 else f"{' and '.join(VERB[c] for c in cmds)} {t}"
-                 for t, cmds in p.except_.items()]
+        parts = [f"anything on {_tables(ts, short)}" if len(cmds) == 4
+                 else f"{' and '.join(VERB[c] for c in cmds)} {_tables(ts, short)}"
+                 for cmds, ts in _by_commands(p.except_)]
         return f"{who} can reach no row of any table, except: {'; '.join(parts)}."
     if isinstance(p, MustAllow):
         if p.command == "update":
@@ -544,7 +554,7 @@ def spec_summary(spec: Spec, grouped: bool = False, every: bool = False) -> str:
         lines.append(f"- **{r.id}**: {rule(spec, r)}")
     lines += ["", "# What is guaranteed (properties)", ""]
     for p in spec.properties:
-        lines.append(f"- **{p.id}**: {prop(spec, p)}")
+        lines.append(f"- **{p.id}**: {prop(spec, p, short)}")
     composed = {n: r for n, r in spec.relations.items() if isinstance(r, ComposedRelation)}
     if composed:
         lines += ["", "# Relations read through other tables", ""]

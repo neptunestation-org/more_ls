@@ -3248,3 +3248,14 @@ proofs are about.  `main` turns an `OSError` with a file name into `mls: <path>:
 (exit 1); one without a file name is still raised.
 - *Tests:* `tests/test_long_output.py` (120 adopted tables, three assumption kinds, a named
   selector: line length, first property within 50 lines, `--all`, missing spec for four commands).
+
+**D156. A property's English lists tables per set of commands, capped (#166).**  After D155 the two
+longest lines of `explain` on the 1000-table replay were the baselines `--suggest-properties`
+writes: `no_access anon except ...` (330 clauses) and `least_privilege` (a clause per role and table,
+about 192,000 characters).  Both now group the tables by their exact set of commands, in the order
+first met (`english._by_commands`): one clause per role and set, `anon may only read 304 tables, a,
+b, c, d, e and 299 more`; `explain` passes `short` unless `--all`.  The grouping applies with
+`--all` and in the LLM loop's approval text as well, where it only shortens the sentence; the cap
+does not (`prop(.., short=False)` by default).  The terse rendering is not capped: it is the spec
+(`mls fmt`, round trip `parse(render(spec)) == spec`), and a shortened one would lose the data.
+- *Tests:* `tests/test_long_output.py::test_baseline_lists_are_grouped_and_capped`, `tests/test_english.py`.

@@ -1422,7 +1422,9 @@ Rules and properties in English, or one terse line each (§13).  `--grouped` fir
 that are the same on several tables, as `import --fold` does.  A rule with `applies_to` is its
 selector and the tables it matched (`applies to the tables it names: ...` for `named`), then one
 line per table; with `--grouped`, the rule once, as said of its first table.  A list of more than
-five tables is a count and the first five; a table assumption shared by several tables is one line,
+five tables is a count and the first five, in a property's English too (a `no_access`'s exceptions
+and a `least_privilege`'s grants are listed per set of commands: `anon may only read 304 tables, a,
+b, c, d, e and 299 more; anon has no access to f`); a table assumption shared by several tables is one line,
 and a kind of assumption with more than five lines (functions read as their imported bodies,
 trusted paths, ...) shows five and counts the rest.  `--all` names every table and every
 assumption.
