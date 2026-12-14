@@ -1333,6 +1333,11 @@ posts: select some rows
 anon: reads 2 tables, writes no table; every row of 1 table; its sessions never have @uid
 ```
 
+To ask whether access depends on a column across the schema (does what each role reaches change
+with `team_id`?), use `mls depends spec.mls --column team_id`: per table, role and command it
+answers `dependent`, `independent`, `opaque` (only through an opaque block reading the column) or
+`no access`.
+
 The questions are put to the solver on the same three-valued encoding as the proofs, which
 matters: `level < 1 or level >= 1` is a tautology in two-valued logic and UNKNOWN on a NULL
 level, so it subsumes an owner policy only when the column is NOT NULL.  When the LLM loop

@@ -3327,3 +3327,19 @@ engine expands what the user states; choosing to state it for a tenant column is
 of the issue, not decided here.
 - *Tests:* `tests/spec/test_selectors.py::test_a_property_selector_expands_to_one_property_per_table`,
   `::test_a_property_selector_error_reports_under_the_selector_property`.
+
+**D162. `mls depends --column C` (#169, part 1).**  The customer's questions were "does what role R
+reaches on T depend on `team_id` at all?", across 300 tables.  `depends.py` asks the solver, per
+governed table with C, role (`bounded_roles` by default) and command, whether two rows equal on every
+other column (`net_terms` on images `r`/`old`/`new` and a renamed copy `r2`/`old2`/`new2`;
+`net_terms(.., images=)` and `guard_terms(.., old, new)` take the names) can be one admitted and the
+other not.  Answers: `no access` (no row at all; no permissive policy skips the solver),
+`independent`, `dependent`, `opaque` (dependent, but independent once no block may return true,
+`unknown_opaques`; the blocks named, invariant 4), `unknown`.  The issue's wording, "some row is
+admitted whatever C is", needs a quantifier over C's values; the pair question is exact and
+quantifier-free, and the other question is `tenant_isolation` with a selector (D161).  The output
+groups tables with equal answers (count and first five unless `--all`), states facts only (no
+ranking, no advice: the engine side of the engine/content split the issue follows), and has
+`--json`.  A command of its own, not a lint mode: it answers a question the user names, and lint
+findings are things nobody asked about.  The sign-up fact (part 3) is not decided here.
+- *Tests:* `tests/test_depends.py`.

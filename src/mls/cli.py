@@ -434,6 +434,33 @@ def cmd_roles(a) -> int:
     return 0
 
 
+def cmd_depends(a) -> int:
+    """#169: whether each role's access depends on a column, per table and command."""
+    from mls.depends import COMMANDS, depends, lines, to_json
+
+    try:
+        spec = _load(a.spec)
+    except SpecError as e:
+        _print_errors(e, a.json)
+        return 1
+    tables = [t for t in spec.governed() if a.column in spec.tables[t].columns]
+    if not tables:
+        print(f"error: no governed table has column '{a.column}'\n"
+              f"  fix: name a column of a governed table", file=sys.stderr)
+        return 1
+    for r in a.role or []:
+        if r not in spec.roles:
+            print(f"error: '{r}' is not a role of the spec\n  fix: name one of {', '.join(spec.roles)}",
+                  file=sys.stderr)
+            return 1
+    answers = depends(spec, a.column, a.role, a.command, a.timeout * 1000)
+    if a.json:
+        print(json.dumps({"column": a.column, "answers": to_json(answers)}, indent=2))
+    else:
+        print("\n".join(lines(spec, a.column, answers, every=a.all)))
+    return 0
+
+
 def cmd_suggest(a) -> int:
     from mls.spec import is_terse, load_spec
     from mls.spec.model import Spec
@@ -802,6 +829,20 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--role", help="list the tables this role reaches, each command with how")
     p.add_argument("--json", action="store_true")
     p.set_defaults(fn=cmd_roles)
+
+    p = sub.add_parser("depends", help="whether each role's access depends on a column: for every governed table "
+                                       "with it, per command, can two rows that differ only in that column be "
+                                       "one admitted and the other not")
+    p.add_argument("spec")
+    p.add_argument("--column", required=True)
+    p.add_argument("--role", action="append", help="only this role (repeatable; default every role the "
+                                                   "policies bind)")
+    p.add_argument("--command", action="append", choices=["select", "insert", "update", "delete"],
+                   help="only this command (repeatable)")
+    p.add_argument("--all", action="store_true", help="name every table, not a count and the first five")
+    p.add_argument("--timeout", type=int, default=20, help="per-question solver timeout in seconds")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(fn=cmd_depends)
 
     p = sub.add_parser("suggest", help="starter properties for the spec: no_access for each role with no current "
                                        "user, least_privilege as granted today, tenant_isolation where a policy "

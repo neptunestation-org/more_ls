@@ -1602,6 +1602,42 @@ first one line per table that role reaches, each command with how:
 finding asks the solver what a role without a current user reaches, and properties decide the
 rest.  Exit 0; 1 if the spec does not check or `--role` names no role of the spec.
 
+### `mls depends SPEC --column C [--role R] [--command X] [--all] [--timeout SECONDS] [--json]`
+
+Whether each role's access depends on column `C`, for every governed table that has it.  For each
+role (`--role`, repeatable; by default every role the policies bind) and command (`--command`,
+repeatable; by default all four), the solver is asked whether two rows that agree on every column
+but `C` (on both images of an update) can be one admitted and the other not, in the same session
+and database, with all layers together (policies, constraints on a written row, transition rules,
+column privileges, guards).  The answer is one of:
+
+- `no access`: the role is admitted no row for the command;
+- `independent`: changing `C` alone never changes whether a row is admitted (a policy `using
+  true`, or one that keys on the user alone);
+- `dependent`: it can (a policy that reads `C` through a membership);
+- `opaque`: it can only through an opaque block that reads `C`: once no block may return true it
+  cannot, so the answer rests on SQL MLS cannot read; the blocks are named;
+- `unknown`: the solver timed out.
+
+`dependent` is not "every row is scoped by `C`": a policy `team_id = 5 or owner_id = @uid` is
+dependent, though a user's own rows are admitted whatever their team; `tenant_isolation` (with
+`applies_to`, §12.1) is the question of whether every admitted row is in the user's tenants.
+Tables with the same answers are one group, its tables a count and the first five (`--all` names
+every one), then a line per role:
+
+```text
+Whether access depends on column tenant_id: 3 tables, memberships, admins, docs
+- memberships, admins:
+  - authenticated: independent for select; no access for insert, update, delete
+- docs:
+  - authenticated: dependent for select, insert, update; no access for delete
+```
+
+A last line names the opaque blocks the answers rest on, if any.  `--json` prints `{"column",
+"answers": [{"table", "role", "command", "answer", "opaque_blocks"?}]}`.  The output states facts
+only.  Exit 0; 1 if the spec does not check, no governed table has the column, or `--role` names
+no role of the spec.
+
 ### `mls suggest SPEC [--out FILE] [--strict] [--timeout SECONDS] [--json]`
 
 Starter properties for a spec (`src/mls/suggest.py`), printed as terse property lines, or with

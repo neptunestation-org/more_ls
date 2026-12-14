@@ -466,7 +466,8 @@ def guard_columns(spec: Spec, table: str) -> set[str]:
     return {h.depth for h in spec.hierarchies.values() if h.table == table}
 
 
-def guard_terms(spec: Spec, table: str, role: str, enc: Encoder) -> tuple[list[Pred], list[Term]]:
+def guard_terms(spec: Spec, table: str, role: str, enc: Encoder, old: str = "old", new: str = "new"
+                ) -> tuple[list[Pred], list[Term]]:
     """The column guards of `role` on `table` (#50): when the condition is TRUE of the row being
     edited, every other column keeps its value.  An UNKNOWN condition limits nothing (the trigger
     tests `(when) is true`), which is why this is a term and not a transition predicate.  Returns
@@ -478,7 +479,7 @@ def guard_terms(spec: Spec, table: str, role: str, enc: Encoder) -> tuple[list[P
             continue
         same = unchanged_except(spec, table, set(g.columns) | guard_columns(spec, table))
         preds += [g.when, same]
-        terms.append(implies(enc.T(g.when, "old", table), enc.T(same, "new", table)))
+        terms.append(implies(enc.T(g.when, old, table), enc.T(same, new, table)))
     return preds, terms
 
 
@@ -496,10 +497,13 @@ def unchanged_except(spec: Spec, table: str, allowed: set[str]) -> Pred:
     return And.model_construct(and_=parts) if len(parts) > 1 else (parts[0] if parts else Lit(lit=True))
 
 
-def net_terms(spec: Spec, table: str, role: str, cmd: str, enc: Encoder) -> tuple[list[Pred], Term]:
+def net_terms(spec: Spec, table: str, role: str, cmd: str, enc: Encoder, images: dict[str, str] | None = None
+              ) -> tuple[list[Pred], Term]:
     """What `role` can do with `cmd` on `table`, all layers together: the policies, and for a
     write the stored-row constraints on the written image, the transition rules and the column
-    privileges.  The one meaning of "admitted" shared by the behaviour diff and must_allow."""
+    privileges.  The one meaning of "admitted" shared by the behaviour diff and must_allow.
+    `images` renames the rows (`r`, `old`, `new`), for a second copy of them (#169)."""
+    im = images or {}
     if cmd == "select":
         parts = [(effective(spec, table, role, "select", "using"), "r")]
     elif cmd == "delete":
@@ -512,9 +516,9 @@ def net_terms(spec: Spec, table: str, role: str, cmd: str, enc: Encoder) -> tupl
                  (effective(spec, table, role, "update", "check"), "new"),
                  (row_constraints(spec, table), "new"), (transition_constraints(spec, table), "new"),
                  (unwritable_unchanged(spec, table, role), "new")]
-        gp, gt = guard_terms(spec, table, role, enc)
-        return [q for q, _ in parts] + gp, and_(*[enc.T(q, img, table) for q, img in parts], *gt)
-    return [q for q, _ in parts], and_(*[enc.T(q, img, table) for q, img in parts])
+        gp, gt = guard_terms(spec, table, role, enc, im.get("old", "old"), im.get("new", "new"))
+        return [q for q, _ in parts] + gp, and_(*[enc.T(q, im.get(img, img), table) for q, img in parts], *gt)
+    return [q for q, _ in parts], and_(*[enc.T(q, im.get(img, img), table) for q, img in parts])
 
 
 def _rows_for(cmd: str, table: str) -> dict[str, str]:
