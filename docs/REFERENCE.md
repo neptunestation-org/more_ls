@@ -177,7 +177,8 @@ the column is nullable.
     "identity": {
       "adapter": "supabase" | "pg_roles" | "session_setting" | "trusted_function",
       "context": { "<name>": {"source": "<source>", "type": "<column type>", "array": true?, "md5": "<hex>"?, "optional": true?,
-                   "optional_for": ["<role>", ...]?, "unset_for": ["<role>", ...]?}, ... }
+                   "optional_for": ["<role>", ...]?, "unset_for": ["<role>", ...]?}, ... },
+      "open": ["<role>", ...]?
     }
 
 A context value is a per-session value the policies may read as `{"ctx": "<name>"}`.  The
@@ -244,6 +245,13 @@ own claims (`iss`, `ref`, `role`, `iat`, `exp`).  A spec that names `anon` says,
 every other claim, whether `anon`'s sessions have it (`unset for anon` or `optional for anon`); one
 that does not is refused.  `mls import` declares `unset for anon`, with a note naming the
 assumption.
+
+**Roles anyone can obtain.**  `"open": ["authenticated"]` (terse: `identity supabase { ... } open
+authenticated`) states that anyone can obtain a session as those roles without being granted it,
+as with an open sign-up.  The database does not record it, so import never writes it.  The proof
+report, `mls explain` and `mls diff` state it with the identity assumptions, and `mls roles` adds
+`; anyone can obtain its sessions (stated)` to the role's line.  Nothing else reads it: no proof,
+lint finding or severity changes with it.  Each role is one of the spec's, listed once.
 
 An adapter may declare its platform's roles.  `supabase` declares `anon`, `authenticated`
 and `service_role`, which Supabase's default privileges grant every new table and function in
@@ -1225,7 +1233,7 @@ grammar:
     spec       := 'mls' VERSION [comment] identity roles enum* table* relation* hierarchy* opaque*
                   'rules' '{' rule* '}' 'properties' '{' property* '}'
     comment    := 'comment' STRING                               (the spec's $comment)
-    identity   := 'identity' ADAPTER '{' [ctx (';' ctx)*] '}'    ctx := NAME ':' SOURCE TYPE ['[]'] [ENUM] ['md5' STRING] ['optional' ['for' NAME (',' NAME)*]] ['unset' 'for' NAME (',' NAME)*]
+    identity   := 'identity' ADAPTER '{' [ctx (';' ctx)*] '}' ['open' NAME (',' NAME)*]    ctx := NAME ':' SOURCE TYPE ['[]'] [ENUM] ['md5' STRING] ['optional' ['for' NAME (',' NAME)*]] ['unset' 'for' NAME (',' NAME)*]
     roles      := 'roles' NAME (',' NAME)*
     table      := 'table' NAME MODE '{' [column (',' column)* [';']] [option (';' option)*] '}'
     enum       := 'enum' NAME '(' STRING (',' STRING)* ')'        (a Postgres enum type and its labels, in order)
@@ -1620,7 +1628,8 @@ answers at once on a spec of a thousand tables.  One line per app role:
 `; every row of <k> tables` (a permissive policy whose every side is `true`, with no restrictive
 policy for the role), `; <k> tables only through an opaque block` (every policy that admits it
 reads one), `; bypasses row level security on <k> tables (assumed, trusted)` (an `owner` or
-`bypassrls` assumption, §5), `; its sessions never have @uid` (every context value is `unset for`
+`bypassrls` assumption, §5), `; anyone can obtain its sessions (stated)` (`identity.open`, §3),
+`; its sessions never have @uid` (every context value is `unset for`
 it) and `; a service role of the platform (trusted)`.  A policy one of whose sides is `false`
 admits nothing; the compiler's visibility policies on relation tables count.  With `--role R`,
 first one line per table that role reaches, each command with how:

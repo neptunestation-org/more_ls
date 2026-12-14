@@ -78,3 +78,24 @@ def test_cli(tmp_path, capsys):
     assert j["contextless"] is True and j["reads"] == ["docs"]
     assert main(["roles", str(p), "--role", "nobody"]) == 1
     assert "fix: name one of authenticated, anon, worker" in capsys.readouterr().err
+
+
+def test_a_role_anyone_can_obtain_is_stated():
+    """#169: `identity.open` names the roles anyone can obtain a session of (an open sign-up): roles
+    and the proof report's assumptions state it, the terse syntax keeps it, and nothing else reads it."""
+    from mls import english
+    from mls.spec.syntax import parse
+    from mls.terse import render
+
+    d = fixture()
+    d["identity"]["open"] = ["anon"]
+    spec = check_spec(Spec.model_validate(d))
+    assert "identity " in render(spec) and " open anon" in render(spec)
+    assert Spec.model_validate(parse(render(spec))).identity.open == ["anon"]
+    line = next(r.line(spec) for r in role_reach(spec) if r.role == "anon")
+    assert line.endswith("; anyone can obtain its sessions (stated)"), line
+    assert ("- anyone can obtain a session as anon (stated, e.g. an open sign-up): what that role reaches, any "
+            "visitor can reach") in english.identity_lines(spec)
+    bare = fixture()
+    assert [r.line(spec) for r in role_reach(spec) if r.role != "anon"] == \
+        [r.line(s) for s in [check_spec(Spec.model_validate(bare))] for r in role_reach(s) if r.role != "anon"]

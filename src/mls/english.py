@@ -327,7 +327,19 @@ def identity_lines(spec: Spec) -> list[str]:
                      "is denied (no context set: denied).")
     if (line := optional_line(spec)) is not None:
         lines.append(f"- {line}")
+    if (line := open_line(spec)) is not None:
+        lines.append(f"- {line}")
     return lines
+
+
+def open_line(spec: Spec) -> str | None:
+    """#169: the roles anyone can obtain a session of, as the spec states it."""
+    rs = spec.identity.open
+    if not rs:
+        return None
+    one = len(rs) == 1
+    return (f"anyone can obtain a session as {', '.join(rs)} (stated, e.g. an open sign-up): what "
+            f"{'that role reaches' if one else 'these roles reach'}, any visitor can reach")
 
 
 def optional_line(spec: Spec) -> str | None:

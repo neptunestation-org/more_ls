@@ -179,7 +179,7 @@ def assumptions(spec: Spec, results: list[PropertyResult], every: bool = True, s
                           f"{english._tables(observed, not every)}")
     return [
         f"identity adapter '{adapter.name}': {adapter.assumption}",
-        *filter(None, [english.optional_line(spec)]),
+        *filter(None, [english.optional_line(spec), english.open_line(spec)]),
         trusted,
         *english.grouped_assumption_lines(spec, short=not every),
         *brownfield,

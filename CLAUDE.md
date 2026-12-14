@@ -172,6 +172,8 @@ union member the renderer does not cover.
 - D162 (#169): `mls depends --column C` (`depends.py`): row pair differing only in C (`net_terms(.., images=)`), answers no access / independent / dependent / opaque / unknown; facts only.
 - D163 (#168): `Opaque.means` (terse `... sql $$..$$ means p`; `check.check_meaning`): `tvl._opaque` adds `T↔T(p)`, `F↔F(p)` as opaque axioms (not unknown under `unknown_opaques`); `mls test --meanings --dsn` (`pg/meanings.py`, rolled back, `SqlCompiler(plain=True)`); Lean gap.
 - D164 (#170): `pg/funcfacts.py` reads a function body's filters/inserts per table (parameter, session via `ctx_sql` calls, column, variable, constant); lint's bypass finding states them (`lint.function_filter_facts`).
+- D167 (#169): `Identity.open` (terse `identity A { .. } open r`): roles anyone can obtain a session of; stated
+  (`english.open_line`: report, explain, diff; `mls roles`), read by nothing else.
 - D166 (#170): `mls roles --dsn` / `mls depends --dsn` read the bypass functions per role (`roles.function_reach`,
   `depends.function_uses`); functions are not recorded in the spec (an unassumed path stays drift hardening).
 - D165 (#170): `TriggerAssumed` `{"trigger": "<name> after insert for each row executes f() [definer] [writes t]"}` from import (`reach.trigger_assumption`, not `mls_*`); drift compares the head (`reach.trigger_head`); `lint.trigger_writers` (membership, opaque).

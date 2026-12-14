@@ -333,7 +333,11 @@ class Parser:
             if not self.at("}"):
                 self.eat(";")
         self.eat("}")
-        return {"adapter": adapter, "context": ctx}
+        out: dict[str, Any] = {"adapter": adapter, "context": ctx}
+        if self.at_word("open"):  # #169: roles anyone can obtain a session of
+            self.mark("$.identity.open")
+            out["open"] = self.role_list()  # skips `open`
+        return out
 
     def enum(self) -> tuple[str, list[str]]:
         self.advance()

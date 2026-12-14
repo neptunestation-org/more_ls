@@ -44,6 +44,7 @@ class RoleReach:
     contextless: bool = False                          # its sessions never have a context value
     bypasses: list[str] = field(default_factory=list)  # tables whose assumptions say it bypasses RLS
     functions: list["Callable"] = field(default_factory=list)  # #170: with --dsn, the definer functions it calls
+    open: bool = False                                 # #169: anyone can obtain its sessions (stated)
 
     def reads(self) -> list[str]:
         return [t for t, cmds in self.tables.items() if "select" in cmds]
@@ -77,13 +78,15 @@ class RoleReach:
         if self.contextless:
             names = [f"@{c}" for c in spec.identity.context]
             parts.append(f"its sessions never have {names[0] if len(names) == 1 else 'any of ' + ', '.join(names)}")
+        if self.open:
+            parts.append("anyone can obtain its sessions (stated)")
         if self.service:
             parts.append("a service role of the platform (trusted)")
         return f"{self.role}: {'; '.join(parts)}"
 
     def to_dict(self) -> dict:
         return {"role": self.role, "reads": self.reads(), "writes": self.writes(), "every_row": self.every_row(),
-                "opaque_only": self.opaque_only(), "bypasses": self.bypasses, "contextless": self.contextless,
+                "opaque_only": self.opaque_only(), "bypasses": self.bypasses, "contextless": self.contextless, "open": self.open,
                 "service": self.service, "functions": [f.to_dict() for f in self.functions],
                 "tables": {t: {c: {"how": a.how, "policies": a.policies, "opaques": a.opaques}
                                for c, a in cmds.items()} for t, cmds in self.tables.items()}}
@@ -179,7 +182,8 @@ def role_reach(spec: Spec, paths: dict[str, list[dict]] | None = None) -> list[R
             cmds = {c: a for c in COMMANDS if (a := access(spec, t, role, c)) is not None}
             if cmds:
                 tables[t] = cmds
-        out.append(RoleReach(role, tables, role in service, role in contextless, bypass.get(role, [])))
+        out.append(RoleReach(role, tables, role in service, role in contextless, bypass.get(role, []),
+                             open=role in spec.identity.open))
     if paths is not None:
         calls = function_reach(spec, paths)
         for r in out:

@@ -796,6 +796,12 @@ class Checker:
 
     def check_identity(self) -> None:
         ident = self.spec.identity
+        for i, r in enumerate(ident.open):  # #169
+            if r not in self.spec.roles:
+                self.err(f"$.identity.open[{i}]", f"unknown role '{r}'",
+                         f"use one of the spec's roles: {', '.join(self.spec.roles)}")
+            elif ident.open[:i].count(r):
+                self.err(f"$.identity.open[{i}]", f"role '{r}' is listed twice", "remove the repetition")
         for name, cv in ident.context.items():
             path = f"$.identity.context.{name}"
             if cv.type == "enum" and (cv.enum is None or cv.enum not in self.spec.enums):  # #89

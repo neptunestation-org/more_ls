@@ -481,6 +481,9 @@ class ContextVar(Strict):
 class Identity(Strict):
     adapter: Literal["supabase", "pg_roles", "session_setting", "trusted_function"]
     context: dict[str, ContextVar] = Field(default_factory=dict)
+    # #169: the roles anyone can obtain a session of, without being granted it (an open sign-up):
+    # a fact about the deployment the database does not record.  Stated, never used by a proof.
+    open: list[str] = Field(default_factory=list)
 
 
 class Opaque(Strict):

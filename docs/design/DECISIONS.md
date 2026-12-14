@@ -3422,3 +3422,13 @@ facts parse statements with the lifter's parser (D164); a string literal still c
 reference because dynamic SQL executes strings, and a new native dependency is not worth the
 remaining false positives.
 - *Tests:* `tests/templates/test_bypass.py::test_roles_and_depends_name_the_functions_a_role_can_call`.
+
+**D167. Roles anyone can obtain are a stated identity fact (#169, part 3).**  `Identity.open`
+(terse `identity A { .. } open r1, r2`) names the roles anyone can get a session of without a
+grant (an open sign-up).  It is generic (no platform concept; on Supabase it is GoTrue's sign-up
+setting, which the database does not hold, so import never writes it).  Facts only, as #171 asks
+of the engine: `english.open_line` states it with the identity assumptions (report, explain, diff),
+`mls roles` adds it to the role's line, and no proof, lint finding, level or `--fail-on` reads it;
+weighing `authenticated` like `anon` when sign-up is open is for a content pack.  Considered: a
+table assumption (it is about sessions, not tables) and a context-value flag (it is about roles).
+- *Tests:* `tests/test_roles.py::test_a_role_anyone_can_obtain_is_stated`.
