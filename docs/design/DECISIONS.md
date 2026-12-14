@@ -3310,3 +3310,20 @@ judgment the engine/content split proposed separately would move out of the engi
 shared-opaque finding stays as it is.  The issue's part 2 (a declared meaning checked by `mls
 test`) is not decided here.
 - *Tests:* `tests/props/test_report.py::test_what_depends_on_each_opaque_helper`.
+
+**D161. `tenant_isolation` and `column_immutable` take a selector (#169, part 2).**  The customer's
+question "does every table with `team_id` keep tenants apart?" took a property per table.  The two
+templates that are a table and a column now share `SelectedProp` (`table` | `applies_to`, `from`,
+validated as `RuleBase` is), and `selectors.expand_property_selectors` runs right after the rules'
+expansion in `check_spec`: one property per governed table matched, id `<id>.<table>`, `from` the
+selector property, the original path for every error (`Checker(.., prop_paths)`).  As for rules
+(D48), nothing downstream sees a selector; no match is an error.  Terse: the table's place takes
+`applies_to sel`, an expansion shows `TABLE from ID`.  `explain` states the selector once and the
+property as on its first table, since the lines would differ only by the table (300 of them on the
+customer's schema).  The other templates that name one table (`write_subset_read`, `must_allow`,
+`custom`, `always_on_update`, `changes_only`, `role_separation`) keep `table`: their predicates name
+columns of one table and nobody has asked; extending `SelectedProp` to them is mechanical.  The
+engine expands what the user states; choosing to state it for a tenant column is the content side
+of the issue, not decided here.
+- *Tests:* `tests/spec/test_selectors.py::test_a_property_selector_expands_to_one_property_per_table`,
+  `::test_a_property_selector_error_reports_under_the_selector_property`.

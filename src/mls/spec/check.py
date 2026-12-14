@@ -167,11 +167,13 @@ def must_allow_scope(table: str, command: str) -> Scope:
 
 
 class Checker:
-    def __init__(self, spec: Spec, rule_paths: list[str] | None = None):
+    def __init__(self, spec: Spec, rule_paths: list[str] | None = None, prop_paths: list[str] | None = None):
         self.spec = spec
         self.sink = ErrorSink()
         # the JSON path of each rule: an expanded selector rule reports under the selector's path
         self.rule_paths = rule_paths or [f"$.rules[{i}]" for i in range(len(spec.rules))]
+        # #169: and of each property
+        self.prop_paths = prop_paths or [f"$.properties[{i}]" for i in range(len(spec.properties))]
 
     # ------------------------------------------------------------------ helpers
     def err(self, path: str, msg: str, fix: str = "", code: str = "error") -> None:
@@ -1682,7 +1684,7 @@ class Checker:
     def check_properties(self) -> None:
         ids: set[str] = set()
         for i, p in enumerate(self.spec.properties):
-            path = f"$.properties[{i}]"
+            path = self.prop_paths[i]
             if p.id in ids:
                 self.err(path + ".id", f"duplicate property id '{p.id}'")
             ids.add(p.id)
@@ -1915,10 +1917,12 @@ def check_spec(spec: Spec) -> Spec:
     return it with its sugar expanded (spec/expand.py).  Every consumer must use the returned
     spec: it is the one with concrete rules and no `in`."""
     from mls.spec.expand import expand_spec
-    from mls.spec.selectors import expand_selectors
+    from mls.spec.selectors import expand_property_selectors, expand_selectors
 
     spec, errors, paths = expand_selectors(spec)
-    errors += Checker(spec, paths).run()
+    spec, perrors, ppaths = expand_property_selectors(spec)
+    errors += perrors
+    errors += Checker(spec, paths, ppaths).run()
     if errors:
         raise SpecError(errors)
     return expand_spec(spec)

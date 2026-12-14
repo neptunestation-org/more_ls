@@ -1030,6 +1030,20 @@ deferred one) and hierarchy invariant; context values are not NULL; the identity
 For each listed command: every row the role can `<command>` (the new image for insert and
 update) has `(key, column)` in the relation.  One obligation per command and role.
 
+`tenant_isolation` and `column_immutable` (§12.2) may take `"applies_to"` (a selector, as a rule's)
+in place of `"table"`: the property then holds of every governed table the selector matches, and
+`mls check` makes it one property per table, with id `<id>.<table>` (`P1.docs`) and `"from"`
+naming it, each proved or refuted on its own:
+
+    {"id": "P1", "template": "tenant_isolation", "applies_to": {"has_column": ["tenant_id"]},
+     "column": "tenant_id", "relation": "member_of", "key": {"ctx": "uid"}, "commands": ["select"]}
+
+Terse: `P1 tenant_isolation applies_to has_column(tenant_id): tenant_id in member_of(@uid) for
+select`.  A selector that matches no table is an error at `$.properties[i].applies_to`; an error in
+one table's property (a matched table without the column) is reported at the selector property's
+path.  `mls explain` states the selector and its tables once, then the property as on the first
+table.
+
 ### 12.2 `column_immutable`
 
     {"id": "P2", "template": "column_immutable", "table": "docs", "column": "tenant_id"}
@@ -1232,7 +1246,7 @@ shows one changed rule or column as one changed line.  A nested group of the sam
 keeps its parentheses (`a and (b and c)`), so the text reads back as the tree it was.  The
 parser accepts the sections in any order (`identity`, `roles`, `rules` and `properties` at
 most once each) and any whitespace; the formatter writes them in the order above.  A rule's
-`applies_to` is shown on the selector rule; after `mls check` expands it, each expansion shows its table and `from`.  An
+`applies_to` is shown on the selector rule (or property); after `mls check` expands it, each expansion shows its table and `from`.  An
 `in` list is shown as written before `check` and as its expansion (`level = 2 or level = 3`)
 after.
 

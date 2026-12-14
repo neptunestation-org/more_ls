@@ -31,6 +31,7 @@ approval artifact (D10, D33).  The grammar:
     selector   := 'has_column' '(' COL [TYPE] ')' | 'named' '(' names ')' | 'tagged' '(' NAME ')' | 'all'
                 | 'and' '(' selector (',' selector)* ')' | 'or' '(' selector (',' selector)* ')'
     property   := ID TEMPLATE [table role command which]: ... ['baseline'] ['description' STRING]
+                  (tenant_isolation and column_immutable: TABLE ['from' ID] | 'applies_to' selector)
     term       := column | old.column | new.column | char_length(column) | lower(column) | @context | 'text' | 123 | true | false
     atom       := term op term | term in (const, ...) | term is null | relation(key, value) | relation(key, _) | relation(value)
                 | 'label' = any(column)                          (a constant label among an array column's elements)
@@ -53,7 +54,7 @@ from mls.spec.model import (
     AlwaysOnUpdate, And, AppliesTo, ChangesOnly, CardinalityRule, CheckRule, ColRef, ColumnImmutable, ColumnRule, Cmp, Const, CtxRef, Custom,
     Hierarchy, Identity, In, InclusionRule, InGroup, InvariantPreserved, IsNull, Has, LeastPrivilege, Lit, Member,
     Length, Lower, MonotoneIn, MustAllow, NewRef, NoAccess, Not, NowBetween, OldRef, Opaque, OpaqueRef, Or, PolicyRule, Pred, Property,
-    Relation, ComposedRelation, Hop, RoleSeparation, Rule, RuleBase, Spec, Table, TenantIsolation, TransitionRule, WriteSubsetRead,
+    Relation, ComposedRelation, Hop, RoleSeparation, Rule, RuleBase, SelectedProp, Spec, Table, TenantIsolation, TransitionRule, WriteSubsetRead,
     OwnerAssumed, BypassAssumed, RlsAssumed, PathAssumed, InlinedAssumed, DelegateAssumed, ContextVar, Column,
 )
 
@@ -87,6 +88,7 @@ RENDERED_FIELDS: dict[type, set[str]] = {
     Hierarchy: {"table", "id", "parent", "depth", "max_depth", "members"},
     Opaque: {"table", "columns", "context", "relations", "sql"},
     RuleBase: {"id", "name", "table", "applies_to", "from_", "requirement"},
+    SelectedProp: {"id", "description", "baseline", "table", "applies_to", "from_"},  # #169
     AppliesTo: {"has_column", "named", "tagged", "all", "and_", "or_"},
 }
 RENDERED_CLASSES: set[type] = {
@@ -268,13 +270,20 @@ def rule(r: Rule) -> str:
 
 
 # ----------------------------------------------------------------------------- properties
+def _on(p: SelectedProp) -> str:
+    """#169: a property's table, `applies_to sel`, or an expansion's `table from ID`."""
+    if p.from_ is not None or p.applies_to is None:
+        return ident(p.table) + (f" from {ident(p.from_, dotted=True)}" if p.from_ is not None else "")
+    return f"applies_to {selector(p.applies_to)}"
+
+
 def prop(p: Property) -> str:
     pid = ident(p.id, dotted=True)
     if isinstance(p, TenantIsolation):
-        s = (f"{pid} tenant_isolation {ident(p.table)}: {ident(p.column)} in {ident(p.relation)}({term(p.key)}) "
+        s = (f"{pid} tenant_isolation {_on(p)}: {ident(p.column)} in {ident(p.relation)}({term(p.key)}) "
              f"for {', '.join(p.commands)}")
     elif isinstance(p, ColumnImmutable):
-        s = f"{pid} column_immutable {ident(p.table)}: {ident(p.column)}"
+        s = f"{pid} column_immutable {_on(p)}: {ident(p.column)}"
     elif isinstance(p, MonotoneIn):
         s = f"{pid} monotone_in: {ident(p.relation)}"
     elif isinstance(p, WriteSubsetRead):

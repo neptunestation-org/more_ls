@@ -599,21 +599,40 @@ class PropBase(Strict):
     baseline: bool = False
 
 
-class TenantIsolation(PropBase):
+class SelectedProp(PropBase):
+    """A property of one table (#169): `table` names it, or `applies_to` selects tables as a rule's
+    selector does (D48), and the checker expands the property into one per matching table, with id
+    `<id>.<table>` and `from` naming the selector property (an expansion carries `table`,
+    `applies_to` and `from` together)."""
+    table: str | None = None
+    applies_to: AppliesTo | None = None
+    from_: str | None = Field(default=None, alias="from")
+
+    @model_validator(mode="after")
+    def _table_or_selector(self) -> "SelectedProp":
+        if self.table is None and self.applies_to is None:
+            raise ValueError("this property needs \"table\" (one table) or \"applies_to\" (a selector)")
+        if self.table is not None and self.applies_to is not None and self.from_ is None:
+            raise ValueError("\"table\" and \"applies_to\" are exclusive (only an expanded property, which "
+                             "carries \"from\", has both)")
+        if self.from_ is not None and self.table is None:
+            raise ValueError("an expanded property (\"from\") names its table")
+        return self
+
+
+class TenantIsolation(SelectedProp):
     """Every row a role can SELECT / INSERT / UPDATE (new row) / DELETE on `table` has
     `column` in relation(key) for the user `key` (a context value)."""
     template: Literal["tenant_isolation"]
-    table: str
     column: str
     relation: str
     key: Term
     commands: list[Literal["select", "insert", "update", "delete"]]
 
 
-class ColumnImmutable(PropBase):
+class ColumnImmutable(SelectedProp):
     """No UPDATE admitted by the rules changes `column` (NULL-aware equality)."""
     template: Literal["column_immutable"]
-    table: str
     column: str
 
 
@@ -766,6 +785,10 @@ class Spec(Strict):
     def expansions(self, rule_id: str) -> list[Rule]:
         """The rules a selector rule `rule_id` expanded into (empty when it is not a selector)."""
         return [r for r in self.rules if r.from_ == rule_id]
+
+    def prop_expansions(self, prop_id: str) -> list["Property"]:
+        """#169: the properties a selector property `prop_id` expanded into."""
+        return [p for p in self.properties if getattr(p, "from_", None) == prop_id]
 
     def base_relations(self) -> dict[str, Relation]:
         """The relations that are one table's (key, value) projection; composed ones (D56) are

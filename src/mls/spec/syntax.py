@@ -667,8 +667,17 @@ class Parser:
         base = self.path
         p: dict[str, Any] = {"id": self.dotted("a property id"), "template": self.word(*TEMPLATES)}
         t = p["template"]
+        if t in ("tenant_isolation", "column_immutable"):  # #169: a table or a selector
+            if self.at_word("applies_to"):
+                self.advance()
+                self.mark(f"{base}.applies_to")
+                p["applies_to"] = self.selector()
+            else:
+                p["table"] = self.name("a table or 'applies_to'")
+                if self.at_word("from"):
+                    self.advance()
+                    p["from"] = self.dotted("the selector property's id")
         if t == "tenant_isolation":
-            p["table"] = self.name("a table")
             self.eat(":")
             p["column"] = self.name("a column")
             self.word("in")
@@ -682,7 +691,6 @@ class Parser:
                 self.advance()
                 p["commands"].append(self.word(*COMMANDS[:4]))
         elif t == "column_immutable":
-            p["table"] = self.name("a table")
             self.eat(":")
             p["column"] = self.name("a column")
         elif t == "monotone_in":

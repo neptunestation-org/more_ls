@@ -168,6 +168,7 @@ union member the renderer does not cover.
 - D158 (#168): `plpgsql_body` reads `select e into v;` with no `from` as `v := e` (`lift._select_into`); with a `from` it stays unread.
 - D159 (#170): `bypass_paths` re-checks the body with comments blanked (`catalog.without_comments`, also `reach._plain`); strings still count.
 - D160 (#168): the report opens with `opaque_costs` per helper (`report.helper_calls`, adapter calls excluded): opaque-level refutations, conditional proofs; JSON `opaque_costs`.
+- D161 (#169): `tenant_isolation`/`column_immutable` are `SelectedProp` (`table` | `applies_to`); `selectors.expand_property_selectors` (ids `<id>.<table>`, `Spec.prop_expansions`, `Checker(.., prop_paths)`); explain states it once.
 - D59: enum columns (`Spec.enums`, `Column.enum`; adopted tables only) compare with their labels
   by `=`/`<>`/`in`; the proofs add `obligations.enum_row_axioms` (Lean: known gap); the harness and
   drift's shadow create the types (`compile/sql.py:enum_ddl`), `sql_type(col)` is a column's SQL

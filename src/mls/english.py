@@ -472,7 +472,13 @@ def selector_line(spec: Spec, rule_id: str, short: bool = False) -> str:
     `short`, a count and the first five)."""
     from mls.spec.selectors import phrase
 
-    exp = spec.expansions(rule_id)
+    return _selected_line(spec.expansions(rule_id), short)
+
+
+def _selected_line(exp: list, short: bool) -> str:
+    """What a selector rule or property selected, from its expansions (#169: properties too)."""
+    from mls.spec.selectors import phrase
+
     if exp[0].applies_to.named is not None:  # #165: the phrase would be the list again
         return f"applies to the tables it names: {_tables([r.table for r in exp], short)}"
     return (f"applies to every governed table that {phrase(exp[0].applies_to)}: "
@@ -572,7 +578,15 @@ def spec_summary(spec: Spec, grouped: bool = False, every: bool = False) -> str:
             continue
         lines.append(f"- **{r.id}**: {rule(spec, r)}")
     lines += ["", "# What is guaranteed (properties)", ""]
+    pseen: set[str] = set()
     for p in spec.properties:
+        if getattr(p, "from_", None) is not None:  # #169: the selector once, the property as on its first table
+            if p.from_ not in pseen:
+                pseen.add(p.from_)
+                exp = spec.prop_expansions(p.from_)
+                lines.append(f"- **{p.from_}**: {_selected_line(exp, short)}")
+                lines.append(f"  - on each, as on {exp[0].table}: {prop(spec, exp[0], short)}")
+            continue
         if isinstance(p, LeastPrivilege) and p.allowed:  # a heading, then a line per role (#167)
             head = "(Baseline, recorded from today's rules.) " if p.baseline else ""
             lines.append(f"- **{p.id}**: {head}No role gets more than declared:")

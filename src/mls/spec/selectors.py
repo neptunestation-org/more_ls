@@ -10,7 +10,7 @@ coverage finding (D49), never expanded into."""
 from __future__ import annotations
 
 from mls.errors import MlsError
-from mls.spec.model import AppliesTo, InvariantPreserved, InvariantRef, Rule, Spec, Table
+from mls.spec.model import AppliesTo, InvariantPreserved, InvariantRef, Rule, SelectedProp, Spec, Table
 
 
 def matches(sel: AppliesTo, name: str, table: Table) -> bool:
@@ -99,3 +99,28 @@ def expand_selectors(spec: Spec) -> tuple[Spec, list[MlsError], list[str]]:
             p = p.model_copy(update={"invariants": refs})
         props.append(p)
     return spec.model_copy(update={"rules": rules, "properties": props}), errors, paths
+
+
+def expand_property_selectors(spec: Spec) -> tuple[Spec, list[MlsError], list[str]]:
+    """#169: a property with `applies_to` (`SelectedProp`) becomes one property per matching
+    governed table, id `<id>.<table>`, `from` naming it; (the spec, the errors, the original JSON
+    path of every property of the expanded list).  An expansion (`from`) is kept as it is."""
+    props, paths, errors = [], [], []
+    for i, p in enumerate(spec.properties):
+        path = f"$.properties[{i}]"
+        if not isinstance(p, SelectedProp) or p.applies_to is None or p.from_ is not None:
+            props.append(p)
+            paths.append(path)
+            continue
+        tables = selected(p.applies_to, spec)
+        if not tables:
+            errors.append(MlsError(path + ".applies_to", f"property '{p.id}' applies to no table "
+                                                         f"({phrase(p.applies_to)})",
+                                   "declare a table the selector matches, or name the table with \"table\"", "error"))
+            continue
+        for t in tables:
+            props.append(p.model_copy(update={"table": t, "id": f"{p.id}.{t}", "from_": p.id}))
+            paths.append(path)
+    if not errors and len(props) == len(spec.properties) and all(a is b for a, b in zip(props, spec.properties)):
+        return spec, errors, paths
+    return spec.model_copy(update={"properties": props}), errors, paths

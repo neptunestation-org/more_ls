@@ -199,3 +199,57 @@ def test_an_already_expanded_rule_is_kept():
     # checking the checked spec again is the identity on the rules
     again = check_spec(spec)
     assert [r.id for r in again.rules] == [r.id for r in spec.rules]
+
+
+def with_prop_selector(sel: dict, prop_id: str = "P1") -> dict:
+    d = base()
+    for p in d["properties"]:
+        if p["id"] == prop_id:
+            del p["table"]
+            p["applies_to"] = sel
+    return d
+
+
+def test_a_property_selector_expands_to_one_property_per_table():
+    """#169: `tenant_isolation applies_to has_column C` is one property per governed table with C,
+    id `<id>.<table>`, each proved or refuted on its own; the terse form round-trips, and explain
+    states the selector once and the property as on its first table."""
+    from mls.props.runner import run_all
+    from mls.spec.syntax import parse
+    from mls.terse import render
+
+    d = with_prop_selector({"has_column": ["tenant_id"]})
+    d["properties"] = [p for p in d["properties"] if p["id"] == "P1"]
+    d["rules"].append({"id": "RF", "kind": "policy", "name": "files_all", "table": "files", "role": "authenticated",
+                       "command": "select", "mode": "permissive", "using": {"lit": True}})
+    raw = Spec.model_validate(d)
+    assert "P1 tenant_isolation applies_to has_column(tenant_id): tenant_id in member_of(@uid)" in render(raw)
+    assert parse(render(raw)) == raw
+    spec = check_spec(raw)
+    exp = spec.prop_expansions("P1")
+    assert [(p.id, p.table, p.from_) for p in exp] == [
+        ("P1.memberships", "memberships", "P1"), ("P1.admins", "admins", "P1"), ("P1.docs", "docs", "P1"),
+        ("P1.files", "files", "P1")]
+    verdicts = {r.id: r.verdict for r in run_all(spec)}
+    assert verdicts["P1.docs"] == "PROVED" and verdicts["P1.files"] == "REFUTED", verdicts
+    text = spec_summary(spec)
+    assert ("- **P1**: applies to every governed table that has column tenant_id: memberships, admins, docs, "
+            "files\n  - on each, as on memberships: ") in text
+    assert "P1.docs" not in text
+
+
+def test_a_property_selector_error_reports_under_the_selector_property():
+    d = with_prop_selector({"all": True}, "P2")  # column_immutable tenant_id; files lacks nothing, so add one
+    d["tables"]["notes"] = {"columns": {"id": {"type": "int", "nullable": False}}, "primary_key": ["id"]}
+    with pytest.raises(SpecError) as e:
+        check_spec(Spec.model_validate(d))
+    i = next(i for i, p in enumerate(d["properties"]) if p["id"] == "P2")
+    assert [x.path for x in e.value.errors] == [f"$.properties[{i}].column"], e.value.errors
+    d = with_prop_selector({"has_column": ["nowhere"]}, "P2")
+    with pytest.raises(SpecError) as e:
+        check_spec(Spec.model_validate(d))
+    assert [(x.path, x.message) for x in e.value.errors] == [
+        (f"$.properties[{i}].applies_to", "property 'P2' applies to no table (has column nowhere)")]
+    with pytest.raises(ValueError, match="exclusive"):
+        Spec.model_validate({**base(), "properties": [{"id": "Q", "template": "column_immutable", "table": "docs",
+                                                       "applies_to": {"all": True}, "column": "id"}]})
