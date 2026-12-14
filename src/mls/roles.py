@@ -6,7 +6,11 @@ opaque block x` (every admitting policy reads an opaque block, whose SQL MLS can
 policy one of whose sides is `false` admits nothing.  The compiler's own visibility policies on
 relation tables count: they are policies the database has.  A role a table assumes bypasses
 row level security (`assume {"owner": r}` / `{"bypassrls": r}`) reaches every row of it, trusted.  This is a reading of the rules, not a proof: `mls lint`'s exposure finding asks the
-solver, and `mls prove` decides properties."""
+solver, and `mls prove` decides properties.
+
+#170: with `--dsn`, the functions each role may call that run as an owner who bypasses a table's
+policies (the live bypass paths), each with the tables it reads and writes and what its filters
+read.  The proofs do not model them; this is the catalog's reading."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -39,6 +43,7 @@ class RoleReach:
     service: bool = False                              # a platform service role (trusted, #68)
     contextless: bool = False                          # its sessions never have a context value
     bypasses: list[str] = field(default_factory=list)  # tables whose assumptions say it bypasses RLS
+    functions: list["Callable"] = field(default_factory=list)  # #170: with --dsn, the definer functions it calls
 
     def reads(self) -> list[str]:
         return [t for t, cmds in self.tables.items() if "select" in cmds]
@@ -65,6 +70,10 @@ class RoleReach:
                 parts.append(f"{n(self.opaque_only())} only through an opaque block")
         if self.bypasses:
             parts.append(f"bypasses row level security on {n(self.bypasses)} (assumed, trusted)")
+        if self.functions:
+            k = len(self.functions)
+            parts.append(f"can call {k} function{'s' if k > 1 else ''} that reach{'es' if k == 1 else ''} "
+                         f"{n(sorted({t for f in self.functions for t in f.tables}))} without the policies")
         if self.contextless:
             names = [f"@{c}" for c in spec.identity.context]
             parts.append(f"its sessions never have {names[0] if len(names) == 1 else 'any of ' + ', '.join(names)}")
@@ -75,7 +84,7 @@ class RoleReach:
     def to_dict(self) -> dict:
         return {"role": self.role, "reads": self.reads(), "writes": self.writes(), "every_row": self.every_row(),
                 "opaque_only": self.opaque_only(), "bypasses": self.bypasses, "contextless": self.contextless,
-                "service": self.service,
+                "service": self.service, "functions": [f.to_dict() for f in self.functions],
                 "tables": {t: {c: {"how": a.how, "policies": a.policies, "opaques": a.opaques}
                                for c, a in cmds.items()} for t, cmds in self.tables.items()}}
 
@@ -105,7 +114,52 @@ def access(spec: Spec, table: str, role: str, cmd: str) -> Access | None:
     return Access("some rows", ids)
 
 
-def role_reach(spec: Spec) -> list[RoleReach]:
+@dataclass
+class Callable:
+    """#170: a function a role may call that runs as an owner who bypasses the policies of `tables`
+    (`catalog.bypass_paths`), with what its body writes and what its filters read (`funcfacts`)."""
+    path: str                                          # "function f(uuid)"
+    tables: dict[str, bool]                            # table -> whether its body writes it
+    assumed: list[str] = field(default_factory=list)   # the tables that assume it as a trusted path
+    facts: list[str] = field(default_factory=list)
+
+    def line(self) -> str:
+        reads = [t for t, w in self.tables.items() if not w]
+        writes = [t for t, w in self.tables.items() if w]
+        what = "; ".join(x for x in (f"reads {', '.join(reads)}" if reads else "",
+                                     f"writes {', '.join(writes)}" if writes else "") if x)
+        trusted = f" (assumed trusted on {', '.join(self.assumed)})" if self.assumed else ""
+        return (f"{self.path}: runs as its owner, {what} without the policies{trusted}"
+                + "".join(f"; {x}" for x in self.facts))
+
+    def to_dict(self) -> dict:
+        return {"path": self.path, "tables": self.tables, "assumed": self.assumed, "facts": self.facts}
+
+
+def function_reach(spec: Spec, paths: dict[str, list[dict]]) -> dict[str, list[Callable]]:
+    """Per role of the spec, the functions among the live bypass paths it may call, in name order."""
+    from mls.pg.drift import path_key
+    from mls.props.lint import function_filter_facts
+    from mls.spec.model import PathAssumed
+
+    by: dict[str, Callable] = {}
+    callers: dict[str, set[str]] = {}
+    for t, found in paths.items():
+        assumed = {path_key(a.bypass) for a in spec.tables[t].assume if isinstance(a, PathAssumed)}
+        for f in found:
+            if f["kind"] != "function":
+                continue
+            c = by.setdefault(f["path"], Callable(f["path"], {}))
+            c.tables[t] = bool(f.get("writes"))
+            if path_key(f["path"]) in assumed:
+                c.assumed.append(t)
+            if f.get("body") is not None:
+                c.facts += function_filter_facts(spec, f, t)
+            callers.setdefault(f["path"], set()).update(f["roles"])
+    return {r: [by[p] for p in sorted(by) if r in callers[p]] for r in spec.roles}
+
+
+def role_reach(spec: Spec, paths: dict[str, list[dict]] | None = None) -> list[RoleReach]:
     """The spec's roles in declaration order (a role a table assumes bypasses RLS is one of them)."""
     from mls.identity.base import get_adapter
     from mls.props.lint import contextless_roles
@@ -126,10 +180,15 @@ def role_reach(spec: Spec) -> list[RoleReach]:
             if cmds:
                 tables[t] = cmds
         out.append(RoleReach(role, tables, role in service, role in contextless, bypass.get(role, [])))
+    if paths is not None:
+        calls = function_reach(spec, paths)
+        for r in out:
+            r.functions = calls.get(r.role, [])
     return out
 
 
 def table_lines(r: RoleReach) -> list[str]:
     """One line per table the role reaches: each command with how."""
     out = [f"{t}: {', '.join(f'{c} {a}' for c, a in cmds.items())}" for t, cmds in r.tables.items()]
-    return out + [f"{t}: bypasses row level security (assumed, trusted)" for t in r.bypasses]
+    return (out + [f"{t}: bypasses row level security (assumed, trusted)" for t in r.bypasses]
+            + [f.line() for f in r.functions])

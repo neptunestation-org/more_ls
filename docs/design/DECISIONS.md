@@ -3405,3 +3405,20 @@ assumption carries the same facts and every consumer of assumptions (report, exp
 lines, terse) already handles a new kind.
 - *Tests:* `tests/templates/test_adopt.py::test_a_definer_trigger_is_in_the_spec_and_in_the_membership_check`
   (import, drift `assumed`, lint), `::test_import_of_the_brownfield_fixture` (its `tasks_touch`).
+
+**D166. Functions a role can call are read from the catalog, not recorded in the spec (#170, parts 1 and 3).**
+#170 asked for functions "in the model", so that `roles`, `prove` and `depends` cover "role R can
+call F, which reaches T".  A definer function reaching a governed table is a bypass path (D54), and
+import deliberately never assumes one: an unassumed path stays drift `hardening`, which is the
+signal that it needs a decision.  Writing every such function into the spec (as D165 does for
+triggers, which were only `foreign` lines) would turn that signal into an `assumed` line without
+anyone deciding, and the proofs could still not model its body.  So the catalog is read where the
+question is asked: `mls roles --dsn` adds per role the functions it may call (`roles.function_reach`
+over `catalog.bypass_paths`, with D164's filter facts), and `mls depends --dsn` lists the functions
+reaching a table with the column and whether their filters compare it (`depends.function_uses`).
+`prove` is unchanged: its report already states the assumed paths, and an unassumed one is drift's.
+Part 3 (a real parser, e.g. libpg_query): not taken.  Comments are blanked (D159) and the filter
+facts parse statements with the lifter's parser (D164); a string literal still counts as a
+reference because dynamic SQL executes strings, and a new native dependency is not worth the
+remaining false positives.
+- *Tests:* `tests/templates/test_bypass.py::test_roles_and_depends_name_the_functions_a_role_can_call`.

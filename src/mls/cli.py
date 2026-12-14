@@ -454,7 +454,15 @@ def cmd_roles(a) -> int:
     except SpecError as e:
         _print_errors(e, a.json)
         return 1
-    reach = role_reach(spec)
+    paths = None
+    if a.dsn:  # #170: the functions each role can call that bypass the policies
+        import psycopg
+
+        from mls.pg.catalog import bypass_paths
+
+        with psycopg.connect(a.dsn) as conn:
+            paths = bypass_paths(conn, a.schema, list(spec.governed()), list(spec.roles))
+    reach = role_reach(spec, paths)
     if a.role is not None:
         known = [r.role for r in reach]
         if a.role not in known:
@@ -492,10 +500,25 @@ def cmd_depends(a) -> int:
                   file=sys.stderr)
             return 1
     answers = depends(spec, a.column, a.role, a.command, a.timeout * 1000)
+    uses = []
+    if a.dsn:  # #170: the functions that reach these tables without their policies
+        import psycopg
+
+        from mls.depends import function_uses
+        from mls.pg.catalog import bypass_paths
+
+        with psycopg.connect(a.dsn) as conn:
+            uses = function_uses(spec, a.column, bypass_paths(conn, a.schema, tables, list(spec.roles)))
+        if a.role:
+            uses = [u for u in uses if set(u.roles) & set(a.role)]
     if a.json:
-        print(json.dumps({"column": a.column, "answers": to_json(answers)}, indent=2))
+        print(json.dumps({"column": a.column, "answers": to_json(answers),
+                          **({"functions": [vars(u) for u in uses]} if a.dsn else {})}, indent=2))
     else:
         print("\n".join(lines(spec, a.column, answers, every=a.all)))
+        if uses:
+            print("Functions that reach these tables without their policies (not covered by the answers above):")
+            print("\n".join(f"- {u.line(a.column)}" for u in uses))
     return 0
 
 
@@ -868,6 +891,9 @@ def main(argv: list[str] | None = None) -> int:
                                      "through opaque blocks, and the roles that bypass row level security")
     p.add_argument("spec")
     p.add_argument("--role", help="list the tables this role reaches, each command with how")
+    p.add_argument("--dsn", help="also read the database: the functions each role can call that run as an owner "
+                                 "who bypasses a table's policies, what they read and write, and their filters")
+    p.add_argument("--schema", default="public")
     p.add_argument("--json", action="store_true")
     p.set_defaults(fn=cmd_roles)
 
@@ -881,6 +907,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--command", action="append", choices=["select", "insert", "update", "delete"],
                    help="only this command (repeatable)")
     p.add_argument("--all", action="store_true", help="name every table, not a count and the first five")
+    p.add_argument("--dsn", help="also read the database: the functions that reach these tables without their "
+                                 "policies, and whether their filters compare the column")
+    p.add_argument("--schema", default="public")
     p.add_argument("--timeout", type=int, default=20, help="per-question solver timeout in seconds")
     p.add_argument("--json", action="store_true")
     p.set_defaults(fn=cmd_depends)

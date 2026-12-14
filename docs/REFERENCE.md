@@ -1612,7 +1612,7 @@ has an unassumed path.  `--json` prints `{"ok", "tables": [{"table", "status", "
 `--dsn`, a governed table is missing, has RLS disabled or has an unassumed bypass path;
 `opaque`, `unproved`, `baseline` and observed or unmentioned tables are information, exit 0.
 
-### `mls roles SPEC [--role R] [--json]`
+### `mls roles SPEC [--role R] [--dsn DSN [--schema S]] [--json]`
 
 What each role reaches, read off the rules (`src/mls/roles.py`): no proofs and no database, so it
 answers at once on a spec of a thousand tables.  One line per app role:
@@ -1629,9 +1629,20 @@ first one line per table that role reaches, each command with how:
 "service", "tables": {"<table>": {"<command>": {"how", "policies", "opaques"}}}}]}` (`how` is
 `every row`, `some rows` or `opaque`).  This is a reading, not a proof: the lint's `exposure`
 finding asks the solver what a role without a current user reaches, and properties decide the
-rest.  Exit 0; 1 if the spec does not check or `--role` names no role of the spec.
+rest.
 
-### `mls depends SPEC --column C [--role R] [--command X] [--all] [--timeout SECONDS] [--json]`
+With `--dsn`, it also reads the database's functions that run as an owner who bypasses a table's
+policies (the bypass paths of `mls drift`, functions only): each role's line adds `; can call <k>
+functions that reach <n> tables without the policies`, and with `--role` each such function is a
+line: `function docs_of(integer): runs as its owner, reads docs without the policies; docs_of(integer)
+filters docs by tenant_id = parameter p_tenant; it reads no session value`, with `(assumed trusted
+on <tables>)` when a table assumes the path.  What a function's filters read is the reading
+described under the lint's `bypass` finding.  The proofs do not model these functions; this is a
+reading of the catalog.  `--json` adds `"functions": [{"path", "tables": {"<table>": <writes>},
+"assumed", "facts"}]` per role.  Exit 0; 1 if the spec does not check or `--role` names no role of
+the spec.
+
+### `mls depends SPEC --column C [--role R] [--command X] [--all] [--dsn DSN [--schema S]] [--timeout SECONDS] [--json]`
 
 Whether each role's access depends on column `C`, for every governed table that has it.  For each
 role (`--role`, repeatable; by default every role the policies bind) and command (`--command`,
@@ -1664,7 +1675,15 @@ Whether access depends on column tenant_id: 3 tables, memberships, admins, docs
 
 A last line names the opaque blocks the answers rest on, if any.  `--json` prints `{"column",
 "answers": [{"table", "role", "command", "answer", "opaque_blocks"?}]}`.  The output states facts
-only.  Exit 0; 1 if the spec does not check, no governed table has the column, or `--role` names
+only.
+
+The answers are about the rules; a function that runs as an owner who bypasses the policies is
+outside them.  With `--dsn`, a last section lists those functions (the bypass paths of `mls
+drift`) that reach a table with the column, and whether their filters on it compare the column:
+`- function docs_of(integer) reaches docs without its policies (callable by authenticated): its
+filter compares tenant_id = parameter p_tenant`, or `its filters do not compare tenant_id`, or
+`its filters were not read`.  With `--role`, only the functions those roles may call.  `--json`
+adds `"functions": [{"table", "path", "roles", "compares", "unread", "reached"}]`.  Exit 0; 1 if the spec does not check, no governed table has the column, or `--role` names
 no role of the spec.
 
 ### `mls suggest SPEC [--out FILE] [--strict] [--timeout SECONDS] [--json]`

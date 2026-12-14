@@ -143,6 +143,51 @@ def lines(spec: Spec, column: str, answers: list[Answer], every: bool = False) -
     return out
 
 
+@dataclass
+class FunctionUse:
+    """#170: a function that reaches `table` without its policies (a live bypass path), and how its
+    filters on the table use the column: the comparisons, none, or not read."""
+    table: str
+    path: str
+    roles: list[str]
+    compares: list[str]          # "owner_id = parameter p_owner", "owner_id = @uid"
+    unread: bool                 # a statement on the table the parser could not read
+    reached: bool                # its body reaches the table at all (a filter or an insert was read)
+
+    def line(self, column: str) -> str:
+        who = ", ".join(self.roles) or "no role of the spec"
+        if self.compares:
+            how = f"its filter compares {'; '.join(self.compares)}"
+        elif self.reached and not self.unread:
+            how = f"its filters do not compare {column}"
+        else:
+            how = "its filters were not read"
+        return f"{self.path} reaches {self.table} without its policies (callable by {who}): {how}"
+
+
+def function_uses(spec: Spec, column: str, paths: dict[str, list[dict]]) -> list[FunctionUse]:
+    """Per governed table with `column`, the functions among the live bypass paths that reach it."""
+    from mls.pg.funcfacts import filters
+    from mls.props.lint import session_calls
+
+    cols = {t: set(spec.tables[t].columns) for t in spec.governed()}
+    out = []
+    for t, found in paths.items():
+        if column not in spec.tables[t].columns:
+            continue
+        for f in found:
+            if f["kind"] != "function":
+                continue
+            got = [x for x in filters(f.get("body") or "", f.get("language") or "sql", f.get("params") or [], cols,
+                                      "public", session_calls(spec)) if x.table == t] if f.get("body") else []
+            x = got[0] if got else None
+            compares = [f"{c} {op} {k} {w}" if k in ("parameter", "variable", "constant") else f"{c} {op} {w}"
+                        for c, op, k, w in (x.compares if x else []) if c == column]
+            out.append(FunctionUse(t, f["path"], list(f["roles"]), compares, bool(x and x.unread) or not f.get("body"),
+                                   x is not None))
+    return out
+
+
 def to_json(answers: list[Answer]) -> list[dict]:
     return [{"table": a.table, "role": a.role, "command": a.command, "answer": a.label,
              **({"opaque_blocks": a.blocks} if a.blocks else {})} for a in answers]

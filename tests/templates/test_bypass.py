@@ -224,6 +224,49 @@ def test_the_lint_states_what_a_bypass_functions_filter_reads(bypassed):
     assert "; docs_of(integer) filters docs by tenant_id = parameter p_tenant; it reads no session value" in msg, msg
 
 
+def test_roles_and_depends_name_the_functions_a_role_can_call(bypassed):
+    """#170: `mls roles --dsn` lists per role the definer functions it may call, with the tables they
+    reach and their filter facts; `mls depends --dsn` says whether such a function's filter on a
+    table compares the column."""
+    from mls.depends import function_uses
+    from mls.roles import role_reach, table_lines
+
+    spec, h, _ = bypassed
+    with h.conn.transaction(force_rollback=True):
+        h.conn.execute("""
+            create function docs_of(p_tenant int) returns setof docs language sql security definer as $f$
+              select d.* from docs d where d.tenant_id = p_tenant
+            $f$""")
+        paths = bypass_paths(h.conn, "public", ["docs"], list(spec.roles))
+    r = next(x for x in role_reach(spec, paths) if x.role == "authenticated")
+    assert ("function docs_of(integer): runs as its owner, reads docs without the policies; docs_of(integer) "
+            "filters docs by tenant_id = parameter p_tenant; it reads no session value") in table_lines(r)
+    assert ("function count_docs(): runs as its owner, reads docs without the policies; count_docs() reaches "
+            "docs with no condition on its columns") in table_lines(r)
+    assert not any("mentions_docs" in x for x in table_lines(r))  # its only mention is a comment
+    assert "can call" in r.line(spec) and "that reach 1 table without the policies" in r.line(spec)
+    uses = {u.path: u.line("tenant_id") for u in function_uses(spec, "tenant_id", paths)}
+    assert uses["function docs_of(integer)"].endswith(
+        "callable by authenticated): its filter compares tenant_id = parameter p_tenant"), uses
+    assert uses["function count_docs()"].endswith("its filters do not compare tenant_id"), uses
+
+
+def test_the_roles_and_depends_commands_read_the_database(bypassed, tmp_path, capsys):
+    from mls.cli import main
+
+    spec, _, dsn = bypassed
+    path = tmp_path / "spec.mls.json"
+    path.write_text(spec.model_dump_json(by_alias=True, exclude_none=True))
+    assert main(["roles", str(path), "--role", "authenticated", "--dsn", dsn]) == 0
+    out = capsys.readouterr().out
+    assert "function count_docs(): runs as its owner, reads docs without the policies" in out, out
+    assert main(["depends", str(path), "--column", "tenant_id", "--dsn", dsn]) == 0
+    out = capsys.readouterr().out
+    assert "Functions that reach these tables without their policies" in out, out
+    assert "- function count_docs() reaches docs without its policies (callable by authenticated): its filters " \
+           "do not compare tenant_id" in out, out
+
+
 def test_a_path_only_a_role_outside_the_spec_may_use_is_found(bypassed):
     """#91: the roles asked about are every role not trusted with the table, not only the spec's."""
     spec, h, _ = bypassed

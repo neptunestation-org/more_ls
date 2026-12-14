@@ -1338,6 +1338,11 @@ with `team_id`?), use `mls depends spec.mls --column team_id`: per table, role a
 answers `dependent`, `independent`, `opaque` (only through an opaque block reading the column) or
 `no access`.
 
+Both read the rules.  A function that runs as its owner and reads a table without its policies is
+outside them; give either command `--dsn` and it also lists, per role, the functions it can call,
+the tables they reach and what their filters compare, so `mls depends --column team_id --dsn` says
+whether such a function picks rows by `team_id`, and by what.
+
 The questions are put to the solver on the same three-valued encoding as the proofs, which
 matters: `level < 1 or level >= 1` is a tautology in two-valued logic and UNKNOWN on a NULL
 level, so it subsumes an owner policy only when the column is NOT NULL.  When the LLM loop
