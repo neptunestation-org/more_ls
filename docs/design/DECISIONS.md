@@ -3369,3 +3369,19 @@ refused by the check: it cannot set their context through settings.  Lean: known
 - *Tests:* `tests/templates/test_meanings.py` (round trip, checker, proofs and report without
   Postgres; on Postgres a right meaning agrees with a plpgsql loop helper and a wrong one fails with a
   counterexample, nothing written stays).
+
+**D164. A bypass function's finding states what its filters read (#170, part 2).**  On the
+customer's project a definer function `anon` could call picked rows by a user id from its
+arguments, and the finding said only that it bypassed the policies.  `pg/funcfacts.py` reads the
+body (comments stripped, D159): each `select` / `return query` / `perform` / `update` / `delete`
+statement becomes `exists (select 1 from ... where ...)` for the lifter's parser, whose `where` and
+join conditions give the comparisons on the table's columns, each other side classified as a
+parameter (by name, or `$n`), a session value (a call `Adapter.ctx_sql` compiles a context value
+to, so `auth.uid()` is `@uid`; `current_setting` is "a setting"), another table's column, a body
+variable or a constant; an `insert ... values` gives each column's source.  `lint`'s bypass
+finding appends one sentence per fact (`catalog.bypass_paths` now carries the body, language and
+parameter names).  Facts only: "picks rows by a caller-supplied id" as a risk, and its ranking, are
+content (the API-functions pack).  A statement the parser cannot read is counted, not guessed.
+Not adopted: libpg_query (as in D159: a scan good enough for these facts, no new dependency); the
+facts are not proofs and the functions are not yet in the model (the issue's part 1).
+- *Tests:* `tests/pg/test_funcfacts.py`, `tests/templates/test_bypass.py::test_the_lint_states_what_a_bypass_functions_filter_reads`.

@@ -174,7 +174,8 @@ def test_lint_reports_definer_functions_writing_a_membership_and_unpinned_search
                          "by authenticated, every other role (it is granted to public): mls drift prints the fix; "
                          "it writes this table, which relation member_of "
                          "reads, so whoever can call it gets the access the policies grant through it if its own "
-                         "checks let them"], joins
+                         "checks let them; join_tenant(integer) inserts into memberships user_id = @uid, tenant_id = "
+                         "parameter t; it reads @uid"], joins
         definers = [f["message"].split(" runs as")[0] for f in found if f["kind"] == "definer"]
         assert "function join_tenant(integer)" in definers and "function count_docs()" in definers
         assert not any("pinned_count" in d for d in definers)
@@ -204,6 +205,23 @@ do $$ begin
   if not exists (select 1 from pg_roles where rolname = 'mls_outsider') then create role mls_outsider nologin; end if;
 end $$;
 """
+
+
+def test_the_lint_states_what_a_bypass_functions_filter_reads(bypassed):
+    """#170: a definer function that picks rows by a parameter: its bypass finding states that its
+    filter on the table compares a column with that parameter and reads no session value."""
+    from mls.props.lint import bypass_findings
+
+    spec, h, _ = bypassed
+    with h.conn.transaction(force_rollback=True):
+        h.conn.execute("""
+            create function docs_of(p_tenant int) returns setof docs language sql security definer as $f$
+              -- docs of one tenant
+              select d.* from docs d where d.tenant_id = p_tenant
+            $f$""")
+        found = bypass_findings(spec, bypass_paths(h.conn, "public", ["docs"], ["authenticated"]))
+    msg = next(f.message for f in found if f.message.startswith("function docs_of(integer)"))
+    assert "; docs_of(integer) filters docs by tenant_id = parameter p_tenant; it reads no session value" in msg, msg
 
 
 def test_a_path_only_a_role_outside_the_spec_may_use_is_found(bypassed):

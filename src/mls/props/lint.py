@@ -399,6 +399,27 @@ def exposure(spec: Spec, timeout_ms: int = 20000) -> list[Finding]:
 
 
 # ----------------------------------------------------------------------------- bypass
+def session_calls(spec: Spec) -> dict[str, str]:
+    """The functions the identity adapter compiles context values to (`auth.uid` -> uid), by name."""
+    from mls.identity import get_adapter
+
+    a, out = get_adapter(spec), {}
+    for n in spec.identity.context:
+        for c in re.findall(r"([A-Za-z_][\w.]*)\s*\(", a.ctx_sql(n)):
+            if c.lower() not in ("select", "nullif", "coalesce", "current_setting", "cast"):
+                out.setdefault(c.lower(), n)
+    return out
+
+
+def function_filter_facts(spec: Spec, f: dict, table: str) -> list[str]:
+    """#170: what a bypass function's statements on `table` filter by (`funcfacts.filters`)."""
+    from mls.pg.funcfacts import fact, filters
+
+    cols = {t: set(spec.tables[t].columns) for t in spec.governed()}
+    found = filters(f["body"], f["language"] or "sql", f["params"], cols, "public", session_calls(spec))
+    return [fact(f["path"].removeprefix("function "), x) for x in found if x.table == table]
+
+
 def bypass_findings(spec: Spec, paths: dict[str, list[dict]]) -> list[Finding]:
     """The live bypass paths (D54, `catalog.bypass_paths`) a governed table does not assume: a view
     or function that reaches its rows without its policies.  What drift reports as hardening."""
@@ -420,6 +441,8 @@ def bypass_findings(spec: Spec, paths: dict[str, list[dict]]) -> list[Finding]:
                         f"policies grant through {'them' if len(rels) > 1 else 'it'} if its own checks let them")
             elif rels:
                 msg += f"; {names} this table, so the path can change whom the policies admit"
+            if f["kind"] == "function" and f.get("body") is not None:  # #170: what its filter on t reads
+                msg += "".join(f"; {x}" for x in function_filter_facts(spec, f, t))
             visitors = [r for r in f["roles"] if r in contextless]
             if visitors:
                 msg += (f"; {', '.join(visitors)}, whose sessions never have a current user, "

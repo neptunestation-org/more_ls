@@ -221,6 +221,7 @@ def without_comments(body: str) -> str:
 
 _BYPASS_FUNCTIONS = r"""
 select t.relname, n.nspname, p.proname, oidvectortypes(p.proargtypes), pg_get_userbyid(p.proowner), p.prosrc,
+       coalesce(p.proargnames, '{}'), (select l.lanname from pg_language l where l.oid = p.prolang),
        array(select ro.rolname from pg_roles ro
              where """ + _UNTRUSTED.format(owner="t.relowner") + r"""
                and has_function_privilege(ro.oid, p.oid, 'EXECUTE')
@@ -295,13 +296,15 @@ def bypass_paths(conn: psycopg.Connection, schema: str, tables: list[str], roles
         cur.execute(_BYPASS_FUNCTIONS, args)
         rows = cur.fetchall()
         cur.execute("select set_config('search_path', %s, true)", (prev,))
-        for tbl, nsp, fn, types, owner, src, users, grantees, public in rows:
+        for tbl, nsp, fn, types, owner, src, argnames, lang, users, grantees, public in rows:
             # #170: the query matched the name anywhere in the body; a name only in a comment is no reference
             text, name_re = without_comments(src), r"(?<![\w$])(?:\w+\.)?\"?" + re.escape(tbl) + r"\"?(?![\w$])"
             if users and re.search(name_re, text, re.IGNORECASE):
                 writes = re.search(r"(?<![\w$])(insert\s+into|update|delete\s+from)\s+" + name_re, text, re.IGNORECASE)
                 out[tbl].append({"path": f"function {name(nsp, fn)}({types})", **who(users, grantees, public),
-                                 "kind": "function", "owner": owner, "writes": bool(writes)})
+                                 "kind": "function", "owner": owner, "writes": bool(writes),
+                                 # #170: what its filters read is a fact the lint states (`pg/funcfacts.py`)
+                                 "body": src, "language": lang, "params": list(argnames)})
     return out
 
 
