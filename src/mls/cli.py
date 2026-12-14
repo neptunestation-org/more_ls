@@ -148,13 +148,20 @@ def cmd_compile(a) -> int:
 
 def cmd_lint(a) -> int:
     from mls.pg.lint import lint_catalog, lint_static
-    from mls.props.lint import bypass_findings, definer_findings, fails, lint_spec, ranked, summary
+    from mls.packs import PackError, load
+    from mls.props.lint import KINDS, annotate, bypass_findings, definer_findings, fails, lint_spec, ranked, summary
 
     try:
         spec = _load(a.spec)
     except SpecError as e:
         _print_errors(e, a.json)
         return 1
+    try:
+        pack = load(a.pack, KINDS)
+    except PackError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    gates = a.fail_on if a.fail_on is not None else pack.fail_on
     findings = lint_spec(spec, timeout_ms=a.timeout * 1000, shared=a.shared)  # D49: hygiene, never verdicts
     if a.dsn:
         import psycopg
@@ -167,16 +174,22 @@ def cmd_lint(a) -> int:
             findings += definer_findings(spec, unpinned_definers(conn, a.schema, list(spec.roles)))
     else:
         warnings = lint_static(spec)
-    findings = ranked(findings)
+    try:
+        findings = ranked(annotate(findings, pack), pack)
+    except PackError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
     if a.json:
-        print(json.dumps({"warnings": [{"table": w.table, "column": w.column, "type": w.type,
-                                        "operators": w.operators, "message": str(w)} for w in warnings],
+        print(json.dumps({"pack": pack.name, "warnings": [{"table": w.table, "column": w.column, "type": w.type,
+                                                           "operators": w.operators, "message": str(w)}
+                                                          for w in warnings],
                           "findings": [f.to_dict() for f in findings]}, indent=2))
-        return 2 if fails(findings, a.fail_on or []) else 0
-    print("\n".join(summary(findings, warnings, every=a.all)))
-    failed = fails(findings, a.fail_on or [])
+        return 2 if fails(findings, gates) else 0
+    print("\n".join(summary(findings, warnings, every=a.all, pack=pack)))
+    failed = fails(findings, gates)
     if failed:
-        print(f"{len(failed)} finding(s) match --fail-on {', '.join(a.fail_on)}", file=sys.stderr)
+        print(f"{len(failed)} finding(s) match --fail-on {', '.join(gates)}"
+              + ("" if a.fail_on is not None else f" (the default of pack {pack.name})"), file=sys.stderr)
         return 2
     return 0
 
@@ -801,9 +814,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--schema", default="public", help="the schema the tables are in: the script runs there")
     p.set_defaults(fn=cmd_compile)
 
-    p = sub.add_parser("lint", help="findings about the policy set, by severity (exposure, bypass, membership, claim, definer, opaque, "
-                                    "contradiction, subsumption, redundancy, coverage) and leakproof warnings; "
-                                    "never verdicts")
+    p = sub.add_parser("lint", help="findings about the policy set (exposure, bypass, membership, claim, definer, opaque, "
+                                    "contradiction, subsumption, redundancy, coverage) and leakproof warnings, "
+                                    "ordered and annotated by a content pack; never verdicts")
     p.add_argument("spec")
     p.add_argument("--dsn", help="read the leakproof operators from the server and report its bypass paths and its "
                                        "SECURITY DEFINER functions that do not pin search_path")
@@ -814,7 +827,12 @@ def main(argv: list[str] | None = None) -> int:
                    help="every finding and warning (by default a kind shows at most 5 lines)")
     p.add_argument("--fail-on", action="append", metavar="KIND[:LEVEL]",
                    help="exit 2 when a finding of this kind (at this level or above: unconditional, conditional, "
-                        "opaque) is found, for CI; repeatable, e.g. --fail-on exposure:unconditional")
+                        "opaque) is found, for CI; repeatable, e.g. --fail-on exposure:unconditional (default: the "
+                        "pack's)")
+    p.add_argument("--pack", action="append", metavar="NAME|FILE",
+                   help="the content pack that orders the findings and adds hints, checklists and fix lines: a "
+                        "built-in name or a .toml file; repeatable; 'none' for the engine's facts alone (default: "
+                        "default)")
     p.add_argument("--timeout", type=int, default=20, help="per-question solver timeout in seconds")
     p.add_argument("--json", action="store_true")
     p.set_defaults(fn=cmd_lint)

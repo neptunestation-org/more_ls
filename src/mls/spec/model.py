@@ -124,7 +124,7 @@ def _single_key(v: Any) -> str:
             return "?"
         return next(iter(v))
     for tag in ("col", "ctx", "const", "old", "new", "char_length", "lower", "cmp", "in", "member", "in_group", "now_between",
-                "is_null", "has", "opaque", "and", "or", "not", "lit", "owner", "bypassrls", "rls", "bypass", "inlined", "delegate"):
+                "is_null", "has", "opaque", "and", "or", "not", "lit", "owner", "bypassrls", "rls", "bypass", "inlined", "delegate", "trigger"):
         if hasattr(v, tag) or hasattr(v, tag + "_"):
             return tag
     return "?"

@@ -1490,43 +1490,83 @@ and a kind of assumption with more than five lines (functions read as their impo
 trusted paths, ...) shows five and counts the rest.  `--all` names every table and every
 assumption.
 
-### `mls lint SPEC [--dsn DSN [--schema NAME]] [--shared N] [--all] [--fail-on KIND[:LEVEL]]... [--timeout SECONDS] [--json]`
+### `mls lint SPEC [--dsn DSN [--schema NAME]] [--shared N] [--all] [--pack NAME|FILE]... [--fail-on KIND[:LEVEL]]... [--timeout SECONDS] [--json]`
 
 Hygiene, never safety: nothing here enters a proof verdict or the eval grading, and the exit code
 only when `--fail-on` asks for it.
 Two parts.  The leakproof lint: for each column of a protected table, the operators of
 its type that are not leakproof and therefore cannot use an index before the row policy; with
 `--dsn` the list comes from the server's catalog.  Printed as `warning: ...`.  The policy-set
-lint (`src/mls/props/lint.py`), printed as `<kind>: ...`, highest severity first:
+lint (`src/mls/props/lint.py`), printed as `<kind>: ...` in the order the content pack gives (see
+*Content packs* below; the `default` pack's order is the table's).  What each kind states is the
+engine's; the hints, checklists and fix lines named below are the `default` pack's, and `--pack
+none` leaves them out:
 
 | Kind | Finding |
 |---|---|
-| `exposure` | a role whose sessions never have any of the spec's context values (each is `unset for` it: a visitor with no current user) is admitted rows of a governed table, all layers together (policies, column privileges, transition rules), asked with every context value NULL.  One line per table and set of commands with the same answer, naming the policies that admit: *every row* (each side of the command's effective predicate holds on every row that satisfies the table's constraints), *rows by their own data alone* (the policies read only columns, constants and relations keyed by columns), or *may be able to … depends on opaque block x … not checked* (admitted only if the block admits: MLS cannot tell).  When the name of an admitting policy mentions another of the spec's roles but not its own, the line says so (`the name of policy R7 says authenticated, but the policy applies to anon`).  A platform's service roles are not asked |
-| `bypass` | with `--dsn` only: a view or function that reaches the rows of a governed table without its policies (§5) and that the table does not assume; `mls drift` prints the fix.  When a relation reads that table, the line adds that the path can change whom the policies admit, or, for a function whose body inserts into, updates or deletes from the table, that its callers get the relation's access if its own checks let them; a role among the path's users whose sessions never have a current user is named.  For a function, the line states what its statements on the table compare the table's columns with, read from its body without comments: `docs_of(integer) filters docs by tenant_id = parameter p_tenant; it reads no session value` (a parameter, a session value such as `@uid`, another table's column, a variable, a constant), what an insert writes (`inserts into memberships user_id = @uid, tenant_id = parameter t`), a statement that reaches the table with no condition on its columns, and how many statements it could not read |
+| `exposure` | a role whose sessions never have any of the spec's context values (each is `unset for` it: a visitor with no current user) is admitted rows of a governed table, all layers together (policies, column privileges, transition rules), asked with every context value NULL.  One line per table and set of commands with the same answer, naming the policies that admit: *every row* (each side of the command's effective predicate holds on every row that satisfies the table's constraints), *rows by their own data alone* (the policies read only columns, constants and relations keyed by columns), or *may be able to … depends on opaque block x … not checked* (admitted only if the block admits: MLS cannot tell).  When the name of an admitting policy mentions another of the spec's roles but not its own, the `default` pack adds `the name of policy R7 says authenticated, but the policy applies to anon`.  A platform's service roles are not asked.  Facts: `role`, `commands`, `misnamed` (items `policy`, `other`, `role`) |
+| `bypass` | with `--dsn` only: a view or function that reaches the rows of a governed table without its policies (§5) and that the table does not assume (the `default` pack adds `mls drift prints the fix`).  When a relation reads that table, the line adds that the path can change whom the policies admit, or, for a function whose body inserts into, updates or deletes from the table, that its callers get the relation's access if its own checks let them; a role among the path's users whose sessions never have a current user is named.  For a function, the line states what its statements on the table compare the table's columns with, read from its body without comments: `docs_of(integer) filters docs by tenant_id = parameter p_tenant; it reads no session value` (a parameter, a session value such as `@uid`, another table's column, a variable, a constant), what an insert writes (`inserts into memberships user_id = @uid, tenant_id = parameter t`), a statement that reaches the table with no condition on its columns, and how many statements it could not read.  Facts: `path`, `kind`, `roles`, `writes` |
 | `membership` | a role can insert or update a row of a relation's table that puts its own context value (on the side the policies key with one: `member_of(@uid, team_id)` puts `@uid` on the key) into the relation as a pair it did not hold, with the relation's condition TRUE: a user can grant themselves what the relation grants on every table whose policies read it.  Asked with the solver, all layers together, under the role's context availability.  When the other side of the pair is a key of the table on its own (`owns = docs(owner_id, id)`), an insert makes a new row and is no finding, and an update counts only if it keeps that row and puts the caller on it (taking over someone's row).  Admitted only through an opaque block reads *may be able to … not checked*.  A table's `trigger` assumption whose function runs as its owner (`definer`) and writes a relation's table is a finding too, at level `opaque`: `trigger add_owner on crews runs add_crew_owner() as its owner and writes crew_members, which relation crew_members reads: authenticated may insert rows of crews and so fire it; what it writes is not modelled, and the policies of 1 table (crew_notes) read it` |
-| `claim` | policies that rest on a claim the user influences, as the identity adapter classes the sources, read from the context values they name and the SQL of their opaque blocks: one the user sets directly (Supabase: `user_metadata`) first, with what it unlocks and the fix (a claim only the server sets, or a table); then one sound only under the identity service's settings (Supabase: `email`, `phone`, `auth.email()`), with the settings to verify: email confirmation required, every external provider verifying addresses, secure email change, no server code confirming addresses it has not checked.  MLS does not read those settings or query the service's accounts and sessions; the line says they are checked by hand.  `app_metadata` and the other adapters' values are vouched for |
-| `definer` | with `--dsn` only: a SECURITY DEFINER function of the schema (not an extension's, not MLS's) that does not pin `search_path`: a caller who can create objects in a schema on the path they bring can make it run their code as its owner.  The callable ones first, with the spec's roles that may call them, then trigger functions (not called directly, but fired for whoever writes the table).  The line gives the fix, `alter function f(..) set search_path = ..` |
-| `opaque` | the same opaque SQL (the table's own name read as a placeholder) on `--shared` or more tables (default 20): one line with the count, the SQL, and the helper it calls, rather than an `opaque` status on each table |
+| `claim` | policies that rest on a claim the user influences, as the identity adapter classes the sources, read from the context values they name and the SQL of their opaque blocks: one the user sets directly (Supabase: `user_metadata`; level `unconditional`), with what it unlocks; then one sound only under the identity service's settings (Supabase: `email`, `phone`, `auth.email()`; level `conditional`).  The settings that decide it are a fact (`settings`): email confirmation required, every external provider verifying addresses, secure email change, no server code confirming addresses it has not checked.  The `default` pack adds the fix for the first (a claim only the server sets, or a table) and, for the second, `verify:` with those settings and that MLS does not read them.  `app_metadata` and the other adapters' values are vouched for.  Facts: `source`, `client`, `settings` |
+| `definer` | with `--dsn` only: a SECURITY DEFINER function of the schema (not an extension's, not MLS's) that does not pin `search_path`: a caller who can create objects in a schema on the path they bring can make it run their code as its owner.  With the spec's roles that may call it, or for a trigger function, that it fires for whoever writes the table.  The `default` pack puts the callable ones first and adds the fix, `pin it: alter function f(..) set search_path = ..`.  Facts: `function`, `owner`, `trigger`, `callers` |
+| `opaque` | the same opaque SQL (the table's own name read as a placeholder) on `--shared` or more tables (default 20): one line with the count, the SQL, and the helpers it calls, rather than an `opaque` status on each table (the `default` pack adds that once import reads the helper inline the proofs need no block).  Facts: `calls`, `one_call`, `calls_many` |
 | `contradiction` | a policy whose `using` (or `check`) cannot be TRUE on any row that satisfies the table's constraints: it never admits a row |
 | `subsumption` | two permissive policies on the same table and role, the commands of one within the other's, where every row the first admits the second admits too (`T(p2) → T(p1)` valid under the constraints, on the three-valued encoding); two policies that admit the same rows are reported once as a pair |
 | `redundancy` | a policy whose removal leaves the effective predicate the same for every command and side it takes part in, on its table and on the tables of the relations it reads; a policy already reported as contradictory, subsumed or equivalent is not reported again |
-| `coverage` | a column rule whose role has no permissive policy for the access it limits (the grant is dead); a governed table on which no role has a permissive policy (nobody can do anything); an `observed` table a selector (§11) would match, or that has the column a `tenant_isolation` property names |
+| `coverage` | a column rule whose role has no permissive policy for the access it limits (the grant is dead); a governed table on which no role has a permissive policy (nobody can do anything); an `observed` table a selector (§11) would match, or that has the column a `tenant_isolation` property names (the `default` pack adds what to do, or asks whether it is tenant-scoped too).  Facts: `observed_selector`, `observed_tenant` |
 
 A finding whose question relied on an opaque block ends with `(conditional on opaque block x)`.
-The findings come in the order of the table, the warnings after them.  Within a kind, the
-`exposure`, `membership` and `claim` lines have a level, most serious first: `unconditional` (every
-row, a membership a user can surely grant themselves, a claim the user sets), `conditional` (rows by
-their own data, a claim sound under the identity service's settings) and `opaque` (it depends on an
-opaque block, so it is not checked).  Without `--all` a kind shows every unconditional line (up to
-fifty), then others up to five lines in all, then `<kind>: ... and N more (4 unconditional, 326
-opaque; mls lint --all lists them)`, counting the hidden lines per level; more than five warnings
-become one line counting the columns per type.  The last line is `N warning(s), M finding(s)`.
-`--json` prints every one, `{"warnings": [{"table", "column", "type", "operators", "message"}],
-"findings": [{"kind", "table", "message", "rules", "conditional_on", "level"}]}` (`level` where the
-kind has one).  Exit 0 whatever is found, unless `--fail-on` names a kind, or a kind and a level
+The warnings come after the findings.  The `exposure`, `membership` and `claim` lines have a level,
+which says how the finding was established: `unconditional` (every row, a membership a user can
+surely grant themselves, a claim the user sets), `conditional` (rows by their own data, a claim
+sound under the identity service's settings) or `opaque` (it depends on an opaque block, so it is
+not checked).  The pack orders the kinds and, within a kind, may order by level and by a fact;
+without a pack the kinds come by name and each in the order found.  Without `--all` a kind shows
+five lines (with the `default` pack every unconditional line first, up to fifty), then `<kind>: ...
+and N more (4 unconditional, 326 opaque; mls lint --all lists them)`, counting the hidden lines per
+level; more than five warnings become one line counting the columns per type.  The last line is `N
+warning(s), M finding(s)`.  `--json` prints every one, `{"pack", "warnings": [{"table", "column",
+"type", "operators", "message"}], "findings": [{"kind", "table", "message", "rules",
+"conditional_on", "level", "facts", "annotations"}]}`: `message` and `facts` are the engine's,
+`annotations` the pack's (`level` where the kind has one).  Exit 0 whatever is found, unless
+`--fail-on` (or, without it, the pack's `fail_on`) names a kind, or a kind and a level
 (`exposure:unconditional`; a level matches it and the levels above), and a finding matches: then
-exit 2, with the count on stderr, so CI can gate on it.  Exit 1 if the spec does not check.  The LLM
-loop quotes the findings as hints in its repair prompt (GUIDE §12).
+exit 2, with the count on stderr, so CI can gate on it.  Exit 1 if the spec does not check or a pack
+does not load.  The LLM loop quotes the findings, with the `default` pack, as hints in its repair
+prompt (GUIDE §12).
+
+#### Content packs
+
+MLS's own output states facts and proof levels.  What to look at first, what a finding suggests
+doing and what CI should fail on are judgments, and they live in content packs: named TOML files a
+user, or an LLM acting for one, brings to the tool.  `--pack NAME` loads a built-in pack
+(`src/mls/packs/<name>.toml`; `default` is the only one so far), `--pack FILE.toml` a file;
+repeatable, merged in order; without `--pack`, `default`; `--pack none`, none.  A pack:
+
+```toml
+name = "my-pack"
+goals = "what the pack is for, in a sentence or two (for the people and LLMs choosing it)"
+extends = "default"               # another pack, loaded first
+fail_on = ["exposure:unconditional"]   # the gates when --fail-on is not given
+
+[ranking]
+kinds = ["exposure", "bypass"]    # these kinds first, in this order; the others after, by name
+levels = true                     # within a kind: unconditional, conditional, opaque
+show_first = "unconditional"      # these lines are never hidden behind the five-line cap
+by_fact = { definer = "trigger" } # within a kind, findings whose fact is false first
+
+[[annotations]]
+kind = "definer"                  # the finding kind it is attached to
+when = "trigger"                  # only when this fact is true (optional); `unless`: only when false
+each = "misnamed"                 # once per item of this list fact, its keys as fields (optional)
+sep = "; "                        # what joins it to the finding's text (default "; ")
+text = "pin it: alter function {function} set search_path = pg_catalog, public"
+```
+
+A `{name}` in a text is a fact of the finding: `table`, `level`, `rules`, `conditional_on` and the
+facts the kind's row above lists (a list is written joined by `; `).  A later pack adds its
+annotations after the earlier ones and replaces what it sets of `fail_on` and `ranking`.  An unknown
+key, kind, level or fact is an error naming it.
 
 ### `mls diff OLD NEW [--format md|json] [--out FILE] [--timeout SECONDS]`
 

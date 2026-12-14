@@ -6,7 +6,8 @@ import json
 
 from mls.cli import main
 from mls.pg.lint import LintWarning
-from mls.props.lint import Finding, bypass_findings, coverage, exposure, lint_spec, ranked, summary
+from mls.packs import load
+from mls.props.lint import KINDS, Finding, annotate, bypass_findings, coverage, exposure, lint_spec, ranked, summary
 from mls.props.report import to_markdown
 from mls.props.runner import run_all
 from mls.spec import check_spec
@@ -23,6 +24,19 @@ def base() -> dict:
 
 def make(d: dict) -> Spec:
     return check_spec(Spec.model_validate(d))
+
+
+DEFAULT = load(None, KINDS)  # #171: the default pack, which keeps the hints and order lint had before packs
+
+
+def dp(fs: list[Finding]) -> list[Finding]:
+    """The findings as the default pack orders and annotates them."""
+    return ranked(annotate(fs, DEFAULT), DEFAULT)
+
+
+def text(f: Finding) -> str:
+    """The engine's message with the pack's annotations."""
+    return f.message + "".join(s + t for s, t in f.notes)
 
 
 def kinds(findings: list[Finding]) -> list[str]:
@@ -57,9 +71,9 @@ def with_anon(*rules: dict, optional: bool = False, opaques: dict | None = None)
 
 
 def test_exposure_a_contextless_role_admitted_every_row():
-    fs = exposure(with_anon(policy("X1", "read_by_all_authenticated_users", "select", {"lit": True}, role="anon")))
+    fs = dp(exposure(with_anon(policy("X1", "read_by_all_authenticated_users", "select", {"lit": True}, role="anon"))))
     assert [(f.kind, f.table, f.rules) for f in fs] == [("exposure", "docs", ["X1"])]
-    assert fs[0].message == (
+    assert text(fs[0]) == (
         "anon, whose sessions never have any of @uid, @clearance, can select every row of docs: policy X1 "
         "(read_by_all_authenticated_users); the name of policy X1 says authenticated, but the policy applies "
         "to anon")
@@ -120,10 +134,10 @@ def test_coverage_observed_table_a_selector_or_an_isolation_column_would_cover()
     del r2["table"]
     r2["applies_to"] = {"has_column": ["tenant_id", "int"]}
     r2["using"] = {"cmp": [{"col": "tenant_id"}, "<=", {"const": 9}]}  # admin_of on admins would recurse
-    fs = coverage(make(d))
+    fs = dp(coverage(make(d)))
     assert [(f.kind, f.table) for f in fs] == [("coverage", "audit"), ("coverage", "audit")]
     assert "matches the selector of rule R2 (has column tenant_id of type int)" in fs[0].message
-    assert fs[0].rules == ["R2"] and '"adopted"' in fs[0].message
+    assert fs[0].rules == ["R2"] and '"adopted"' in text(fs[0]) and '"adopted"' not in fs[0].message
     assert "has column tenant_id, which property P1 names as the tenant column of docs" in fs[1].message
     # negative: a different column, and the table adopted
     d["tables"]["audit"]["columns"] = {"id": {"type": "int", "nullable": False}}
@@ -259,9 +273,9 @@ def test_findings_never_change_the_proof_report(tmp_path, capsys):
 def test_findings_by_severity_and_at_most_five_lines_a_kind():
     fs = [Finding("coverage", f"t{i}", f"c{i}") for i in range(7)] + [Finding("subsumption", "t", "s"),
                                                                       Finding("exposure", "t", "e")]
-    assert [f.kind for f in ranked(fs)] == ["exposure", "subsumption"] + ["coverage"] * 7
+    assert [f.kind for f in ranked(fs, DEFAULT)] == ["exposure", "subsumption"] + ["coverage"] * 7
     ws = [LintWarning(f"t{i}", "body", "text" if i else "enum", ["<"]) for i in range(6)]
-    assert summary(fs, ws) == [
+    assert summary(fs, ws, pack=DEFAULT) == [
         "exposure: e", "subsumption: s", *[f"coverage: c{i}" for i in range(5)],
         "coverage: ... and 2 more (mls lint --all lists them)",
         "warning: 6 columns (5 text, 1 enum) have operators that are not leakproof, so a query filtering on them "
@@ -281,9 +295,9 @@ def test_bypass_paths_the_table_does_not_assume():
          "public": False},
         {"path": "view docs_mine", "kind": "delegation", "owner": "authenticated", "roles": ["authenticated"],
          "outside": [], "grantees": [], "public": False}]}
-    fs = bypass_findings(spec, paths)
-    assert [(f.kind, f.table, f.message) for f in fs] == [
-        ("bypass", "docs", "view docs_all reaches the rows of docs without its policies, used by authenticated: "
+    fs = dp(bypass_findings(spec, paths))
+    assert [(f.kind, f.table, text(f)) for f in fs] == [
+        ("bypass", "docs", "view docs_all reaches the rows of docs without its policies, used by authenticated; "
                            "mls drift prints the fix")]
     d = base()
     d["tables"]["docs"].update(mode="adopted", assume=[{"bypass": "view docs_all"}])
@@ -358,8 +372,8 @@ def test_shared_opaque_sql_is_one_finding():
         d["rules"].append(policy(f"G{i}", "gate", "select", {"opaque": f"gate_{i}"}, table=f"t{i}"))
     spec = make(d)
     assert shared_opaques(spec, 4) == []
-    fs = shared_opaques(spec, 3)
-    assert [(f.kind, f.message) for f in fs] == [(
+    fs = dp(shared_opaques(spec, 3))
+    assert [(f.kind, text(f)) for f in fs] == [(
         "opaque", "3 tables (t0, t1, t2) depend on the same opaque SQL `allow_if_team_member(<table>.team_id)`, which "
                   "MLS cannot read: every proof about them is conditional on it; it calls allow_if_team_member: once "
                   "the import reads that helper inline (a SQL helper that is one `select`, or a plpgsql one of "
@@ -382,11 +396,11 @@ def test_definer_functions_and_a_visitor_among_a_paths_users():
                        "outside": [], "grantees": [], "public": False, "writes": False}]}
     assert bypass_findings(spec, paths)[0].message.endswith(
         "; anon, whose sessions never have a current user, is among its users")
-    fs = definer_findings(spec, [
+    fs = dp(definer_findings(spec, [
         {"function": "stamp()", "owner": "postgres", "trigger": True, "callers": []},
-        {"function": "f(integer)", "owner": "postgres", "trigger": False, "callers": ["anon"]}])
+        {"function": "f(integer)", "owner": "postgres", "trigger": False, "callers": ["anon"]}]))
     assert [f.message.split(" runs as")[0] for f in fs] == ["function f(integer)", "trigger function stamp()"]
-    assert "(anon may call it); pin it: alter function f(integer) set search_path = pg_catalog, public" in fs[0].message
+    assert "(anon may call it); pin it: alter function f(integer) set search_path = pg_catalog, public" in text(fs[0])
 
 
 # ----------------------------------------------------------------------------- identity claims (#154)
@@ -407,14 +421,14 @@ def test_claim_an_email_suffix_in_an_opaque_block_lists_the_auth_settings():
 
     spec = supabase_spec({}, [policy("E1", "staff_read", "select", {"opaque": "staff"})],
                          {"staff": {"table": "docs", "sql": "lower(auth.email()) like '%@example.com'"}})
-    fs = claims(spec)
+    fs = dp(claims(spec))
     assert [(f.kind, f.table, f.rules) for f in fs] == [("claim", "docs", ["E1"])]
-    assert fs[0].message.startswith(
+    assert text(fs[0]).startswith(
         "1 policy on docs (select) trusts the session's email address (through opaque block staff): sound only if "
         "nobody can get a session with an address they do not own, which the identity service's settings decide, "
         "not the database; verify: email confirmation is required")
-    assert "secure email change is on" in fs[0].message
-    assert fs[0].message.endswith(".  MLS does not read those settings or query the service's accounts and "
+    assert "secure email change is on" in text(fs[0])
+    assert text(fs[0]).endswith(".  MLS does not read those settings or query the service's accounts and "
                                   "sessions: check them by hand, in the service's settings")
 
 
@@ -427,9 +441,9 @@ def test_claim_user_metadata_is_client_controlled_and_comes_first():
          "email": {"source": "jwt.claims.email", "type": "text"}},
         [policy("E1", "by_mail", "select", {"cmp": [{"ctx": "email"}, "=", {"const": "boss@example.com"}]}),
          policy("M1", "meta_admin", "update", role), policy("M2", "meta_admin_read", "select", role)])
-    fs = claims(spec)
+    fs = dp(claims(spec))
     assert [f.rules for f in fs] == [["M1", "M2"], ["E1"]]
-    assert fs[0].message == (
+    assert text(fs[0]) == (
         "2 policies on docs (update, select) trust the user_metadata.role claim, which a signed-in user sets "
         "themselves (supabase.auth.updateUser writes user_metadata) (through @meta_role): a user can give "
         "themselves whatever these policies grant; read the value from a claim only the server sets "
@@ -449,12 +463,12 @@ def test_an_unconditional_line_is_never_hidden_behind_opaque_ones():
     fs = [Finding("exposure", f"t{i:03}", f"o{i}", level="opaque") for i in range(300)]
     fs.insert(150, Finding("exposure", "open", "every row", level="unconditional"))
     fs += [Finding("exposure", f"d{i}", f"d{i}", level="conditional") for i in range(3)]
-    out = summary(fs, [])
+    out = summary(fs, [], pack=DEFAULT)
     assert out[:5] == ["exposure: every row", "exposure: d0", "exposure: d1", "exposure: d2", "exposure: o0"]
     assert out[5] == "exposure: ... and 299 more (299 opaque; mls lint --all lists them)"
     # every unconditional line shows, up to fifty, before the others
     many = [Finding("exposure", f"u{i}", f"u{i}", level="unconditional") for i in range(60)] + fs[:3]
-    out = summary(many, [])
+    out = summary(many, [], pack=DEFAULT)
     assert len([x for x in out if x.startswith("exposure: u")]) == 50
     assert out[50] == "exposure: ... and 13 more (10 unconditional, 3 opaque; mls lint --all lists them)"
 
@@ -480,3 +494,75 @@ def test_fail_on(tmp_path, capsys):
     assert "1 finding(s) match --fail-on exposure:unconditional" in capsys.readouterr().err
     assert main(["lint", str(p), "--json", "--fail-on", "exposure"]) == 2
     assert json.loads(capsys.readouterr().out)["findings"][0]["level"] == "unconditional"
+
+
+# ----------------------------------------------------------------------------- content packs (#171)
+def test_without_a_pack_the_findings_are_facts_in_kind_order():
+    """`--pack none`: no hint, fix line or checklist, kinds by name, found order within a kind, no
+    level shown first."""
+    from mls.packs import NONE
+    from mls.props.lint import claims, definer_findings
+
+    spec = with_anon(policy("X1", "read_by_all_authenticated_users", "select", {"lit": True}, role="anon"))
+    fs = exposure(spec) + definer_findings(spec, [
+        {"function": "stamp()", "owner": "postgres", "trigger": True, "callers": []},
+        {"function": "f(integer)", "owner": "postgres", "trigger": False, "callers": ["anon"]}])
+    out = ranked(annotate(fs, NONE), NONE)
+    assert [f.kind for f in out] == ["definer", "definer", "exposure"]
+    assert out[0].message.startswith("trigger function stamp()")  # as found, not functions first
+    assert all(f.notes == [] for f in out)
+    assert not any("pin it" in str(f) or "the name of policy" in str(f) for f in out)
+    assert out[2].facts["misnamed"] == [{"policy": "X1", "other": "authenticated", "role": "anon"}]
+    many = [Finding("exposure", f"o{i}", f"o{i}", level="opaque") for i in range(9)]
+    many.append(Finding("exposure", "u", "u", level="unconditional"))
+    assert summary(many, [], pack=NONE)[:5] == [f"exposure: o{i}" for i in range(5)]
+    assert claims(make(base())) == []
+
+
+def test_a_user_pack_adds_ranking_annotations_and_a_default_gate(tmp_path, capsys):
+    """A pack written by a user, with no code change: it extends the default, puts coverage first,
+    adds a line to every subsumption finding from its facts and gates CI on it by default."""
+    d = base()
+    r1 = next(r for r in d["rules"] if r["id"] == "R1")
+    d["rules"].append({**r1, "id": "S2", "name": "member_read_again"})
+    spec_file = tmp_path / "s.json"
+    spec_file.write_text(json.dumps(d))
+    pack = tmp_path / "mine.toml"
+    pack.write_text('''
+name = "mine"
+goals = "Keep the policy set small."
+extends = "default"
+fail_on = ["subsumption"]
+
+[ranking]
+kinds = ["subsumption"]
+
+[[annotations]]
+kind = "subsumption"
+text = "merge them (policy set budget: {table})"
+''')
+    assert main(["lint", str(spec_file), "--pack", str(pack)]) == 2
+    io = capsys.readouterr()
+    assert "; merge them (policy set budget: docs)" in io.out.splitlines()[0], io.out
+    assert "1 finding(s) match --fail-on subsumption (the default of pack default+mine)" in io.err
+    assert main(["lint", str(spec_file), "--pack", str(pack), "--fail-on", "exposure"]) == 0
+    capsys.readouterr()
+    assert main(["lint", str(spec_file), "--pack", "none", "--json"]) == 0
+    j = json.loads(capsys.readouterr().out)
+    assert j["pack"] == "none" and j["findings"][0]["annotations"] == []
+    assert main(["lint", str(spec_file), "--pack", str(pack), "--json"]) == 2
+    j = json.loads(capsys.readouterr().out)
+    assert j["findings"][0]["annotations"] == ["merge them (policy set budget: docs)"]
+    assert "merge" not in j["findings"][0]["message"]
+
+
+def test_a_pack_error_names_the_key_and_the_alternative(tmp_path, capsys):
+    spec_file = tmp_path / "s.json"
+    spec_file.write_text(EXAMPLE.read_text())
+    bad = tmp_path / "bad.toml"
+    bad.write_text('name = "bad"\n[[annotations]]\nkind = "exposures"\ntext = "x"\n')
+    assert main(["lint", str(spec_file), "--pack", str(bad)]) == 1
+    err = capsys.readouterr().err
+    assert "annotations[0].kind 'exposures' is not a finding kind" in err and "fix: use one of exposure" in err
+    assert main(["lint", str(spec_file), "--pack", "nosuch"]) == 1
+    assert "'nosuch' is not a built-in pack" in capsys.readouterr().err

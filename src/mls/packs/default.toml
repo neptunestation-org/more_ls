@@ -1,0 +1,63 @@
+# The default content pack: the ordering, hints, checklists and fix lines `mls lint` printed before
+# packs existed.  `mls lint --pack none` prints the engine's facts alone.
+name = "default"
+goals = """
+General hygiene for a row-level-security takeover: what a visitor without a user reaches comes
+first, then paths around the policies, then the shape of the policy set; each finding carries the
+usual next step.
+"""
+
+[ranking]
+# who can see data, then paths around the policies, then the shape of the policy set
+kinds = ["exposure", "bypass", "membership", "claim", "definer", "opaque",
+         "contradiction", "subsumption", "redundancy", "coverage"]
+levels = true
+show_first = "unconditional"
+by_fact = { definer = "trigger" }   # functions a role calls before trigger functions
+
+[[annotations]]
+kind = "exposure"
+each = "misnamed"
+text = "the name of policy {policy} says {other}, but the policy applies to {role}"
+
+[[annotations]]
+kind = "bypass"
+text = "mls drift prints the fix"
+
+[[annotations]]
+kind = "coverage"
+when = "observed_selector"
+sep = ": "
+text = "set its mode to \"adopted\" to apply the rule, or leave it observed"
+
+[[annotations]]
+kind = "coverage"
+when = "observed_tenant"
+sep = ": "
+text = "is it tenant-scoped too?"
+
+[[annotations]]
+kind = "opaque"
+when = "one_call"
+sep = ": "
+text = "once the import reads that helper inline (a SQL helper that is one `select`, or a plpgsql one of declarations, assignments, guards and one `return`), the proofs need no block"
+
+[[annotations]]
+kind = "opaque"
+when = "calls_many"
+sep = ": "
+text = "once the import reads them inline (a SQL helper that is one `select`, or a plpgsql one of declarations, assignments, guards and one `return`), the proofs need no block"
+
+[[annotations]]
+kind = "claim"
+when = "client"
+text = "read the value from a claim only the server sets (app_metadata), or from a table"
+
+[[annotations]]
+kind = "claim"
+when = "settings"
+text = "verify: {settings}.  MLS does not read those settings or query the service's accounts and sessions: check them by hand, in the service's settings"
+
+[[annotations]]
+kind = "definer"
+text = "pin it: alter function {function} set search_path = pg_catalog, public (or the schemas it needs, none a caller can create in)"

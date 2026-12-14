@@ -1304,7 +1304,11 @@ A public catalogue is meant to be read this way; a table of invitations usually 
 narrow the policy to the role it was meant for, or, if the access is intended, leave it: the
 finding is a prompt to look, not an error.
 
-The findings come most serious first: `exposure`, then with `--dsn` `bypass` (a view or function
+The order, the hints (such as the policy-name one above) and the fix lines come from a content
+pack, a TOML file of judgments kept apart from MLS's facts; the built-in `default` pack is used
+unless you name another with `--pack` (or `--pack none` for the facts alone; REFERENCE §15 has the
+format, so you or an LLM can write one).  The `default` pack puts the findings most serious
+first: `exposure`, then with `--dsn` `bypass` (a view or function
 that reaches a table's rows without its policies, as `mls drift` reports it), `membership` (a user
 who can add themselves to a membership, or set their own role, and so grant themselves whatever
 it grants), `claim` (a policy that trusts a claim the user sets, such as Supabase's
@@ -1316,8 +1320,9 @@ twenty tables or more, reported once), then `contradiction`, `subsumption`, `red
 imported schema of a thousand tables there can be thousands of lines, so each kind shows its
 unconditional lines (a role reaching every row, say) and then at most five in all, and says how
 many more there are at each level, and many warnings collapse to a count per column type;
-`mls lint --all` lists everything, and `--json` always does.  In CI, `mls lint --fail-on
-exposure:unconditional` exits 2 when a role with no current user reaches every row of a table.
+`mls lint --all` lists everything, and `--json` always does, with the pack's annotations apart from
+the facts.  In CI, `mls lint --fail-on exposure:unconditional` exits 2 when a role with no current
+user reaches every row of a table; a pack can make that its default with `fail_on`.
 
 To see what a role can reach without reading every rule, ask `mls roles`.  It reads the rules
 (no proofs, so it answers at once) and prints a line per role, or with `--role` a line per table

@@ -171,8 +171,7 @@ def test_lint_reports_definer_functions_writing_a_membership_and_unpinned_search
         found = json.loads(capsys.readouterr().out)["findings"]
         joins = [f["message"] for f in found if f["kind"] == "bypass" and f["message"].startswith("function join_tenant")]
         assert joins == ["function join_tenant(integer) reaches the rows of memberships without its policies, used "
-                         "by authenticated, every other role (it is granted to public): mls drift prints the fix; "
-                         "it writes this table, which relation member_of "
+                         "by authenticated, every other role (it is granted to public); it writes this table, which relation member_of "
                          "reads, so whoever can call it gets the access the policies grant through it if its own "
                          "checks let them; join_tenant(integer) inserts into memberships user_id = @uid, tenant_id = "
                          "parameter t; it reads @uid"], joins
@@ -180,8 +179,10 @@ def test_lint_reports_definer_functions_writing_a_membership_and_unpinned_search
         assert "function join_tenant(integer)" in definers and "function count_docs()" in definers
         assert not any("pinned_count" in d for d in definers)
         assert definers[-1] == "trigger function stamp_docs()", definers
-        count = next(f["message"] for f in found if f["message"].startswith("function count_docs() runs as"))
-        assert "(authenticated may call it); pin it: alter function count_docs() set search_path = " in count
+        assert all(f["annotations"] == ["mls drift prints the fix"] for f in found if f["kind"] == "bypass")
+        count = next(f for f in found if f["message"].startswith("function count_docs() runs as"))
+        assert count["message"].endswith("(authenticated may call it)")  # the default pack's fix line is apart
+        assert count["annotations"][0].startswith("pin it: alter function count_docs() set search_path = ")
     finally:
         h.conn.execute("drop function join_tenant(int); drop function pinned_count()")
 

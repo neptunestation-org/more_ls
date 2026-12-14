@@ -37,8 +37,7 @@ from mls.spec.model import PolicyRule, Pred, Spec, TenantIsolation
 from mls.spec.selectors import phrase, selected
 
 COMMANDS = ("select", "insert", "update", "delete")
-# highest severity first (#151): who can see data, then paths around the policies, then the shape of the
-# policy set; the leakproof warnings (performance) come last
+# every finding kind; the order findings print in is a content pack's (#171: `mls.packs`)
 KINDS = ("exposure", "bypass", "membership", "claim", "definer", "opaque", "contradiction", "subsumption", "redundancy", "coverage")
 SHARED = 20  # #153: an opaque block's SQL on at least this many tables is reported once
 SHOWN = 5  # per kind, without --all
@@ -51,18 +50,23 @@ class Finding:
     message: str
     rules: list[str] = field(default_factory=list)
     conditional_on: list[str] = field(default_factory=list)
-    # #158: severity within the kind, for the kinds that have one (LEVELS); the default view never
-    # hides an unconditional line behind lower ones
+    # #158: how the finding was established, for the kinds that have one (LEVELS): unconditional,
+    # conditional (on the data), or only through an opaque block
     level: str | None = None
+    # #171: the facts a content pack's annotations read (`{name}` in their text), and what it attached
+    facts: dict = field(default_factory=dict)
+    notes: list[tuple[str, str]] = field(default_factory=list)
 
     def __str__(self) -> str:
         cond = f" (conditional on opaque block{'s' if len(self.conditional_on) > 1 else ''} " \
                f"{', '.join(self.conditional_on)})" if self.conditional_on else ""
-        return f"{self.kind}: {self.message}{cond}"
+        return f"{self.kind}: {self.message}{''.join(s + t for s, t in self.notes)}{cond}"
 
     def to_dict(self) -> dict:
+        """The engine's message and facts; the pack's annotations apart (`annotations`)."""
         return {"kind": self.kind, "table": self.table, "message": self.message, "rules": self.rules,
-                "conditional_on": self.conditional_on, **({"level": self.level} if self.level else {})}
+                "conditional_on": self.conditional_on, **({"level": self.level} if self.level else {}),
+                "facts": self.facts, "annotations": [t for _, t in self.notes]}
 
 
 def _label(p: PolicyRule) -> str:
@@ -143,15 +147,16 @@ def coverage(spec: Spec) -> list[Finding]:
                 if t in observed:
                     out.append(Finding("coverage", t,
                                        f"observed table {t} matches the selector of rule {r.from_} "
-                                       f"({phrase(r.applies_to)}) but is not governed: set its mode to "
-                                       f"\"adopted\" to apply the rule, or leave it observed", [r.from_]))
+                                       f"({phrase(r.applies_to)}) but is not governed", [r.from_],
+                                       facts={"observed_selector": True}))
         for p in spec.properties:
             if isinstance(p, TenantIsolation):
                 for t in observed:
                     if p.column in spec.tables[t].columns:
                         out.append(Finding("coverage", t,
                                            f"observed table {t} has column {p.column}, which property {p.id} "
-                                           f"names as the tenant column of {p.table}: is it tenant-scoped too?"))
+                                           f"names as the tenant column of {p.table}",
+                                           facts={"observed_tenant": True}))
     return out
 
 
@@ -390,11 +395,11 @@ def exposure(spec: Spec, timeout_ms: int = 20000) -> list[Finding]:
                     block = f"opaque block{'s' if len(deps) > 1 else ''} {', '.join(deps)}"
                     msg = (f"{who} may be able to {verbs} rows of {table}" + (f" through {labels}" if labels else "")
                            + f": that depends on {block}, which MLS cannot read, so it is not checked")
-                for p in ps:
-                    if (other := _misnamed(spec, p)) is not None:
-                        msg += f"; the name of policy {p.id} says {other}, but the policy applies to {role}"
+                misnamed = [{"policy": p.id, "other": other, "role": role} for p in ps
+                            if (other := _misnamed(spec, p)) is not None]
                 level = {"every": "unconditional", "data": "conditional"}.get(kind, "opaque")
-                out.append(Finding("exposure", table, msg, list(ids), list(deps) if kind == "every" else [], level))
+                out.append(Finding("exposure", table, msg, list(ids), list(deps) if kind == "every" else [], level,
+                                   {"role": role, "commands": cmds, "misnamed": misnamed}))
     return out
 
 
@@ -435,7 +440,7 @@ def bypass_findings(spec: Spec, paths: dict[str, list[dict]]) -> list[Finding]:
         for f in found:
             if f["kind"] == "delegation" or path_key(f["path"]) in assumed:
                 continue
-            msg = f"{f['path']} reaches the rows of {t} without its policies, used by {_who(f)}: mls drift prints the fix"
+            msg = f"{f['path']} reaches the rows of {t} without its policies, used by {_who(f)}"
             if rels and f.get("writes"):  # #152: what the function checks decides who joins
                 msg += (f"; it writes this table, which {names}, so whoever can call it gets the access the "
                         f"policies grant through {'them' if len(rels) > 1 else 'it'} if its own checks let them")
@@ -447,7 +452,8 @@ def bypass_findings(spec: Spec, paths: dict[str, list[dict]]) -> list[Finding]:
             if visitors:
                 msg += (f"; {', '.join(visitors)}, whose sessions never have a current user, "
                         f"{'is' if len(visitors) == 1 else 'are'} among its users")
-            out.append(Finding("bypass", t, msg))
+            out.append(Finding("bypass", t, msg, facts={"path": f["path"], "kind": f["kind"], "roles": f["roles"],
+                                                        "writes": bool(f.get("writes"))}))
     return out
 
 
@@ -614,13 +620,12 @@ def shared_opaques(spec: Spec, threshold: int = SHARED) -> list[Finding]:
             continue
         calls = sorted(set(re.findall(r"([a-z_][\w.]*)\s*\(", sql)) - {"exists", "coalesce", "any", "all", "array",
                                                                              "select", "in", "not", "and", "or"})
-        helper = (f"; it calls {', '.join(calls)}: once the import reads {'that helper' if len(calls) == 1 else 'them'} "
-                  f"inline (a SQL helper that is one `select`, or a plpgsql one of declarations, assignments, guards "
-                  f"and one `return`), the proofs need no block") if calls else ""
+        helper = f"; it calls {', '.join(calls)}" if calls else ""
         shown = ", ".join(tables[:5]) + (f" and {len(tables) - 5} more" if len(tables) > 5 else "")
         out.append(Finding("opaque", tables[0],
                            f"{len(tables)} tables ({shown}) depend on the same opaque SQL `{sql}`, which MLS cannot "
-                           f"read: every proof about them is conditional on it{helper}"))
+                           f"read: every proof about them is conditional on it{helper}",
+                           facts={"calls": calls, "one_call": len(calls) == 1, "calls_many": len(calls) > 1}))
     return out
 
 
@@ -684,17 +689,14 @@ def claims(spec: Spec) -> list[Finding]:
         ids = [p.id for p, _ in ps]
         head = f"{len(ids)} polic{'ies' if len(ids) > 1 else 'y'} on {unlocks} trust{'' if len(ids) > 1 else 's'} {what} (through {', '.join(via)})"
         if level == "client":
-            msg = (f"{head}: a user can give themselves whatever these policies grant; read the value from a "
-                   f"claim only the server sets (app_metadata), or from a table")
+            msg = f"{head}: a user can give themselves whatever these policies grant"
         else:
             msg = (f"{head}: sound only if nobody can get a session with an address they do not own, which "
-                   f"the identity service's settings decide, not the database; verify: "
-                   + "; ".join(checklist)
-                   + ".  MLS does not read those settings or query the service's accounts and sessions: "
-                     "check them by hand, in the service's settings")
-        out.append((level != "client", Finding("claim", "" if len(tables) > 1 else next(iter(tables)), msg, ids,
-                                               level="unconditional" if level == "client" else "conditional")))
-    return [f for _, f in sorted(out, key=lambda x: x[0])]
+                   f"the identity service's settings decide, not the database")
+        out.append(Finding("claim", "" if len(tables) > 1 else next(iter(tables)), msg, ids,
+                           level="unconditional" if level == "client" else "conditional",
+                           facts={"source": src, "client": level == "client", "settings": list(checklist)}))
+    return out
 
 
 # ----------------------------------------------------------------------------- definer functions (#152)
@@ -702,19 +704,19 @@ def definer_findings(spec: Spec, unpinned: list[dict]) -> list[Finding]:
     """The SECURITY DEFINER functions of the schema that do not pin `search_path`
     (`catalog.unpinned_definers`): the ones the spec's roles may call first, trigger functions after."""
     out = []
-    for f in sorted(unpinned, key=lambda f: f["trigger"]):
-        fix = (f"pin it: alter function {f['function']} set search_path = pg_catalog, public (or the schemas it "
-               f"needs, none a caller can create in)")
+    for f in unpinned:
         if f["trigger"]:
             msg = (f"trigger function {f['function']} runs as its owner {f['owner']} and does not pin search_path: "
                    f"it is not called directly, but its trigger fires for whoever writes the table, with their "
-                   f"search_path; {fix}")
+                   f"search_path")
         else:
             who = f"{', '.join(f['callers'])} may call it" if f["callers"] else "none of the spec's roles may call it"
             msg = (f"function {f['function']} runs as its owner {f['owner']} (SECURITY DEFINER) and does not pin "
                    f"search_path: a caller who can create objects in a schema on the search_path it brings can make "
-                   f"it run their code as {f['owner']} ({who}); {fix}")
-        out.append(Finding("definer", "", msg))
+                   f"it run their code as {f['owner']} ({who})")
+        out.append(Finding("definer", "", msg, facts={"function": f["function"], "owner": f["owner"],
+                                                       "trigger": bool(f["trigger"]),
+                                                       "callers": list(f.get("callers") or [])}))
     return out
 
 
@@ -727,10 +729,30 @@ def _level(f: Finding) -> int:
     return LEVELS.index(f.level) if f.level else 1
 
 
-def ranked(findings: list[Finding]) -> list[Finding]:
-    """Highest severity first: by kind, then within a kind by level (unconditional, conditional,
-    opaque), then in the order found."""
-    return sorted(findings, key=lambda f: (KINDS.index(f.kind), _level(f)))
+def annotate(findings: list[Finding], pack) -> list[Finding]:
+    """#171: attach the pack's annotations to each finding (`Finding.notes`)."""
+    from mls.packs import annotations
+
+    for f in findings:
+        f.notes = annotations(pack, f.kind, {"table": f.table, "level": f.level or "", "rules": f.rules,
+                                             "conditional_on": f.conditional_on, **f.facts})
+    return findings
+
+
+def _kind_order(pack) -> list[str]:
+    first = list(pack.kinds) if pack is not None else []
+    return first + sorted(k for k in KINDS if k not in first)
+
+
+def ranked(findings: list[Finding], pack=None) -> list[Finding]:
+    """In the pack's order (#171): its kinds first, the rest by name; within a kind by level when the
+    pack says so, then by the pack's `by_fact`, then in the order found.  No pack: by kind name, then
+    in the order found."""
+    order = _kind_order(pack)
+    by = pack.by_fact if pack is not None else {}
+    levels = pack is not None and pack.levels
+    return sorted(findings, key=lambda f: (order.index(f.kind), _level(f) if levels else 0,
+                                           bool(f.facts.get(by[f.kind])) if f.kind in by else False))
 
 
 def fails(findings: list[Finding], gates: list[str]) -> list[Finding]:
@@ -745,19 +767,20 @@ def fails(findings: list[Finding], gates: list[str]) -> list[Finding]:
     return out
 
 
-def summary(findings: list[Finding], warnings: list, every: bool = False) -> list[str]:
-    """The lines `mls lint` prints: the findings by severity, then the leakproof warnings.  Unless
-    `every`, a kind with more than SHOWN lines shows every unconditional line (up to UNCAPPED), then
-    others up to SHOWN in all, and counts the rest per level; more than SHOWN warnings collapse to one
-    line per column type."""
+def summary(findings: list[Finding], warnings: list, every: bool = False, pack=None) -> list[str]:
+    """The lines `mls lint` prints: the findings in the pack's order, then the leakproof warnings.
+    Unless `every`, a kind with more than SHOWN lines shows SHOWN lines, but every line of the pack's
+    `show_first` level (up to UNCAPPED) first, and counts the rest per level; more than SHOWN warnings
+    collapse to one line per column type."""
     out: list[str] = []
-    fs = ranked(findings)
-    for kind in KINDS:
+    fs = ranked(findings, pack)
+    first = pack.show_first if pack is not None else None
+    for kind in _kind_order(pack):
         mine = [f for f in fs if f.kind == kind]
         if every or len(mine) <= SHOWN:
             out += [str(f) for f in mine]
             continue
-        top = [f for f in mine if f.level == "unconditional"][:UNCAPPED]
+        top = [f for f in mine if first is not None and f.level == first][:UNCAPPED]
         shown = top + [f for f in mine if f not in top][:max(0, SHOWN - len(top))]
         out += [str(f) for f in shown]
         rest = [f for f in mine if f not in shown]
@@ -779,8 +802,7 @@ def summary(findings: list[Finding], warnings: list, every: bool = False) -> lis
 
 # ----------------------------------------------------------------------------- all
 def lint_spec(spec: Spec, timeout_ms: int = 20000, shared: int = SHARED) -> list[Finding]:
-    """Every hygiene finding: exposure first (the most serious), membership writers, shared opaque
-    blocks, coverage, then the other solver-backed ones (`ranked` orders them by KINDS)."""
+    """Every finding the spec alone gives, in the order found (`ranked` orders them by a pack)."""
     prover = _Prover(spec, timeout_ms)
     out = (exposure(spec, timeout_ms) + membership(spec, timeout_ms) + claims(spec) + shared_opaques(spec, shared)
            + coverage(spec))

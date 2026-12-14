@@ -3432,3 +3432,26 @@ of the engine: `english.open_line` states it with the identity assumptions (repo
 weighing `authenticated` like `anon` when sign-up is open is for a content pack.  Considered: a
 table assumption (it is about sessions, not tables) and a context-value flag (it is about roles).
 - *Tests:* `tests/test_roles.py::test_a_role_anyone_can_obtain_is_stated`.
+
+**D168. The engine states facts; judgments are content packs (#171, phase 1: lint).**  This reverses
+the parts of D141, D142, D145, D147 and D148 that put judgments in the engine: lint's kind order as
+"severity" (D142), the unconditional-first cap (D148), the policy-name hint (D141), the drift and
+`search_path` fix lines (D145, D152's "pin it"), the claim fix and checklist wording (D147) and the
+inline-helper hint (D153).  The facts, the levels (they say how a finding was established, not how
+much it matters) and the `--fail-on` mechanism stay.  `mls.packs`: a pack is TOML (stdlib
+`tomllib`, comments, readable by an LLM), validated by pydantic with actionable errors; it orders
+(`ranking.kinds`, `levels`, `show_first`, `by_fact`), annotates (`[[annotations]]`: a template over
+the finding's `facts`, guarded by `when`/`unless`, repeated by `each`, joined by `sep`) and sets
+the default gates (`fail_on`).  `Finding.facts` is what a template may read; `Finding.notes` what the
+pack attached; `to_dict` keeps them apart (`message`/`facts` vs `annotations`).  The built-in
+`default` pack reproduces the earlier output, with one change: the bypass line's `mls drift prints
+the fix` now follows the facts (`; ...`) instead of sitting after `used by ...:`, since an
+annotation is appended, never spliced.  The LLM loop's hints use the default pack.  Without a pack
+kinds come by name and each in the order found: an order had to be chosen, and alphabetical claims
+nothing.  Considered: YAML (a dependency), Python plugins (not readable or safe to load from an
+LLM), annotation slots inside messages (every message would become a template).  Next phases:
+properties and `mls suggest` from packs; the tenant pack (#172); the API-functions pack (#173).
+Drift's `(fix: ...)` lines stay for now: they are the "allowed alternative" invariant 7 asks of a
+failing check, not a judgment about importance.
+- *Tests:* `tests/props/test_lint.py` (`dp` = the default pack; `test_without_a_pack_...`,
+  `test_a_user_pack_adds_ranking_annotations_and_a_default_gate`, `test_a_pack_error_...`).

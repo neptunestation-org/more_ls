@@ -506,9 +506,11 @@ class Loop:
 
     def _hints(self, spec: Spec) -> str:
         """Lint findings (D49) as hints: hygiene the model may act on, never a violation."""
-        from mls.props.lint import lint_spec
+        from mls.packs import load
+        from mls.props.lint import KINDS, annotate, lint_spec, ranked
 
-        findings = lint_spec(spec, self.timeout_ms)
+        pack = load(None, KINDS)
+        findings = ranked(annotate(lint_spec(spec, self.timeout_ms), pack), pack)
         if not findings:
             return ""
         return ("\n\n# Hints (lint findings: hygiene, not violations; act on them only where it serves "
